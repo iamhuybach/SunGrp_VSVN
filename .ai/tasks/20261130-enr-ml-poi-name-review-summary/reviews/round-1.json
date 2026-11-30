@@ -1,0 +1,34 @@
+{
+  "round": 1,
+  "verdict": "FIX_REQUIRED",
+  "findings": [
+    {
+      "id": "SQL-001",
+      "severity": "P1"
+    },
+    {
+      "id": "SQL-002",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "docs/context/01_DATA_MODEL.md": "04455149b81f03e6cef08c735ceb1f3f91da9fd7b292ae711156f954c6eb51b9",
+    "docs/context/03_OPERATOR_GUIDE.md": "f79e5962fc0d73bd5504f4a37dd4e12082553f095f66c2172f890f7db05f14c0",
+    "docs/context/CTRL_TABLES_CONTEXT.md": "14ef8330f4239524cc42916e1e221334b0942d2a6220748483555626f6470b2d",
+    "docs/context/NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV.md": "c0a87dd3529834300a2f7017742319bc05d920bbe4ce3fb812a3a4bc86515b59",
+    "docs/context/mapping_gld_srv_poi_multi_lang.md": "969aa495491e3ab0635b384e4d1991da2a0f2efaa2847aaff0f8fb67128ed085",
+    "docs/context/mapping_legacy_gold_to_gld_srv.md": "71689ba12c6536ecb429c5a7042899d7823ab607de7c0339bd407e9e4eea755f",
+    "notebooks/NB_CREATE_DDL.ipynb": "6aee1eb4775185ff2079bc4837943ac1b6ee1df170085efff43718d740a26eac",
+    "notebooks/NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV.ipynb": "1c09ad07c688f00cbff5e7600a463602fa6454e0a9b3eac18ad27fda0c01fb4f",
+    "notebooks/NB_GLD_SRV_POI_MULTI_LANG.ipynb": "490b5cfd9195ab42ac5ab5289a36821677b4975e26b07945e83fda9d8eefd58d",
+    "notebooks/NB_SETUP_INITIAL_DDL.ipynb": "27ed94dee6818537b7645837a9617878d32711586cba4407a4903d19f11201b0",
+    "notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb": "ae99fd94f3a5d57e7c668652d7b67602463200e5d62e663ef1a648c38ea0060e",
+    "tests/test_enr_extract_contract.py": "431e3965f44402c42aa3c8b3c21933f4d6adf66c56562c1af4f49b283de6e5c4",
+    "tests/test_enr_poi_contract.py": "025efc7595e65a09cdc5864fb8714417158d3ec3c4f7b76f41c5f178d3ba2cbf",
+    "tests/test_gld_srv_poi_contract.py": "c0fbbcbdf67a3c2382d956d355d1dad917c2c7b81ca184a0a8fb3abdd660e614",
+    "tests/test_initial_ddl_contract.py": "2b122597f02a237f5505961a73fa39ef7f185ec0f65f851b9c6a1789ef4818c2",
+    "tests/test_legacy_gold_poi_init_contract.py": "a121620a6f2ca234109135f56a3e9dac1c6d72f4ef95d328b9388ee664fd5cbf",
+    "tests/test_srv_poi_serving_contract.py": "3b31fd23a33161cf780e6474710a7f6d912eee2404cc88b847e8565e8e6de8c8"
+  },
+  "elapsed_seconds": 265
+}

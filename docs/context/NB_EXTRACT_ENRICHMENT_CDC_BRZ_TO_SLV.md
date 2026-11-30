@@ -37,10 +37,14 @@ Thứ tự: `poi_id` rỗng → `MISSING_ENTITY_KEY`; `event_type` khác hai gi�
 
 `strapi_document_id` chiếu vào `destination_id`, `id` chiếu vào `destination_portal_id`, `name` chiếu vào `destination_name`, bằng `from_json`, `transform`, `to_json`. Phần tử null giữ nguyên vị trí. Ba cột cùng độ dài và cùng thứ tự. `country_code` và `postal_code` không có trong registry; extract ghi NULL.
 
+`poi_name` và `review_summary` lấy `data.poi_name` và `data.review_summary` của event `LANG`. Cả hai là string. Chuỗi rỗng giữ `""`, không đổi thành null. Writer LANG ghi hai cột cho mọi nguồn, kể cả partner.
+
 Ba dòng đã có trên `slv_enr_poi_info_multi_lang` tại probe P-1 được giữ. Cell `enrbrzpy` đổi schema tại chỗ, không tạo lại bảng.
 
 ## 5. Cổng trước ghi
 
-Bảng đích phải đã có. Còn `cost_vnd` hoặc `street`, hoặc thiếu `country_code` / `postal_code`, thì `ConfigError` và yêu cầu chạy `enrbrzpy`. Registry đã có `destination_portal_id` mà bảng chưa có cột thì `ConfigError` và yêu cầu chạy `destportalpy`. Dry run cũng đi qua cổng này và không ghi.
+Bảng đích phải đã có. Còn `cost_vnd` hoặc `street`, hoặc thiếu `country_code` / `postal_code`, thì `ConfigError` và yêu cầu chạy `enrbrzpy`. Registry đã có cột trong `PATCH_COLS` mà bảng chưa có thì `ConfigError` và yêu cầu chạy cell trong `PATCH_CELL`: `destportalpy` cho destination, `enrmlnamepy` cho multi-lang. Dry run cũng đi qua cổng này và không ghi.
+
+`full_reload` không điền hai cột cho dòng silver đã có: MERGE của extract chỉ ghi khi event mới hơn đúng tuple `(_src_version, _event_processed_at, _event_id)`. Dòng đã có được điền bởi `enrmlnamepy`, khớp đúng tuple đó.
 
 `cast_null > 0` hoặc `other > 0` thì dừng, không MERGE bảng đó.

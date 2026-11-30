@@ -267,7 +267,10 @@ def test_build_columns_match_ddl():
         (col[0], col[1]) for col in next(
             item["cols"] for item in init["TABLE_SPECS"] if item["fq"] == ML_FQ)
     ]
-    assert ml_spec == oldprice[ML_FQ]
+    review = _assign(_cell("NB_CREATE_DDL.ipynb", "srvmlrevpy"), "TABLE_COLS")
+    assert ml_spec == review[ML_FQ]
+    tips = oldprice[ML_FQ].index(("local_tips", "STRING"))
+    assert ml_spec == oldprice[ML_FQ][:tips + 1] + [("review_summary", "STRING")] + oldprice[ML_FQ][tips + 1:]
     gold[ML_FQ] = ml_spec
     pairs = {
         "gld_srv_poi_multi_lang": _assign(_cell("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild"), "OUT_COLS"),
@@ -455,7 +458,7 @@ def test_multi_lang_experience_patch():
 def test_multi_lang_experience_rule():
     source = _cell("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild")
     assert _assign(source, "ML_COLS")[-1] == "experience"
-    assert _assign(source, "OUT_COLS")[-3:] == ("experience", "story", "local_tips")
+    assert _assign(source, "OUT_COLS")[-4:] == ("experience", "story", "local_tips", "review_summary")
     rule = 'F.when(partner, F.coalesce(F.col("usps"), F.col("experience"))).otherwise(F.col("experience"))'
     assert rule in source
     assert '("business_service_id", "locale", "bio", "usps")' in source
@@ -502,7 +505,7 @@ def test_multi_lang_i18n_only_branch():
 def test_multi_lang_mapping_targets():
     text = ML_MAPPING.read_text(encoding="utf-8")
     handling = text.split("### 1.1. Xử lý", 1)[1].split("### 1.2", 1)[0]
-    for token in ("left_anti", "(poi_id, lang)", "'partner'", "mọi `locale`", "chỉ DDL", "mlsrcpy",
+    for token in ("left_anti", "(poi_id, lang)", "'partner'", "mọi `locale`",
                   "multi_lang_i18n_only_rows", "multi_lang_i18n_key_blank", "`required_inputs`"):
         assert token in handling
     table = text.split("### 1.2. Field Mapping", 1)[1]
@@ -783,4 +786,38 @@ def test_old_price_story_mapping_rows():
 def test_info_dest_cols_exclude_portal_id():
     source = _cell("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild")
     assert "destination_portal_id" not in _assign(source, "DEST_COLS")
+
+
+def test_multi_lang_name_review_rule():
+    source = _cell("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild")
+    assert _assign(source, "GOOGLE") == "google"
+    assert _assign(source, "SOURCE_OTHER_WARN") == "multi_lang_source_name_other"
+    assert _assign(source, "ML_COLS")[-3:] == ("poi_name", "review_summary", "experience")
+    assert 'F.when(partner, F.coalesce(_text("_name"), F.col("poi_name"))).when(google, F.col("poi_name"))' in source
+    assert 'review_summary = F.when(google | partner, F.col("review_summary"))' in source
+    assert 'ctx.warn(SOURCE_OTHER_WARN, rows.where(F.col("source_name").isNotNull() & ~partner & ~google).count())' in source
+    branch = source.split("def _i18n_only", 1)[1].split("\ndef ", 1)[0]
+    assert '_text("_name").alias("poi_name")' in branch
+    assert 'F.lit(None).alias("review_summary")' in branch
+    assert "left_anti" in branch
+
+
+def test_multi_lang_review_patch_cell():
+    patch = _cell("NB_CREATE_DDL.ipynb", "srvmlrevpy")
+    ml = "lh_vv_gold.dbo.gld_srv_poi_multi_lang"
+    assert _assign(patch, "NEW_COLS") == {ml: [("review_summary", "STRING")]}
+    old = _assign(_cell("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")[ml]
+    tips = old.index(("local_tips", "STRING"))
+    assert _assign(patch, "TABLE_COLS")[ml] == old[:tips + 1] + [("review_summary", "STRING")] + old[tips + 1:]
+    assert _assign(patch, "LEASE_MINUTES") == 90
+    assert _assign(patch, "OWNER_COL") == "load_origin"
+    order = ["held = True", "Dừng trước khi ghi", "_refresh_lock()", "ALTER TABLE", "Sau khi ghi", "finally:"]
+    assert [patch.index(token) for token in order] == sorted(patch.index(token) for token in order)
+    code = "\n".join(line for line in patch.splitlines() if not line.strip().startswith("#"))
+    for token in ("INSERT INTO", "MERGE INTO", "DROP", "DELETE", "TRUNCATE"):
+        assert token not in code
+    assert code.count("ALTER TABLE") == 1
+    assert "raise failed from cleanup_exc" in patch
+    acquire = patch.split("held = False", 1)[1].split("issues = []", 1)[0]
+    assert acquire.index("held = True") < acquire.index("SELECT lock_exec_id")
 

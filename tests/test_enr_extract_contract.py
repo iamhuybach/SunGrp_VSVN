@@ -239,6 +239,14 @@ def test_silver_rewrite_targets_match_initial_ddl():
                 if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "NEW_COL" for t in node.targets)
             ))
             assert portal and portal[0][0] == new_col[0]
+        if spec["fq"].endswith("slv_enr_poi_info_multi_lang"):
+            added = ast.literal_eval(next(
+                node.value for node in ast.parse(_cell("NB_CREATE_DDL.ipynb", "enrmlnamepy")).body
+                if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "NEW_COLS" for t in node.targets)
+            ))
+            names = {item[0] for item in added}
+            assert names == {"poi_name", "review_summary"}
+            expected = [item for item in expected if item[0] not in names]
         assert targets[spec["fq"]] == expected
 
 
@@ -323,6 +331,23 @@ def test_watermark_seed_tuples_are_separated():
 
 
 def test_extract_preflight_patch_cols():
+    import ast
+
+    enr04 = _cell("NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV.ipynb", "enr04")
     source = _cell("NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV.ipynb", "enr08")
-    assert "PATCH_COLS" in _cell("NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV.ipynb", "enr04")
-    assert source.index("missing_null") < source.index("chạy destportalpy") < source.index("ensure_target(")
+
+    def assigned(text, name):
+        return ast.literal_eval(next(
+            node.value for node in ast.parse(text).body
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets)
+        ))
+
+    assert assigned(enr04, "PATCH_COLS") == {
+        "slv_enr_poi_destination": ("destination_portal_id",),
+        "slv_enr_poi_info_multi_lang": ("poi_name", "review_summary"),
+    }
+    assert assigned(enr04, "PATCH_CELL") == {
+        "slv_enr_poi_destination": "destportalpy",
+        "slv_enr_poi_info_multi_lang": "enrmlnamepy",
+    }
+    assert source.index("missing_null") < source.index("PATCH_CELL[spec.trg_tbl]") < source.index("ensure_target(")

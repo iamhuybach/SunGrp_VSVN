@@ -385,3 +385,17 @@ def test_init_destination_unchanged_guard():
     assert "t.`destination_id`" not in update
     assert "`destination_id`" in sql.split("WHEN NOT MATCHED THEN INSERT", 1)[1]
 
+
+def test_init_ml_review_summary():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert '"ref_review_summary": "string"' in main
+    assert main.index("chạy srvmlrevpy của NB_CREATE_DDL trước") < main.index('EXEC = "lgp-"')
+    rs = main.split("rs = (ai.join", 1)[1].split("if ml_src.count() != n_ml:", 1)[0]
+    assert "F.collect_set(F.struct(\"story\", \"local_tips\"))" in main
+    assert "review_summary" not in main.split("F.collect_set(F.struct(\"story\", \"local_tips\"))", 1)[0].split("enr_ml = ", 1)[1]
+    assert 'F.when(F.trim(F.col("_rs")) != ""' in rs
+    assert "source_name" not in rs
+    assert main.index("ml_src.join(rs_one") < main.index("multi_lang guard: enriched join changed rows")
+    for name in ("review_summary_conflict_n", "review_summary_filled_n", "review_summary_unplaced_n"):
+        assert name in main
+

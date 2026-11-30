@@ -300,6 +300,8 @@ Ghi bằng `MERGE`. Kiểu join ở cell `srvmlbuild`, hàm `build`, notebook `N
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_pn_business_service_i18ns</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>gld_srv_poi_multi_lang</code></td></tr>
 </table>
 
+`poi_name` P1 google lấy silver. P1 partner lấy `name` của i18n khi sau trim còn nội dung, không thì silver. P2 lấy `name` cùng cách. `review_summary` P1 google và partner lấy silver. P2 ghi null. `source_name` null hoặc khác google và partner thì giữ dòng, hai cột null, cảnh báo `multi_lang_source_name_other`.
+
 ### 2.4 `gld_srv_poi_info`
 
 Ghi bằng `MERGE`.
@@ -573,6 +575,7 @@ Nguồn `lh_vv_bronze.dbo.brz_enrichment_result`. `load_mode` `DOC`. `source_tab
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>brz_enrichment_result</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_enr_poi_destination</code></td></tr>
 </table>
 
+`poi_name` và `review_summary` lấy `data.poi_name` và `data.review_summary`. Chuỗi rỗng giữ `""`. `full_reload` không điền hai cột cho dòng đã có vì MERGE chỉ nhận event mới hơn.
 
 ## 3. Thêm một field bronze sang silver
 
@@ -660,6 +663,8 @@ full_reload = True
 ```
 
 Partner dùng cùng cặp tham số khi cần đọc lại vài bảng. Watermark không đổi. Partner không bắt buộc bước này chỉ vì thêm một cột.
+
+Với `brz_enrichment_result`, `full_reload` không điền cột mới cho dòng silver đã có. MERGE chỉ ghi khi event mới hơn đúng `(_src_version, _event_processed_at, _event_id)`. Cột `poi_name` và `review_summary` của dòng đã có do cell `enrmlnamepy` điền. Chạy lại init `review_summary` theo `runtime-runbook.md` của task `20261130-enr-ml-poi-name-review-summary`.
 
 ## 4. Thêm một bảng bronze sang silver
 

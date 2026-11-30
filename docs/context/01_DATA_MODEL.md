@@ -394,6 +394,8 @@ Ba bảng phục vụ cũ và orchestrator gold phục vụ nằm ở §11 với
 
 ## 11. Hướng sắp tới (chưa làm)
 
+Bảng `gld_srv_poi_multi_lang` đang chạy được mô tả ở `docs/context/mapping_gld_srv_poi_multi_lang.md`. Dòng dưới đây vẫn là mô hình đề xuất.
+
 | Việc | Ghi chú |
 |---|---|
 | `[PROPOSED]` `gld_srv_poi_registry`, `gld_srv_poi_multi_lang`, `gld_srv_poi_destination_membership` (`lh_vv_gold.dbo`) | Gold phục vụ cũ. Orchestrator `NB_00_ORCHES_SLV_TO_GLD`. MERGE theo khoá; cập nhật chỉ khi `row_hash` khác; dòng biến mất → xoá mềm (`deleted_at`, `is_active = false`), không xoá cứng để PG nhận tombstone; `updated_at` chỉ đổi khi nội dung đổi. Gold chỉ giữ POI có đủ vi, en, ko (`has_required_langs`, lọc ở cả 3 bảng). `gld_srv_poi_registry` grain `poi_id`; cột `poi_id`, `canonical_poi_id`, `source_name`, `source_id`, `partner_id`, `poi_type`, `business_sector`, `business_category`, `subcategory_tags` (JSON), `brand_name`, `operating_status`, `lifecycle_state`, `is_active`, `is_verified`, `is_bookable`, `is_recommended`, `primary_destination_id`, `available_langs` (JSON, chỉ lang có tên thật), `source_first_seen_at` + 4 cột kỹ thuật; nguồn N2 ⋈ N5 (`is_primary`) ⋈ gom lang N4; Run 1: 19.066. `gld_srv_poi_multi_lang` grain (`poi_id`, `lang`); cột `poi_id`, `lang`, `poi_name`, `short_description`, `slug`, `legacy_poi_id`, `name_source`, `description_source`, `is_active` + 4 cột kỹ thuật; nguồn N4; Run 1: 57.198. `gld_srv_poi_destination_membership` grain (`poi_id`, `destination_id`); cột `poi_id`, `destination_id`, `is_primary`, `relation_type` (`DIRECT` / `ANCESTOR`), `depth`, `match_rule`, `rule_id`, `matched_ward`, `matched_province`, `is_active` + 4 cột kỹ thuật; nguồn N5; Run 1: 22.293 |

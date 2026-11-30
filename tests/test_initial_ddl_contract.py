@@ -1078,3 +1078,30 @@ def test_slv_enr_poi_destination_portal_after_id():
     names = [col[0] for col in cols]
     index = names.index("destination_id")
     assert names[index + 1:index + 3] == ["destination_portal_id", "destination_name"]
+
+
+def test_enr_multi_lang_name_review_registry():
+    initial = _by_id(_initial())
+    env: dict = {}
+    exec(_marker(initial["init_registry_pure"], "# BEGIN_REGISTRY_PURE", "# END_REGISTRY_PURE"), env)  # noqa: S102
+    exec(initial["init_cfg_enr"], env)  # noqa: S102
+    exec(initial["init_tables"], env)  # noqa: S102
+    rows = env["flatten_table_configs"](env["TABLE_CONFIGS_ENR"], None, "$")
+    ml = [row for row in rows if row["trg_tbl"] == "slv_enr_poi_info_multi_lang"]
+    dest = [row for row in rows if row["trg_tbl"] == "slv_enr_poi_destination"]
+    assert len(ml) == 11 and len(dest) == 23 and len(rows) == 34
+    by_name = {row["trg_column"]: row for row in ml}
+    for name in ("poi_name", "review_summary"):
+        assert by_name[name]["json_path"] == name
+        assert by_name[name]["data_type"] == "string"
+        assert by_name[name]["convert_rule"] == "NONE"
+    order = {row["trg_column"]: row["column_order"] for row in ml}
+    assert order["poi_name"] == order["translated_at"] + 1
+    assert order["review_summary"] == order["translated_at"] + 2
+    silver = next(spec["cols"] for spec in env["TABLE_SPECS"] if spec["fq"].endswith("slv_enr_poi_info_multi_lang"))
+    silver_names = [col[0] for col in silver]
+    anchor = silver_names.index("translated_at")
+    assert silver_names[anchor + 1:anchor + 3] == ["poi_name", "review_summary"]
+    gold = next(spec["cols"] for spec in env["TABLE_SPECS"] if spec["fq"].endswith("gld_srv_poi_multi_lang"))
+    gold_names = [col[0] for col in gold]
+    assert gold_names[gold_names.index("local_tips") + 1] == "review_summary"

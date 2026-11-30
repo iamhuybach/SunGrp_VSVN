@@ -734,7 +734,10 @@ def test_dest_portal_patch_cell():
     ids = [cell.get("id") for cell in nb["cells"]]
     start = ids.index("oldpricemd")
     assert ids[start:start + 4] == ["oldpricemd", "oldpricepy", "destportalmd", "destportalpy"]
-    assert ids[-4:] == ["pnl2edgemd", "pnl2edgepy", "gldprdddlmd", "gldprdddlpy"]
+    assert ids[-8:] == [
+        "pnl2edgemd", "pnl2edgepy", "gldprdddlmd", "gldprdddlpy",
+        "enrmlnamemd", "enrmlnamepy", "srvmlrevmd", "srvmlrevpy",
+    ]
     source = _cell("NB_CREATE_DDL.ipynb", "destportalpy")
     env: dict = {}
     exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), env)  # noqa: S102
@@ -767,6 +770,44 @@ def test_dest_portal_patch_cell():
     assert "t._event_processed_at <=> s._event_processed_at" in source
     assert "t._event_id <=> s._event_id" in source
     assert "t.destination_portal_id IS NULL" in source
+    code = "\n".join(line for line in source.splitlines() if not line.strip().startswith("#"))
+    for token in ("DROP", "DELETE", "TRUNCATE", "RESTORE", "columnMapping", "CREATE TABLE", "RENAME", "overwriteSchema"):
+        assert token not in code
+    ast.parse(source)
+
+
+def test_ml_name_review_patch_cell():
+    import ast
+
+    source = _cell("NB_CREATE_DDL.ipynb", "enrmlnamepy")
+    env: dict = {}
+    exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), env)  # noqa: S102
+    spec = next(item["cols"] for item in env["TABLE_SPECS"] if item["fq"].endswith("slv_enr_poi_info_multi_lang"))
+    expected = []
+    for name, typ, _comment in spec:
+        base = typ.upper().replace(" NOT NULL", "").strip().lower()
+        expected.append((name, base, "NOT NULL" not in typ.upper()))
+    assert _assign(source, "TABLE_COLS") == expected
+    reg: dict = {}
+    exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_cfg_enr"), reg)  # noqa: S102
+    columns = next(item["columns"] for item in reg["TABLE_CONFIGS_ENR"] if item["target_table"] == "slv_enr_poi_info_multi_lang")
+    assert _assign(source, "REG_WANT") == {name: columns[name]["path"] for name in ("poi_name", "review_summary")}
+    assert _assign(source, "LEASE_MINUTES") == 780
+    assert _assign(source, "NO_TUPLE_POI") == "00000000-0000-0000-0000-000000000001"
+    assert _assign(source, "JSON_OPTIONS") == {"allowUnquotedControlChars": "true", "allowSingleQuotes": "true"}
+    lib_src = "\n".join(
+        "".join(cell["source"]) for cell in json.loads(
+            (ROOT / "notebooks" / "NB_LIB_EXTRACT_RAWDATA.ipynb").read_text(encoding="utf-8"))["cells"])
+    assert 'JSON_OPTIONS = {"allowUnquotedControlChars": "true", "allowSingleQuotes": "true"}' in lib_src
+    assert source.index("held = True") < source.index("SET lock_exec_id")
+    order = ["held = True", "Dừng trước khi ghi", "ALTER TABLE", "MERGE INTO", "Sau khi ghi", "finally:"]
+    assert [source.index(token) for token in order] == sorted(source.index(token) for token in order)
+    assert "t._src_version <=> s._src_version" in source
+    assert "t._event_processed_at <=> s._event_processed_at" in source
+    assert "t._event_id <=> s._event_id" in source
+    assert "t.poi_name IS NULL AND t.review_summary IS NULL" in source
+    assert 'F.col("_src_version").isNull() | F.col("_event_processed_at").isNull() | F.col("_event_id").isNull()' in source
+    assert 'F.countDistinct(F.struct("poi_id", "lang"))' in source
     code = "\n".join(line for line in source.splitlines() if not line.strip().startswith("#"))
     for token in ("DROP", "DELETE", "TRUNCATE", "RESTORE", "columnMapping", "CREATE TABLE", "RENAME", "overwriteSchema"):
         assert token not in code

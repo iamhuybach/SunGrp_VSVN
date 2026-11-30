@@ -199,7 +199,7 @@ INFO_SOURCES = ("slv_poi_entity_non_enrich", "slv_enr_poi_destination", "slv_enr
 COVER_EDGE = (1, "slv_poi_media_info", "lh_vv_gold.dbo", "gld_srv_poi_info", "RECOMPUTE", "NB_GLD_SRV_POI_INFO", 1)
 GOLD_ONLY = {
     "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
-    "srv_poi_multi_lang": {"story", "local_tips"},
+    "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
 }
 OLDPRICE_INFO = {("old_address", "STRING"), ("price_level", "INT"), ("price_min", "DECIMAL(18,2)"), ("price_max", "DECIMAL(18,2)")}
 
@@ -468,9 +468,11 @@ def test_multi_lang_poi_name_across_layers():
     assert spec["cols"][names.index("poi_name")][1] == "STRING"
     source = _cell_source("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild")
     assert _literal(source, "OUT_COLS")[2] == "poi_name"
-    assert "poi_name" not in _literal(source, "ML_COLS")
-    assert '.withColumn("poi_name", F.lit(None).cast("string"))' in source
-    assert 'F.lit(None).alias("poi_name")' in source
+    assert "poi_name" in _literal(source, "ML_COLS")
+    assert 'F.when(partner, F.coalesce(_text("_name"), F.col("poi_name"))).when(google, F.col("poi_name"))' in source
+    assert '_text("_name").alias("poi_name")' in source
+    assert 'F.when(google | partner, F.col("review_summary"))' in source
+    assert 'F.lit(None).alias("review_summary")' in source
     pg = PG_DDL.read_text(encoding="utf-8")
     assert "    lang text NOT NULL,\n    poi_name text,\n" in pg
     assert "ADD COLUMN poi_name text" in pg
@@ -511,6 +513,6 @@ def test_destination_portal_id_silver_only():
     assert "destination_portal_id" in [col[0] for col in silver]
     assert GOLD_ONLY == {
         "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
-        "srv_poi_multi_lang": {"story", "local_tips"},
+        "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
     }
 

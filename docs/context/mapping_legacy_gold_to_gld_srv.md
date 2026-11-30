@@ -61,7 +61,7 @@ Thứ tự cột info, multi-lang và review theo `DESCRIBE` trên DEV ngày 202
 | 40 | `deleted_at` |  |  | NULL |
 | 41 | `load_origin` |  |  | Hằng `LEGACY_INIT` trên dòng init chèn |
 
-## 2. `gld_srv_poi_multi_lang` (16 cột)
+## 2. `gld_srv_poi_multi_lang` (17 cột)
 
 `lang` là `poi_master.lang` của đúng `poi_id` cũ. Nội dung lấy từ `poi_enrichment_display` cùng `poi_id` cũ.
 
@@ -78,11 +78,12 @@ Thứ tự cột info, multi-lang và review theo `DESCRIBE` trên DEV ngày 202
 | 9 | `experience` | `poi_enrichment_display` | `experiences` | Đổi tên cột |
 | 10 | `story` | `ai_enriched_poi` | `story` | Khớp `poi_id` cũ và `lang`; nhiều giá trị thì NULL; không tạo dòng mới |
 | 11 | `local_tips` | `ai_enriched_poi` | `local_tips_or_neighborhood` | Khớp `poi_id` cũ và `lang`; nhiều giá trị thì NULL; không tạo dòng mới |
-| 12 | `row_hash` |  |  | Hash lúc ghi |
-| 13 | `created_at` |  |  | Thời điểm init |
-| 14 | `updated_at` |  |  | Thời điểm init |
-| 15 | `deleted_at` |  |  | NULL |
-| 16 | `load_origin` |  |  | Hằng `LEGACY_INIT` trên dòng init chèn |
+| 12 | `review_summary` | `ai_enriched_poi` | `ref_review_summary` | Khớp `poi_id` cũ và `lang` trên khóa của `poi_enrichment_display` và map; không thêm khóa. Nonempty khác nhau thì NULL. Nonempty đi với null hoặc chuỗi rỗng thì giữ nonempty. Chỉ rỗng, chỉ null, hoặc cả hai thì NULL |
+| 13 | `row_hash` |  |  | Hash lúc ghi |
+| 14 | `created_at` |  |  | Thời điểm init |
+| 15 | `updated_at` |  |  | Thời điểm init |
+| 16 | `deleted_at` |  |  | NULL |
+| 17 | `load_origin` |  |  | Hằng `LEGACY_INIT` trên dòng init chèn |
 
 ## 3. `gld_srv_poi_review` (15 cột)
 
@@ -162,4 +163,4 @@ Nguồn là `poi_detail.poi_media_json` của dòng `lang = vi`: `cover` và t�
 
 Không đọc để nạp: `poi_detail`, `poi_review`, `poi_rating`, `ai_poi`, `ai_poi_rating`, `ai_poi_review`, `poi_address_enrichment_staging`.
 
-`ai_enriched_poi`: chỉ đọc `poi_id`, `lang`, `address_line_2`, `price_level`, `price_min`, `price_max`, `story`, `local_tips_or_neighborhood` tại version pin. Cột khác không nạp.
+`ai_enriched_poi`: chỉ đọc `poi_id`, `lang`, `address_line_2`, `price_level`, `price_min`, `price_max`, `story`, `local_tips_or_neighborhood`, `ref_review_summary` tại version pin. Cột khác không nạp.
