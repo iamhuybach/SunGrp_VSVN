@@ -183,7 +183,7 @@ public class PoiService {
 
     @Transactional(readOnly = true)
     public PoiPracticalInfoResponse getPracticalInfo(String poiId, String targetLang) {
-        List<SrvPoiInfo> rows = legacyIdMapRepository
+        List<SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow> rows = legacyIdMapRepository
                 .findPracticalInfoPage(List.of(poiId), null, null, null, false, 1, 0).rows();
         if (rows.isEmpty()) {
             throw new ResourceNotFoundException("POI not found with id: " + poiId);
@@ -215,14 +215,30 @@ public class PoiService {
         return new PracticalInfoPage(items, slice.total());
     }
 
-    private List<PoiPracticalInfoResponse> assemble(List<SrvPoiInfo> rows, String lang,
+    private List<PoiPracticalInfoResponse> assemble(
+            List<SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow> rows, String lang,
             EnumSet<PracticalInfoQuery.Field> selected) {
-        List<String> ids = rows.stream().map(SrvPoiInfo::getPoiId).toList();
+        List<String> ids = rows.stream().map(row -> row.info().getPoiId()).distinct().toList();
         boolean loadLang = selected.contains(PracticalInfoQuery.Field.DESCRIPTION)
                 || selected.contains(PracticalInfoQuery.Field.TIME_TO_SPEND)
                 || selected.contains(PracticalInfoQuery.Field.COST)
                 || selected.contains(PracticalInfoQuery.Field.BEST_TIME);
-        Map<String, Map<String, SrvPoiMultiLang>> langs = loadLang ? loadLangs(ids, lang) : Map.of();
+        Map<String, Map<String, SrvPoiMultiLang>> langs = Map.of();
+        if (loadLang) {
+            int blankLegacy = 0;
+            Set<String> wanted = new LinkedHashSet<>();
+            for (SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow row : rows) {
+                if (row.fromLegacy() && (row.legacyLang() == null || row.legacyLang().isBlank())) {
+                    blankLegacy++;
+                }
+                wanted.add(effectiveLang(row, lang));
+            }
+            wanted.add(LanguageResolver.DEFAULT_LANG);
+            if (blankLegacy > 0) {
+                log.warn("practical_info_legacy_lang_missing count={}", blankLegacy);
+            }
+            langs = loadLangs(ids, wanted);
+        }
         Map<String, SrvPoiMediaGallery> covers = new HashMap<>();
         if (selected.contains(PracticalInfoQuery.Field.COVER)) {
             for (SrvPoiMediaGallery row : mediaGalleryRepository.findActiveCoversByPoiIdIn(ids)) {
@@ -230,22 +246,30 @@ public class PoiService {
             }
         }
         List<PoiPracticalInfoResponse> out = new ArrayList<>(rows.size());
-        for (SrvPoiInfo poi : rows) {
+        for (SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow row : rows) {
+            SrvPoiInfo poi = row.info();
             SrvPoiMediaGallery media = covers.get(poi.getPoiId());
             PoiPracticalInfoResponse.Cover cover = media == null
                     ? null
                     : new PoiPracticalInfoResponse.Cover(media.getMediaId(), media.getBlobUrl());
-            out.add(buildPracticalInfo(poi, langs.getOrDefault(poi.getPoiId(), Map.of()), lang, cover, selected));
+            out.add(buildPracticalInfo(
+                    row, langs.getOrDefault(poi.getPoiId(), Map.of()), effectiveLang(row, lang), cover, selected));
         }
         return out;
     }
 
+    /** lang của id cũ lấy từ map. Map trống lang thì vi. */
+    private static String effectiveLang(SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow row, String requestLang) {
+        return row.fromLegacy() ? blankToDefault(row.legacyLang()) : requestLang;
+    }
+
     private PoiPracticalInfoResponse buildPracticalInfo(
-            SrvPoiInfo poi,
+            SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow row,
             Map<String, SrvPoiMultiLang> rows,
             String lang,
             PoiPracticalInfoResponse.Cover cover,
             EnumSet<PracticalInfoQuery.Field> fields) {
+        SrvPoiInfo poi = row.info();
         SrvPoiMultiLang target = rows.get(lang);
         SrvPoiMultiLang fallback = rows.get(LanguageResolver.DEFAULT_LANG);
         List<PoiFeatureResponse.OperatingHour> hours = fields.contains(PracticalInfoQuery.Field.OPERATING_HOURS)
@@ -255,6 +279,7 @@ public class PoiService {
                 ? StoredJsonParser.singleJsonValueOrNull(poi.getPoiId(), poi.getHolidayExceptions())
                 : null;
         return new PoiPracticalInfoResponse(
+                row.inputId(),
                 poi.getPoiId(),
                 poi.getPoiName(),
                 firstNonBlank(text(target, SrvPoiMultiLang::getDescription), text(fallback, SrvPoiMultiLang::getDescription)),
@@ -394,6 +419,10 @@ public class PoiService {
         Set<String> langs = lang.equalsIgnoreCase(LanguageResolver.DEFAULT_LANG)
                 ? Set.of(LanguageResolver.DEFAULT_LANG)
                 : Set.of(lang, LanguageResolver.DEFAULT_LANG);
+        return loadLangs(poiIds, langs);
+    }
+
+    private Map<String, Map<String, SrvPoiMultiLang>> loadLangs(List<String> poiIds, Set<String> langs) {
         Map<String, Map<String, SrvPoiMultiLang>> byPoi = new HashMap<>();
         for (SrvPoiMultiLang row : multiLangRepository.findByPoiIdInAndLangIn(poiIds, langs)) {
             byPoi.computeIfAbsent(row.getPoiId(), key -> new HashMap<>()).put(row.getLang(), row);

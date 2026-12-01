@@ -366,7 +366,7 @@ Ba bảng phục vụ cũ và orchestrator gold phục vụ nằm ở §11 với
 | `poi_id` 3rd-party | `uuid_format(md5(source_name ‖ source_id))` — cùng công thức `HASH_MD5_UUID` ở extract |
 | `poi_id` partner | `uuid_format(md5(concat(<id>, 'partner')))` rồi chèn gạch 8-4-4-4-12. `<id>` là `id` của `slv_pn_business_services`, hoặc `business_service_id` của `slv_pn_business_service_i18ns` (cùng một giá trị, cùng một `poi_id`). `uuid_md5(<id>, lit('partner'))` trong `NB_LIB_TRANSFORM_SLV_GLD` nối đối số theo thứ tự gọi. Notebook đang gọi: `NB_SLV_POI_ENTITY_NON_ENRICH` (`id` = `business_service_id` của bản i18n `vi`, khoá USING của LEFT JOIN), `NB_ENR_POI_INFO` và `NB_GLD_SRV_POI_MULTI_LANG` (`business_service_id`) |
 | `canonical_poi_id` | = `poi_id` tới khi POI management gửi quyết định (dự kiến qua Debezium CDC như partner → `slv_pm_*` → N1) |
-| `legacy_poi_id` | `poi_id` cũ của `poi_master` (theo lang), lấy từ `ref_poi_legacy_id` |
+| `legacy_poi_id` | `poi_id` cũ của `poi_master` (theo lang), lấy từ `ref_poi_legacy_id`. Ngôn ngữ của id cũ nằm ở `apps.srv_poi_legacy_id_map.lang` (cùng `legacy_ingestion_source`, `source_id`, `source_name`, `poi_id`, `poi_id_status`). |
 | `review_id` | `sha2(concat(...), 256)` (`HASH_SHA256`) |
 | `media_dedup_key` | `sha2(concat_ws('\|', trim(...)), 256)` (`HASH_SHA256_PIPE`) |
 | `destination_id` | `MAX(documentId)` của `cms_destination` cùng `name` |

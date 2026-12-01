@@ -19,9 +19,7 @@ import java.util.Set;
 public class SrvPoiLegacyIdMapRepositoryImpl implements SrvPoiLegacyIdMapRepositoryCustom {
 
     /** Quy tắc resolve I1. Đây là định nghĩa SQL duy nhất. */
-    public static final String HIT_CTE = """
-            hit AS (
-              SELECT m.legacy_poi_id, m.poi_id
+    private static final String HIT_RULE = """
               FROM apps.srv_poi_legacy_id_map m
               WHERE m.legacy_poi_id = ANY (CAST(:ids AS text[]))
                 AND m.poi_id_status = 'OK'
@@ -30,24 +28,44 @@ public class SrvPoiLegacyIdMapRepositoryImpl implements SrvPoiLegacyIdMapReposit
             )
             """;
 
-    public static final String RESOLVE_SQL = "WITH " + HIT_CTE + "SELECT h.legacy_poi_id, h.poi_id FROM hit h";
+    public static final String HIT_CTE =
+            "hit AS (\n  SELECT m.legacy_poi_id, m.poi_id\n" + HIT_RULE;
 
-    /** Tập poi_id từ ids: id cũ resolve qua hit, còn lại giữ nguyên. Cần HIT_CTE và :ids. */
-    static final String ID_SET = """
-            SELECT COALESCE(h.poi_id, u.id)
-                    FROM unnest(CAST(:ids AS text[])) AS u(id)
-                    LEFT JOIN hit h ON h.legacy_poi_id = u.id""";
+    /** Chỉ practical info đọc lang. Endpoint khác dùng HIT_CTE nên không phụ thuộc cột này. */
+    static final String HIT_LANG_CTE =
+            "hit AS (\n  SELECT m.legacy_poi_id, m.poi_id, m.lang\n" + HIT_RULE;
 
-    /** Tập poi_id khớp tên. :namePattern lấy từ containsPattern. */
-    static final String NAME_SET = """
-            SELECT n.poi_id
-                    FROM apps.srv_poi_info n
-                    WHERE lower(n.poi_name) LIKE lower(:namePattern) ESCAPE '!'""";
+    public static final String RESOLVE_SQL =
+            "WITH " + HIT_CTE + "SELECT h.legacy_poi_id, h.poi_id FROM hit h";
+
+    /** Một dòng cho mỗi id nhập. */
+    static final String PICKED_CTE = """
+            , picked AS (
+              SELECT u.id AS input_id, COALESCE(h.poi_id, u.id) AS poi_id,
+                     h.lang AS legacy_lang, (h.legacy_poi_id IS NOT NULL) AS from_legacy
+              FROM unnest(CAST(:ids AS text[])) AS u(id)
+              LEFT JOIN hit h ON h.legacy_poi_id = u.id
+            )
+            """;
+
+    /** Hợp id nhập với POI chỉ khớp tên. POI đã có id nhập thì không thêm dòng tên. */
+    static final String UNION_CTE = """
+            , sel AS (
+              SELECT p.input_id, p.poi_id, p.legacy_lang, p.from_legacy FROM picked p
+              UNION ALL
+              SELECT n.poi_id, n.poi_id, CAST(NULL AS text), FALSE
+              FROM apps.srv_poi_info n
+              WHERE lower(n.poi_name) LIKE lower(:namePattern) ESCAPE '!'
+                AND NOT EXISTS (SELECT 1 FROM picked q WHERE q.poi_id = n.poi_id)
+            )
+            """;
+
+    private static final String TIE = "i.poi_id ASC, input_id ASC";
 
     /** Cách chọn POI. Chỉ ids, chỉ tên, hoặc hợp cả hai. */
     enum Selection { IDS, NAME, IDS_OR_NAME }
 
-    static final String DEFAULT_ORDER_BY = "i.poi_id ASC";
+    static final String DEFAULT_ORDER_BY = TIE;
 
     static final Map<Selection, String> COUNT_SQL;
     static final Map<Selection, String> DEFAULT_PAGE_SQL;
@@ -65,8 +83,8 @@ public class SrvPoiLegacyIdMapRepositoryImpl implements SrvPoiLegacyIdMapReposit
             Map<SortColumn, String> asc = new EnumMap<>(SortColumn.class);
             Map<SortColumn, String> desc = new EnumMap<>(SortColumn.class);
             for (SortColumn column : SortColumn.values()) {
-                asc.put(column, pageSql(selection, column.sql() + " ASC NULLS LAST, i.poi_id ASC"));
-                desc.put(column, pageSql(selection, column.sql() + " DESC NULLS LAST, i.poi_id ASC"));
+                asc.put(column, pageSql(selection, column.sql() + " ASC NULLS LAST, " + TIE));
+                desc.put(column, pageSql(selection, column.sql() + " DESC NULLS LAST, " + TIE));
             }
             ascAll.put(selection, Collections.unmodifiableMap(asc));
             descAll.put(selection, Collections.unmodifiableMap(desc));
@@ -81,22 +99,35 @@ public class SrvPoiLegacyIdMapRepositoryImpl implements SrvPoiLegacyIdMapReposit
     private EntityManager entityManager;
 
     static String withClause(Selection selection) {
-        return selection == Selection.NAME ? "" : "WITH " + HIT_CTE;
+        return switch (selection) {
+            case NAME -> "";
+            case IDS -> "WITH " + HIT_LANG_CTE + PICKED_CTE;
+            case IDS_OR_NAME -> "WITH " + HIT_LANG_CTE + PICKED_CTE + UNION_CTE;
+        };
+    }
+
+    static String rowColumns(Selection selection) {
+        return selection == Selection.NAME
+                ? "i.poi_id AS input_id, CAST(NULL AS text) AS legacy_lang, FALSE AS from_legacy"
+                : "s.input_id AS input_id, s.legacy_lang AS legacy_lang, s.from_legacy AS from_legacy";
     }
 
     static String fromClause(Selection selection) {
-        String selector = switch (selection) {
-            case IDS -> "i.poi_id = ANY (ARRAY(\n        " + ID_SET + "))";
-            case NAME -> "lower(i.poi_name) LIKE lower(:namePattern) ESCAPE '!'";
-            case IDS_OR_NAME -> "i.poi_id IN (\n        " + ID_SET + "\n        UNION\n        " + NAME_SET + ")";
+        String source = switch (selection) {
+            case IDS -> "FROM picked s JOIN apps.srv_poi_info i ON i.poi_id = s.poi_id\n"
+                    + "WHERE i.poi_id = ANY (ARRAY(SELECT k.poi_id FROM picked k))\n";
+            case NAME -> "FROM apps.srv_poi_info i\n"
+                    + "WHERE lower(i.poi_name) LIKE lower(:namePattern) ESCAPE '!'\n";
+            case IDS_OR_NAME -> "FROM sel s JOIN apps.srv_poi_info i ON i.poi_id = s.poi_id\n"
+                    + "WHERE TRUE\n";
         };
-        return "FROM apps.srv_poi_info i\nWHERE " + selector + "\n"
-                + "  AND i.deleted_at IS NULL\n"
+        return source + "  AND i.deleted_at IS NULL\n"
                 + "  AND (:source = '' OR lower(trim(i.source_name)) = :source)\n";
     }
 
     static String pageSql(Selection selection, String orderBy) {
-        return withClause(selection) + "SELECT {i.*}, count(*) OVER () AS total_items " + fromClause(selection)
+        return withClause(selection) + "SELECT {i.*}, " + rowColumns(selection)
+                + ", count(*) OVER () AS total_items " + fromClause(selection)
                 + "ORDER BY " + orderBy + " LIMIT :limit OFFSET :offset";
     }
 
@@ -145,6 +176,9 @@ public class SrvPoiLegacyIdMapRepositoryImpl implements SrvPoiLegacyIdMapReposit
                 : (descending ? DESC_PAGE_SQL : ASC_PAGE_SQL).get(selection).get(sort);
         NativeQuery<?> page = entityManager.createNativeQuery(sql).unwrap(NativeQuery.class);
         page.addEntity("i", SrvPoiInfo.class);
+        page.addScalar("input_id", StandardBasicTypes.STRING);
+        page.addScalar("legacy_lang", StandardBasicTypes.STRING);
+        page.addScalar("from_legacy", StandardBasicTypes.BOOLEAN);
         page.addScalar("total_items", StandardBasicTypes.LONG);
         bind(page, selection, array, sourceValue, pattern);
         page.setParameter("limit", limit);
@@ -154,12 +188,16 @@ public class SrvPoiLegacyIdMapRepositoryImpl implements SrvPoiLegacyIdMapReposit
             long total = offset == 0 ? 0 : count(selection, array, sourceValue, pattern);
             return new PracticalInfoSlice(List.of(), total);
         }
-        List<SrvPoiInfo> infos = new ArrayList<>(rows.size());
+        List<PracticalInfoRow> infos = new ArrayList<>(rows.size());
         long total = 0;
         for (Object row : rows) {
             Object[] cols = (Object[]) row;
-            infos.add((SrvPoiInfo) cols[0]);
-            total = ((Number) cols[1]).longValue();
+            infos.add(new PracticalInfoRow(
+                    (SrvPoiInfo) cols[0],
+                    (String) cols[1],
+                    Boolean.TRUE.equals(cols[3]),
+                    (String) cols[2]));
+            total = ((Number) cols[4]).longValue();
         }
         return new PracticalInfoSlice(infos, total);
     }

@@ -1,0 +1,72 @@
+# Verification 2026-12-01 17:15:03 — PASS
+Files (19): docs/context/01_DATA_MODEL.md, docs/context/api-mapping/practical_info.md, docs/context/api-mapping/practical_info_list.md, services/data-serving-service/AGENTS.md, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/PoiController.java, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiPracticalInfoResponse.java, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PracticalInfoProjection.java, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiLegacyIdMap.java, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiLegacyIdMapRepositoryCustom.java, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiLegacyIdMapRepositoryImpl.java, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java, services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PracticalInfoQuery.java, services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/api/PoiControllerIntegrationTest.java, services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/api/dto/PracticalInfoProjectionTest.java, services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/domain/repository/PoiRepositoryIntegrationTest.java, services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/LegacyAndPracticalInfoIntegrationTest.java, services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/PoiServiceTest.java, sql/postgres/gld_srv_serve.pg.sql, tests/test_srv_poi_serving_contract.py
+
+## ruff: PASS
+[1;32mAll checks passed![0m
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: PASS
+All Finished!
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 14%]
+........................................................................ [ 28%]
+........................................................................ [ 43%]
+........................................................................ [ 57%]
+........................................................................ [ 72%]
+........................................................................ [ 86%]
+..................................................................       [100%]
+498 passed in 8.32s
+
+## maven: PASS
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-01T17:14:57.313+07:00  INFO 34264 --- [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-01T17:14:57.315+07:00  INFO 34264 --- [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-01T17:14:57.488+07:00  WARN 34264 --- [           main] JpaBaseConfiguration$JpaWebConfiguration : spring.jpa.open-in-view is enabled by default. Therefore, database queries may be performed during view rendering. Explicitly configure spring.jpa.open-in-view to disable this warning
+2026-12-01T17:14:57.737+07:00  INFO 34264 --- [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-01T17:14:57.737+07:00  INFO 34264 --- [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-01T17:14:57.741+07:00  INFO 34264 --- [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+2026-12-01T17:14:57.746+07:00  INFO 34264 --- [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 9 ms
+2026-12-01T17:14:57.779+07:00  INFO 34264 --- [           main] .s.LegacyAndPracticalInfoIntegrationTest : Started LegacyAndPracticalInfoIntegrationTest in 3.388 seconds (process running for 31.852)
+2026-12-01T17:14:57.780+07:00  WARN 34264 --- [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-01T17:14:57.780+07:00  WARN 34264 --- [           main] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+2026-12-01T17:15:00.448+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=INVALID_JSON
+2026-12-01T17:15:00.456+07:00  WARN 34264 --- [           main] v.v.d.service.util.StoredJsonParser      : stored_json_parse_failed poi_id=p field=cost reason=INVALID_JSON
+2026-12-01T17:15:00.456+07:00  WARN 34264 --- [           main] v.v.d.service.util.StoredJsonParser      : stored_json_parse_failed poi_id=p field=operating_hours reason=BAD_ELEMENT
+2026-12-01T17:15:00.538+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=BAD_ELEMENT
+2026-12-01T17:15:00.547+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=BAD_ELEMENT
+2026-12-01T17:15:00.554+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=BAD_ELEMENT
+2026-12-01T17:15:00.560+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=BAD_ELEMENT
+2026-12-01T17:15:00.565+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=BAD_ELEMENT
+2026-12-01T17:15:00.572+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : practical_info_legacy_lang_missing count=1
+2026-12-01T17:15:00.613+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=INVALID_JSON
+2026-12-01T17:15:00.617+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=NOT_ARRAY
+2026-12-01T17:15:00.621+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=NOT_ARRAY
+2026-12-01T17:15:00.626+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=NOT_ARRAY
+2026-12-01T17:15:00.631+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=INVALID_JSON
+2026-12-01T17:15:00.635+07:00  WARN 34264 --- [           main] v.v.dataserving.service.PoiService       : stored_json_parse_failed poi_id=poi_01 field=destination_id reason=INVALID_JSON
+2026-12-01T17:15:00.646+07:00  WARN 34264 --- [           main] v.v.d.service.util.StoredJsonParser      : stored_json_parse_failed poi_id=poi_01 field=operating_hours reason=INVALID_JSON
+2026-12-01T17:15:00.651+07:00  WARN 34264 --- [           main] v.v.d.service.util.StoredJsonParser      : stored_json_parse_failed poi_id=poi_01 field=holiday_exceptions reason=INVALID_JSON
+2026-12-01T17:15:00.651+07:00  WARN 34264 --- [           main] v.v.d.service.util.StoredJsonParser      : stored_json_parse_failed poi_id=poi_01 field=holiday_exceptions reason=INVALID_JSON
+2026-12-01T17:15:00.667+07:00  WARN 34264 --- [           main] v.v.d.service.util.StoredJsonParser      : stored_json_parse_failed poi_id=p field=cost reason=NOT_OBJECT
+2026-12-01T17:15:00.667+07:00  WARN 34264 --- [           main] v.v.d.service.util.StoredJsonParser      : stored_json_parse_failed poi_id=p field=cost reason=NOT_OBJECT
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+WARNING: A Java agent has been loaded dynamically (C:\Users\bachnh\.m2\repository\net\bytebuddy\byte-buddy-agent\1.18.11\byte-buddy-agent-1.18.11.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+## task-state: PASS
+

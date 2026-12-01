@@ -1,4 +1,4 @@
--- PostgreSQL DDL cho 6 bảng gold serving, schema apps. Bảng thứ sáu là bản copy serving của lh_vv_gold.dbo.gld_poi_legacy_id_map (NB_CREATE_DDL cell legacyidpy MAP_COLS, chỉ giữ legacy_poi_id, poi_id và poi_id_status). Task 20261029-pg-ddl-gld-srv-serve.
+-- PostgreSQL DDL cho 6 bảng gold serving, schema apps. Bảng thứ sáu là bản copy serving của lh_vv_gold.dbo.gld_poi_legacy_id_map (NB_CREATE_DDL cell legacyidpy MAP_COLS: legacy_poi_id, lang, legacy_ingestion_source, source_id, source_name, poi_id, poi_id_status). lang là ngôn ngữ của legacy_poi_id. Task 20261029-pg-ddl-gld-srv-serve.
 -- Nguồn cột: lh_vv_gold.dbo.gld_srv_poi_* (NB_SETUP_INITIAL_DDL cell init_tables, NB_CREATE_DDL).
 -- Ngoại lệ (20261116-srv-poi-info-is-active D-3): ingestion_ts chỉ có ở PostgreSQL, trên mọi bảng apps, ngay sau deleted_at. Gold không có cột này; repo không có job ghi.
 -- Khóa chính theo NodeSpec.pk của notebook NB_GLD_SRV_POI_* tương ứng. Ngoại lệ: khóa apps.srv_poi_legacy_id_map lấy từ MERGE key lgpmain, không từ NodeSpec.
@@ -22,6 +22,8 @@
 --   ALTER TABLE apps.<srv_poi_info | srv_poi_multi_lang | srv_poi_amenity | srv_poi_media_gallery | srv_poi_review> ADD COLUMN ingestion_ts timestamp without time zone;
 -- DB đã có bảng trước 20261125-legacy-init-destination-and-poi-name: chạy tay ALTER TABLE apps.srv_poi_multi_lang ADD COLUMN poi_name text;
 -- DB đã có bảng trước 20261125-practical-info-query-legacy-poi-id: chạy tay đúng khối CREATE TABLE apps.srv_poi_legacy_id_map.
+-- DB đã có apps.srv_poi_legacy_id_map trước 20261201-practical-info-echo-input-id và thiếu lang: chạy tay
+--   ALTER TABLE apps.srv_poi_legacy_id_map ADD COLUMN lang text, ADD COLUMN legacy_ingestion_source text, ADD COLUMN source_id text, ADD COLUMN source_name text;
 --   ADD COLUMN đặt cột ở cuối bảng: thứ tự vật lý khác CREATE TABLE dưới đây. Nạp dữ liệu phải theo tên cột.
 
 BEGIN;
@@ -144,6 +146,10 @@ CREATE TABLE apps.srv_poi_review (
 
 CREATE TABLE apps.srv_poi_legacy_id_map (
     legacy_poi_id text NOT NULL,
+    lang text,
+    legacy_ingestion_source text,
+    source_id text,
+    source_name text,
     poi_id text,
     poi_id_status text NOT NULL,
     ingestion_ts timestamp without time zone,

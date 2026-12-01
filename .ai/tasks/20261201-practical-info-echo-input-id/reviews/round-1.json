@@ -1,0 +1,27 @@
+{
+  "round": 1,
+  "verdict": "PASS",
+  "findings": [],
+  "files": {
+    "docs/context/01_DATA_MODEL.md": "a6520dddd4839bbfa352fef4a349eb98f5fa88a11a8b8d81dfbab8e4a918e562",
+    "docs/context/api-mapping/practical_info.md": "06f0a859ce564b5b8e7c6e4fd3346da6ab25b49efc1128c45eceaa5714be3a9c",
+    "docs/context/api-mapping/practical_info_list.md": "22e535137734c097700e1a8f02ebd4b6424381db4d05711672cd784c2d848192",
+    "services/data-serving-service/AGENTS.md": "d6bdc62e03213d2b12e905baee4070eca3529a2ce3bd2888485ee2192ad1d821",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/PoiController.java": "46ea0ba50ad6702599c3c42152fdceaef65825823edce1623851265b05f200bf",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiPracticalInfoResponse.java": "12c5aa83b5b72a5d9e4ab66f4590599b6dfc50dbdaebf6c3558a806b676d16f1",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PracticalInfoProjection.java": "0e978c565f1a54a206cc6d9943c5ca8ddc6d1e5858de7a7206fae60a5baff922",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiLegacyIdMap.java": "d8a780d1a66c046de5d093f00a13d89a41ae4563550b98cb1579dac824a9f123",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiLegacyIdMapRepositoryCustom.java": "bcf8214ba1fa05c48339ba49f6d210ca3cb8fb7ae9318d72fbb27c4680f1451d",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiLegacyIdMapRepositoryImpl.java": "6cb697d9804d3f16471ce980a2546358c035a27427f9f5e78a190eed356b18a1",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java": "32c7487000b82562f80a6949167464c86b9cce4803e2c26f6adaeb2f8d8b1bcc",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PracticalInfoQuery.java": "08c3c112bd093fdf40cfff1c0ab40059bf4c94e871e43511533c45b0ca6efece",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/api/PoiControllerIntegrationTest.java": "3f61affffd354c6d8e9574232267b2bfe5d27e812312f3bcd9911726f7639e5b",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/api/dto/PracticalInfoProjectionTest.java": "294985cf6f1082ea6682b841ab59fe1364384b76ac3baab2a303d50945515e03",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/domain/repository/PoiRepositoryIntegrationTest.java": "3c2ceabd1756f77d712aa093aaae60bfee945fe63da9a8f14ee23bf9994c8d3a",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/LegacyAndPracticalInfoIntegrationTest.java": "a21c479776d89f5c912783e96ce14684f551678364614a8e2d13290afac90b5b",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/PoiServiceTest.java": "4ee644c3148d94136eae867b3c12b6c734269d3ca3bcf7f6e4498767cd43dc37",
+    "sql/postgres/gld_srv_serve.pg.sql": "8dd943592b2b475418b815ee4c95b0a6d20b7287384b54d345976e36109219d9",
+    "tests/test_srv_poi_serving_contract.py": "8b9c0e409433e05cbe4c429d4ba36179443ddcdfe13e47a3818391b9f719f2c2"
+  },
+  "elapsed_seconds": 230
+}

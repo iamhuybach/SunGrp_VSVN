@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | Thông tin thực tế của một POI còn `apps.srv_poi_info.deleted_at` null. Không có dòng thì HTTP 404. Trường đa ngôn ngữ đọc `apps.srv_poi_multi_lang` theo ngôn ngữ đã resolve, rồi `vi` khi trường đó null. `holiday_exceptions` ghi nguyên text khi đó là đúng một giá trị JSON, còn JSON hỏng thì null. |
+| Description | Thông tin thực tế của một POI còn `apps.srv_poi_info.deleted_at` null. Không có dòng thì HTTP 404. `data.id` là id trên path. `data.poi_id` là `apps.srv_poi_info.poi_id` sau resolve. Id path là `apps.srv_poi_legacy_id_map.legacy_poi_id` thì `description`, `time_to_spend`, `cost`, `best_time` đọc `apps.srv_poi_multi_lang` theo `apps.srv_poi_legacy_id_map.lang`. Id path đã là `apps.srv_poi_info.poi_id` thì bốn trường đó theo query `lang`, rồi `Accept-Language`, rồi `vi`. Thiếu dòng đúng lang thì từng trường lấy `vi`. `holiday_exceptions` ghi nguyên text khi đó là đúng một giá trị JSON, còn JSON hỏng thì null. |
 | Method | GET |
 | Endpoint | /api/v1/pois/{poi_id}/practical_info |
 
@@ -20,8 +20,8 @@
 
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
-| 1 | poi_id | string | có | path. Nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` (`poi_id_status` = `OK`). `data.id` là `poi_id` mới. |
-| 2 | lang | string | không | query. |
+| 1 | poi_id | string | có | path. Nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` khi `poi_id_status` là `OK`. `data.id` là đúng id trên path. `data.poi_id` là `apps.srv_poi_info.poi_id` đã resolve. |
+| 2 | lang | string | không | query. Id path là legacy thì bốn field `apps.srv_poi_multi_lang` dùng `apps.srv_poi_legacy_id_map.lang`, không dùng query này. |
 
 ## Response
 
@@ -31,7 +31,8 @@
 | 2 | code | integer | có | envelope | Thành công là `200`. |
 | 3 | message | string | có | envelope | `POI practical info retrieved successfully`. |
 | 4 | data | object | có | envelope | |
-| 5 | data.id | string | có | apps.srv_poi_info.poi_id | |
+| 5 | data.id | string | có | path poi_id | Đúng chuỗi client gửi trên path. |
+| 5a | data.poi_id | string | có | apps.srv_poi_info.poi_id | `poi_id` sau resolve. |
 | 6 | data.name | string | có | apps.srv_poi_info.poi_name | |
 | 7 | data.description | string | có | apps.srv_poi_multi_lang.description | |
 | 8 | data.time_to_spend | object | có | apps.srv_poi_multi_lang.time_to_spend | Một key text thành `{label, value}`. Đúng hai key `text` và `label`, cả hai là text, thành `{label, value=text}`. Shape khác thì null. |
@@ -75,7 +76,7 @@ X-Request-Id: 22222222-2222-2222-2222-222222222222
 
 ## Sample response
 
-Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev và được để `null` trong file này.
+Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev và được để `null` trong file này. Task `20261201-practical-info-echo-input-id` thêm `poi_id` bằng đúng giá trị `id` đã ghi. Không phải bản chụp Dev mới.
 
 ```json
 {
@@ -84,6 +85,7 @@ Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev v�
   "message": "POI practical info retrieved successfully",
   "data": {
     "id": "14b2e2c4-95a8-d851-240f-c25e4e8cdb7a",
+    "poi_id": "14b2e2c4-95a8-d851-240f-c25e4e8cdb7a",
     "name": "French Village Ba Na Hills Viewpoint",
     "description": "French Village Ba Na Hills Viewpoint là điểm ngắm cảnh lý tưởng với kiến trúc châu Âu cổ kính mang đến trải nghiệm như lạc bước giữa lòng nước Pháp trên đỉnh núi Bà Nà",
     "time_to_spend": null,

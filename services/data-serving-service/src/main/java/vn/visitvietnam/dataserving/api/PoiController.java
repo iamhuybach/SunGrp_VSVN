@@ -151,7 +151,7 @@ public class PoiController {
     @PostMapping(value = "/practical_info", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<List<Object>>> searchPracticalInfo(
             @Valid @RequestBody PracticalInfoSearchRequest body,
-            @RequestParam(name = "required_fields", required = false) @Size(max = 18) List<@Pattern(regexp = PracticalInfoQuery.FIELD_REGEX) String> requiredFields,
+            @RequestParam(name = "required_fields", required = false) @Size(max = 19) List<@Pattern(regexp = PracticalInfoQuery.FIELD_REGEX) String> requiredFields,
             @RequestParam(name = "source", required = false) @Pattern(regexp = "^(partner|google)?$") String source,
             @RequestParam(name = "lang", required = false) String lang,
             @RequestHeader(name = "Accept-Language", required = false) String acceptLanguage,

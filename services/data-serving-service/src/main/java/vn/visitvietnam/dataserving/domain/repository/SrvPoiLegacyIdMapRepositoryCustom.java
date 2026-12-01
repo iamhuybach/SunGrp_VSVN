@@ -10,8 +10,11 @@ public interface SrvPoiLegacyIdMapRepositoryCustom {
     /** Một poi_id cũ resolve được và poi_id mới của nó. */
     record Resolution(String legacyPoiId, String poiId) {}
 
-    /** Một trang dòng srv_poi_info theo thứ tự SQL và tổng số dòng khớp. */
-    record PracticalInfoSlice(List<SrvPoiInfo> rows, long total) {}
+    /** Một phần tử: id nhập, POI đã resolve, và lang của id cũ khi fromLegacy. */
+    record PracticalInfoRow(SrvPoiInfo info, String inputId, boolean fromLegacy, String legacyLang) {}
+
+    /** Một trang phần tử theo thứ tự SQL và tổng số phần tử khớp. */
+    record PracticalInfoSlice(List<PracticalInfoRow> rows, long total) {}
 
     /** Cột sort cho trang practical info. Text SQL chỉ lấy từ hằng này. */
     enum SortColumn {

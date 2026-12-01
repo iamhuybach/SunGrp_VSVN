@@ -75,6 +75,14 @@ class PracticalInfoProjectionTest {
     }
 
     @Test
+    @DisplayName("poi_id đứng ngay sau id khi chiếu")
+    void poiIdIsSelectedAfterId() {
+        assertThat(PracticalInfoProjection.select(sample(null), java.util.EnumSet.of(
+                PracticalInfoQuery.Field.NAME, PracticalInfoQuery.Field.ID, PracticalInfoQuery.Field.POI_ID))
+                .keySet()).containsExactly("id", "poi_id", "name");
+    }
+
+    @Test
     @DisplayName("FIELD_REGEX khớp đúng khóa enum")
     void fieldRegexMatchesEnumKeys() {
         assertThat(alternatives(PracticalInfoQuery.FIELD_REGEX))
@@ -96,7 +104,7 @@ class PracticalInfoProjectionTest {
 
     private static PoiPracticalInfoResponse sample(String holiday) {
         return new PoiPracticalInfoResponse(
-                "p", "n", null, null, null, null, null, null, null, null, null,
+                "p", "p", "n", null, null, null, null, null, null, null, null, null,
                 holiday, null, null, null, null, null, null);
     }
 }

@@ -25,6 +25,18 @@ public class SrvPoiLegacyIdMap {
     @Column(name = "legacy_poi_id", nullable = false)
     private String legacyPoiId;
 
+    @Column(name = "lang")
+    private String lang;
+
+    @Column(name = "legacy_ingestion_source")
+    private String legacyIngestionSource;
+
+    @Column(name = "source_id")
+    private String sourceId;
+
+    @Column(name = "source_name")
+    private String sourceName;
+
     @Column(name = "poi_id")
     private String poiId;
 

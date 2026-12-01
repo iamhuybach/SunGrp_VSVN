@@ -333,8 +333,12 @@ class PoiRepositoryIntegrationTest {
                 "miss", "C", "MISSING_EVIDENCE");
         SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice slice = legacyIdMapRepository.findPracticalInfoPage(
                 List.of("legacy-a", "A", "B", "C"), null, null, null, false, 10, 0);
-        assertThat(slice.rows()).extracting(SrvPoiInfo::getPoiId).containsExactly("A", "C");
-        assertThat(slice.total()).isEqualTo(2);
+        assertThat(slice.rows()).extracting(row -> row.info().getPoiId(), SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow::inputId)
+                .containsExactly(
+                        org.assertj.core.api.Assertions.tuple("A", "A"),
+                        org.assertj.core.api.Assertions.tuple("A", "legacy-a"),
+                        org.assertj.core.api.Assertions.tuple("C", "C"));
+        assertThat(slice.total()).isEqualTo(3);
         SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice missed = legacyIdMapRepository.findPracticalInfoPage(
                 List.of("miss"), null, null, null, false, 10, 0);
         assertThat(missed.rows()).isEmpty();
@@ -387,7 +391,7 @@ class PoiRepositoryIntegrationTest {
     @DisplayName("ORDER BY chỉ đến từ hằng SortColumn")
     void practicalInfoPageSqlOrderByComesOnlyFromConstants() {
         java.util.regex.Pattern clause = java.util.regex.Pattern.compile(
-                "ORDER BY (i\\.[a-z_]+ (ASC|DESC) NULLS LAST, i\\.poi_id ASC|i\\.poi_id ASC) LIMIT :limit OFFSET :offset$");
+                "ORDER BY (i\\.[a-z_]+ (ASC|DESC) NULLS LAST, )?i\\.poi_id ASC, input_id ASC LIMIT :limit OFFSET :offset$");
         for (SrvPoiLegacyIdMapRepositoryImpl.Selection selection : SrvPoiLegacyIdMapRepositoryImpl.Selection.values()) {
             assertThat(clause.matcher(SrvPoiLegacyIdMapRepositoryImpl.DEFAULT_PAGE_SQL.get(selection)).find()).isTrue();
             for (String sql : SrvPoiLegacyIdMapRepositoryImpl.ASC_PAGE_SQL.get(selection).values()) {
@@ -411,6 +415,31 @@ class PoiRepositoryIntegrationTest {
             assertThat(plan).contains("srv_poi_info_pkey");
             assertThat(plan).doesNotContainPattern("Seq Scan on srv_poi_(info|legacy_id_map)");
         }
+        assertThat(countPlan).containsPattern("(?s)on srv_poi_info i.*(?:Index Cond|Recheck Cond)");
+    }
+
+    @Test
+    @DisplayName("RESOLVE_SQL không đọc lang")
+    void resolveSqlDoesNotReadLang() {
+        assertThat(SrvPoiLegacyIdMapRepositoryImpl.RESOLVE_SQL).doesNotContainPattern("\\blang\\b");
+    }
+
+    @Test
+    @DisplayName("cờ from_legacy đúng khi lang map null")
+    void practicalInfoPageReturnsLegacyFlagWhenLangIsNull() {
+        insertPlain("A", "A", null);
+        jdbcTemplate.update(
+                "INSERT INTO apps.srv_poi_legacy_id_map (legacy_poi_id, lang, poi_id, poi_id_status) VALUES (?,?,?,?)",
+                "legacy-a", null, "A", "OK");
+        SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice slice = legacyIdMapRepository.findPracticalInfoPage(
+                List.of("legacy-a", "A"), null, null, null, false, 10, 0);
+        assertThat(slice.rows()).extracting(
+                SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow::inputId,
+                SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow::fromLegacy,
+                SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow::legacyLang)
+                .containsExactly(
+                        org.assertj.core.api.Assertions.tuple("A", false, null),
+                        org.assertj.core.api.Assertions.tuple("legacy-a", true, null));
     }
 
     @Test
@@ -421,7 +450,7 @@ class PoiRepositoryIntegrationTest {
         insertPlain("C", "Tea", null);
         SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice slice = legacyIdMapRepository.findPracticalInfoPage(
                 List.of(), null, "CAFE", null, false, 10, 0);
-        assertThat(slice.rows()).extracting(SrvPoiInfo::getPoiId).containsExactly("A");
+        assertThat(slice.rows()).extracting(row -> row.info().getPoiId()).containsExactly("A");
         assertThat(slice.total()).isEqualTo(1);
     }
 
@@ -432,11 +461,11 @@ class PoiRepositoryIntegrationTest {
         insertPlain("C", "Tea", null);
         SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice both = legacyIdMapRepository.findPracticalInfoPage(
                 List.of("C"), null, "cafe", null, false, 10, 0);
-        assertThat(both.rows()).extracting(SrvPoiInfo::getPoiId).containsExactly("A", "C");
+        assertThat(both.rows()).extracting(row -> row.info().getPoiId()).containsExactly("A", "C");
         assertThat(both.total()).isEqualTo(2);
         SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice overlap = legacyIdMapRepository.findPracticalInfoPage(
                 List.of("A"), null, "cafe", null, false, 10, 0);
-        assertThat(overlap.rows()).extracting(SrvPoiInfo::getPoiId).containsExactly("A");
+        assertThat(overlap.rows()).extracting(row -> row.info().getPoiId()).containsExactly("A");
         assertThat(overlap.total()).isEqualTo(1);
     }
 
@@ -474,7 +503,7 @@ class PoiRepositoryIntegrationTest {
 
     private List<String> idsOf(SrvPoiLegacyIdMapRepositoryCustom.SortColumn sort, boolean descending, List<String> ids) {
         return legacyIdMapRepository.findPracticalInfoPage(ids, null, null, sort, descending, 10, 0)
-                .rows().stream().map(SrvPoiInfo::getPoiId).toList();
+                .rows().stream().map(row -> row.info().getPoiId()).toList();
     }
 
     private String explain(String sql, boolean withFilters) {

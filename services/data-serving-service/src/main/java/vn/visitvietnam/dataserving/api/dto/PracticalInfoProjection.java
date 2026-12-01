@@ -26,6 +26,7 @@ public final class PracticalInfoProjection {
     private static Object value(PoiPracticalInfoResponse dto, PracticalInfoQuery.Field field) {
         return switch (field) {
             case ID -> dto.id();
+            case POI_ID -> dto.poiId();
             case NAME -> dto.name();
             case DESCRIPTION -> dto.description();
             case TIME_TO_SPEND -> dto.timeToSpend();

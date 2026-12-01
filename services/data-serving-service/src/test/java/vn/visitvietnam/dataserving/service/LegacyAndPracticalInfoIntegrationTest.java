@@ -18,6 +18,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 import vn.visitvietnam.dataserving.TestcontainersConfiguration;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -75,15 +77,24 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertSame("GET", "/api/v1/pois/" + OLD_ID + "/reviews", "/api/v1/pois/" + NEW_ID + "/reviews", null, "data", "rating_summary");
         assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/experiences", null))
                 .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/experiences", null));
-        assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info", null))
-                .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/practical_info", null));
+        JsonNode oldInfo = okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info", null);
+        JsonNode newInfo = okData("GET", "/api/v1/pois/" + NEW_ID + "/practical_info", null);
+        assertThat(oldInfo.get("id").asText()).isEqualTo(OLD_ID);
+        assertThat(newInfo.get("id").asText()).isEqualTo(NEW_ID);
+        assertThat(oldInfo.get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(newInfo.get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(without(oldInfo, "id")).isEqualTo(without(newInfo, "id"));
         assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/amenities", null))
                 .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/amenities", null));
         assertThat(okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + OLD_ID + "\"]}"))
                 .isEqualTo(okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + NEW_ID + "\"]}"));
-        assertThat(okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + OLD_ID + "\"]}"))
-                .isEqualTo(okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + NEW_ID + "\"]}"));
-        assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info", null).get("id").asText()).isEqualTo(NEW_ID);
+        JsonNode oldPost = okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + OLD_ID + "\"]}").get(0);
+        JsonNode newPost = okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + NEW_ID + "\"]}").get(0);
+        assertThat(oldPost.get("id").asText()).isEqualTo(OLD_ID);
+        assertThat(newPost.get("id").asText()).isEqualTo(NEW_ID);
+        assertThat(oldPost.get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(newPost.get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(without(oldPost, "id")).isEqualTo(without(newPost, "id"));
     }
 
     @Test
@@ -106,17 +117,21 @@ class LegacyAndPracticalInfoIntegrationTest {
         insertMap("shared", "other", "OK");
         JsonNode data = okData("GET", "/api/v1/pois/shared/practical_info", null);
         assertThat(data.get("id").asText()).isEqualTo("shared");
+        assertThat(data.get("poi_id").asText()).isEqualTo("shared");
         assertThat(data.get("name").asText()).isEqualTo("Keep");
     }
 
     @Test
-    @DisplayName("POST gộp id cũ và id mới của cùng một POI")
-    void postDedupesLegacyAndNewIdsOfSamePoi() throws Exception {
+    @DisplayName("POST trả một phần tử cho mỗi id nhập của cùng một POI")
+    void postReturnsOneElementPerInputIdOfSamePoi() throws Exception {
         JsonNode body = okBody("POST", "/api/v1/pois/practical_info",
                 "{\"ids\":[\"" + OLD_ID + "\",\"" + NEW_ID + "\"]}");
-        assertThat(body.get("data")).hasSize(1);
-        assertThat(body.get("data").get(0).get("id").asText()).isEqualTo(NEW_ID);
-        assertThat(body.get("meta").get("pagination").get("total_items").asInt()).isEqualTo(1);
+        assertThat(body.get("data")).hasSize(2);
+        assertThat(body.get("data").get(0).get("id").asText()).isEqualTo(OLD_ID);
+        assertThat(body.get("data").get(1).get("id").asText()).isEqualTo(NEW_ID);
+        assertThat(body.get("data").get(0).get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(body.get("data").get(1).get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(body.get("meta").get("pagination").get("total_items").asInt()).isEqualTo(2);
     }
 
     @Test
@@ -297,6 +312,140 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertThat(body.get("meta").get("pagination").get("total_items").asInt()).isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("hai legacy cùng POI lấy lang của từng id")
+    void postTwoLegacyIdsOfSamePoiUseTheirOwnLang() throws Exception {
+        insertMap("legacy-en", NEW_ID, "OK", "en");
+        jdbc.update("UPDATE apps.srv_poi_multi_lang SET description = ?, time_to_spend = ?, cost = ?, best_time = ? WHERE poi_id = ? AND lang = ?",
+                "vi", label("vi"), label("vi"), label("vi"), NEW_ID, "vi");
+        insertLang("en", "en");
+        for (String requestLang : List.of("vi", "en")) {
+            JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=" + requestLang,
+                    "{\"ids\":[\"" + OLD_ID + "\",\"legacy-en\"]}");
+            assertThat(data).hasSize(2);
+            assertLang(data.get(0), "legacy-en", "en");
+            assertLang(data.get(1), OLD_ID, "vi");
+        }
+    }
+
+    @Test
+    @DisplayName("legacy dùng lang của map, poi_id mới dùng lang request")
+    void postLegacyAndNewIdUseMapLangAndRequestLang() throws Exception {
+        insertMap("legacy-vi", NEW_ID, "OK", "vi");
+        insertLang("en", "English");
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=en",
+                "{\"ids\":[\"legacy-vi\",\"" + NEW_ID + "\"]}");
+        assertThat(data.get(0).get("id").asText()).isEqualTo("legacy-vi");
+        assertThat(data.get(0).get("description").asText()).isEqualTo("Mo ta");
+        assertThat(data.get(1).get("id").asText()).isEqualTo(NEW_ID);
+        assertThat(data.get(1).get("description").asText()).isEqualTo("English");
+    }
+
+    @Test
+    @DisplayName("legacy thiếu dòng đúng lang thì fallback vi")
+    void postLegacyWithoutLangRowFallsBackToVi() throws Exception {
+        insertMap("legacy-ko", NEW_ID, "OK", "ko");
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=en",
+                "{\"ids\":[\"legacy-ko\"]}");
+        assertThat(data.get(0).get("description").asText()).isEqualTo("Mo ta");
+    }
+
+    @Test
+    @DisplayName("POST chỉ poi_name thì id bằng poi_id")
+    void postNameOnlyReturnsIdEqualToPoiId() throws Exception {
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info", "{\"poi_name\":\"Sample Cafe\"}");
+        assertThat(data).hasSize(1);
+        assertThat(data.get(0).get("id").asText()).isEqualTo(NEW_ID);
+        assertThat(data.get(0).get("poi_id").asText()).isEqualTo(NEW_ID);
+    }
+
+    @Test
+    @DisplayName("hợp ids và tên không thêm phần tử tên cho POI đã resolve")
+    void postIdsAndNameDoNotRepeatPoiResolvedFromLegacy() throws Exception {
+        insertInfo("other", "Other Cafe", "partner", null);
+        insertLang("en", "English");
+        jdbc.update("INSERT INTO apps.srv_poi_multi_lang (poi_id, lang, description) VALUES (?,?,?)",
+                "other", "en", "Other en");
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=en",
+                "{\"ids\":[\"" + OLD_ID + "\"],\"poi_name\":\"cafe\"}");
+        assertThat(data).extracting(node -> node.get("id").asText()).containsExactly(OLD_ID, "other");
+        assertThat(data.get(0).get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(data.get(0).get("description").asText()).isEqualTo("Mo ta");
+        assertThat(data.get(1).get("poi_id").asText()).isEqualTo("other");
+        assertThat(data.get(1).get("description").asText()).isEqualTo("Other en");
+    }
+
+    @Test
+    @DisplayName("phân trang đếm phần tử của cùng một POI")
+    void postPagesOverElementsOfOnePoi() throws Exception {
+        insertMap("legacy-b", NEW_ID, "OK", "en");
+        JsonNode first = okBody("POST", "/api/v1/pois/practical_info?size=1&page=0",
+                "{\"ids\":[\"" + OLD_ID + "\",\"legacy-b\"]}");
+        JsonNode second = okBody("POST", "/api/v1/pois/practical_info?size=1&page=1",
+                "{\"ids\":[\"" + OLD_ID + "\",\"legacy-b\"]}");
+        JsonNode past = okBody("POST", "/api/v1/pois/practical_info?size=1&page=2",
+                "{\"ids\":[\"" + OLD_ID + "\",\"legacy-b\"]}");
+        assertThat(first.get("data").get(0).get("id").asText()).isEqualTo("legacy-b");
+        assertThat(second.get("data").get(0).get("id").asText()).isEqualTo(OLD_ID);
+        assertThat(past.get("data")).isEmpty();
+        assertThat(first.get("meta").get("pagination").get("total_items").asInt()).isEqualTo(2);
+        assertThat(past.get("meta").get("pagination").get("total_items").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("sort id giảm dần vẫn xếp id nhập tăng dần khi cùng poi_id")
+    void postSortIdDescBreaksTiesByInputIdAscending() throws Exception {
+        insertMap("m-legacy", NEW_ID, "OK", "en");
+        insertMap("a-legacy", NEW_ID, "OK", "ko");
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?sort_field=id&sort_order=desc",
+                "{\"ids\":[\"m-legacy\",\"a-legacy\"]}");
+        assertThat(data).extracting(node -> node.get("id").asText()).containsExactly("a-legacy", "m-legacy");
+        assertThat(data.get(0).get("poi_id").asText()).isEqualTo(NEW_ID);
+    }
+
+    @Test
+    @DisplayName("id nhập lặp chỉ tính một lần")
+    void postDuplicateInputIdCountsOnce() throws Exception {
+        JsonNode body = okBody("POST", "/api/v1/pois/practical_info",
+                "{\"ids\":[\"" + OLD_ID + "\",\"" + OLD_ID + "\"]}");
+        assertThat(body.get("data")).hasSize(1);
+        assertThat(body.get("meta").get("pagination").get("total_items").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("bỏ legacy tới POI đã xóa hoặc bị lọc source")
+    void postDropsDeletedAndSourceFilteredLegacyTargets() throws Exception {
+        jdbc.update("INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, deleted_at) VALUES (?,?,?,now())",
+                "gone", "Gone", "partner");
+        insertInfo("google-poi", "Google", "google", null);
+        insertMap("legacy-gone", "gone", "OK", "vi");
+        insertMap("legacy-google", "google-poi", "OK", "en");
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?source=partner",
+                "{\"ids\":[\"legacy-gone\",\"legacy-google\",\"" + OLD_ID + "\"]}");
+        assertThat(data).extracting(node -> node.get("id").asText()).containsExactly(OLD_ID);
+    }
+
+    @Test
+    @DisplayName("GET echo id path và dùng lang của legacy")
+    void getLegacyIdEchoesPathIdAndUsesMapLang() throws Exception {
+        insertLang("en", "English");
+        JsonNode data = okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info?lang=en", null);
+        assertThat(data.get("id").asText()).isEqualTo(OLD_ID);
+        assertThat(data.get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(data.get("description").asText()).isEqualTo("Mo ta");
+    }
+
+    @Test
+    @DisplayName("required_fields chỉ poi_id thì đúng 1 câu SQL")
+    void postRequiredFieldsPoiIdUsesOneStatement() throws Exception {
+        CountingStatementInspector.reset();
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?required_fields=poi_id",
+                "{\"ids\":[\"" + OLD_ID + "\"]}");
+        assertThat(CountingStatementInspector.COUNT.get()).isEqualTo(1);
+        assertThat(data.get(0).get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(data.get(0).has("id")).isFalse();
+    }
+
     private static int placeholderCount(String sql) {
         int count = 0;
         for (int i = 0; i < sql.length(); i++) {
@@ -314,9 +463,39 @@ class LegacyAndPracticalInfoIntegrationTest {
     }
 
     private void insertMap(String legacy, String poiId, String status) {
+        insertMap(legacy, poiId, status, "vi");
+    }
+
+    private void insertMap(String legacy, String poiId, String status, String lang) {
         jdbc.update(
-                "INSERT INTO apps.srv_poi_legacy_id_map (legacy_poi_id, poi_id, poi_id_status) VALUES (?,?,?)",
-                legacy, poiId, status);
+                "INSERT INTO apps.srv_poi_legacy_id_map (legacy_poi_id, lang, poi_id, poi_id_status) VALUES (?,?,?,?)",
+                legacy, lang, poiId, status);
+    }
+
+    private void insertLang(String lang, String description) {
+        String label = label(description);
+        jdbc.update(
+                "INSERT INTO apps.srv_poi_multi_lang (poi_id, lang, description, time_to_spend, cost, best_time) VALUES (?,?,?,?,?,?)",
+                NEW_ID, lang, description, label, label, label);
+    }
+
+    private static String label(String text) {
+        return "{\"label\":\"L\",\"text\":\"" + text + "\"}";
+    }
+
+    private static void assertLang(JsonNode item, String id, String text) {
+        assertThat(item.get("id").asText()).isEqualTo(id);
+        assertThat(item.get("poi_id").asText()).isEqualTo(NEW_ID);
+        assertThat(item.get("description").asText()).isEqualTo(text);
+        assertThat(item.get("time_to_spend").get("value").asText()).isEqualTo(text);
+        assertThat(item.get("cost").get("value").asText()).isEqualTo(text);
+        assertThat(item.get("best_time").get("value").asText()).isEqualTo(text);
+    }
+
+    private static com.fasterxml.jackson.databind.node.ObjectNode without(JsonNode node, String field) {
+        com.fasterxml.jackson.databind.node.ObjectNode copy = node.deepCopy();
+        copy.remove(field);
+        return copy;
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder auth(

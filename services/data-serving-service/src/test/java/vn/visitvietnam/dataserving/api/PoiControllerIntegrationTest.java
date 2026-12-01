@@ -350,6 +350,7 @@ class PoiControllerIntegrationTest {
     void shouldReturnPracticalInfoWithoutTopLevelBusinessSector() throws Exception {
         PoiPracticalInfoResponse info = new PoiPracticalInfoResponse(
                 "poi_01",
+                "poi_01",
                 "A",
                 null,
                 null,
@@ -381,7 +382,7 @@ class PoiControllerIntegrationTest {
     @DisplayName("POST practical_info trả destinations là mảng")
     void postPracticalInfoReturnsDestinationsAsArrays() throws Exception {
         PoiPracticalInfoResponse info = new PoiPracticalInfoResponse(
-                "poi_01", "A", null, null, null, null, null, null,
+                "poi_01", "poi_01", "A", null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null,
                 new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("Ha Noi")));
         when(poiService.searchPracticalInfo(any())).thenReturn(new PoiService.PracticalInfoPage(
@@ -489,6 +490,19 @@ class PoiControllerIntegrationTest {
         mockMvc.perform(authorized(post("/api/v1/pois/practical_info")
                         .contentType("application/json")
                         .content(idsJson(500))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("POI practical info list retrieved successfully"));
+    }
+
+    @Test
+    @DisplayName("POST practical_info nhận đủ 19 required_fields")
+    void postPracticalInfoAcceptsAllNineteenRequiredFields() throws Exception {
+        when(poiService.searchPracticalInfo(any())).thenReturn(new PoiService.PracticalInfoPage(List.of(), 0));
+        var request = authorized(post("/api/v1/pois/practical_info").contentType("application/json").content("{\"ids\":[\"poi_01\"]}"));
+        for (PracticalInfoQuery.Field field : PracticalInfoQuery.Field.values()) {
+            request.queryParam("required_fields", field.key());
+        }
+        mockMvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("POI practical info list retrieved successfully"));
     }

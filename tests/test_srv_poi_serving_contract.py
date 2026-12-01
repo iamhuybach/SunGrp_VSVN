@@ -435,7 +435,10 @@ def test_legacy_id_map_matches_gold_map_cols():
     _require_service()
     cols = _literal(_cell_source("NB_CREATE_DDL.ipynb", "legacyidpy"), "MAP_COLS")
     by_name = {name: typ for name, typ in cols}
-    kept = ("legacy_poi_id", "poi_id", "poi_id_status")
+    kept = (
+        "legacy_poi_id", "lang", "legacy_ingestion_source", "source_id", "source_name",
+        "poi_id", "poi_id_status",
+    )
     pg = pg_tables()[LEGACY_MAP]
     entity = entity_tables()[LEGACY_MAP]
     assert list(pg["cols"]) == [*kept, "ingestion_ts"]

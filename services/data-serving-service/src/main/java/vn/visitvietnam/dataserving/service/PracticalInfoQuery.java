@@ -17,13 +17,14 @@ public record PracticalInfoQuery(
         SortField sortField,
         Sort.Direction direction
 ) {
-    public static final String FIELD_REGEX = "^(id|name|description|time_to_spend|cost|best_time|cover|ratings"
+    public static final String FIELD_REGEX = "^(id|poi_id|name|description|time_to_spend|cost|best_time|cover|ratings"
             + "|business_tags|status|operating_hours|holiday_exceptions|address|geo_location|phone|email"
             + "|website_url|destinations)$";
     public static final String SORT_REGEX = "^(id|name|ratings_avg_score|ratings_count)?$";
 
     public enum Field {
         ID("id"),
+        POI_ID("poi_id"),
         NAME("name"),
         DESCRIPTION("description"),
         TIME_TO_SPEND("time_to_spend"),

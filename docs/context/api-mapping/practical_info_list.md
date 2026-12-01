@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | Danh sách thông tin thực tế. `ids` nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` khi `apps.srv_poi_legacy_id_map.poi_id_status` là `OK` và `apps.srv_poi_legacy_id_map.poi_id` khác null, trừ khi giá trị đó đã là `apps.srv_poi_info.poi_id`. `data.id` là `poi_id` mới. Body chọn POI theo `ids`, theo `poi_name`, hoặc cả hai. Có cả hai thì lấy hợp, không lấy giao. Một phần tử cho mỗi `poi_id` đã chọn, `deleted_at` null, sau lọc `source` (query). |
+| Description | Danh sách thông tin thực tế. `ids` nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` khi `apps.srv_poi_legacy_id_map.poi_id_status` là `OK` và `apps.srv_poi_legacy_id_map.poi_id` khác null, trừ khi giá trị đó đã là `apps.srv_poi_info.poi_id`. Một phần tử cho mỗi id nhập phân biệt còn sống sau lọc `source`. `data.id` là id nhập. `data.poi_id` là `apps.srv_poi_info.poi_id` sau resolve. Id nhập là legacy thì `description`, `time_to_spend`, `cost`, `best_time` theo `apps.srv_poi_legacy_id_map.lang`. Id nhập đã là `poi_id` mới, hoặc phần tử chỉ khớp `poi_name`, thì bốn trường đó theo lang request. Thiếu dòng đúng lang thì từng trường lấy `vi`. Chỉ `poi_name` thì `data.id` bằng `data.poi_id`. Có cả `ids` và `poi_name` thì hợp: POI đã có id nhập không thêm phần tử tên. `page` và `size` đếm phần tử. |
 | Method | POST |
 | Endpoint | /api/v1/pois/practical_info |
 
@@ -21,13 +21,13 @@
 
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
-| 1 | required_fields | string | không | id, name, description, time_to_spend, cost, best_time, cover, ratings, business_tags, status, operating_hours, holiday_exceptions, address, geo_location, destinations, phone, email, website_url |
+| 1 | required_fields | string | không | id, poi_id, name, description, time_to_spend, cost, best_time, cover, ratings, business_tags, status, operating_hours, holiday_exceptions, address, geo_location, destinations, phone, email, website_url |
 | 2 | source | string | không | `partner`, `google`. Rỗng thì không lọc. So `lower(trim(apps.srv_poi_info.source_name))`. |
-| 3 | lang | string | không | `vi`, `en`, `ko`. Query ưu tiên hơn `Accept-Language`. Thiếu cả hai thì `vi`. `en-US` lấy `en`. |
+| 3 | lang | string | không | `vi`, `en`, `ko`. Query ưu tiên hơn `Accept-Language`. Thiếu cả hai thì `vi`. `en-US` lấy `en`. Id nhập là legacy thì bốn field `apps.srv_poi_multi_lang` dùng `apps.srv_poi_legacy_id_map.lang`. |
 | 4 | page | integer | không | query. Mặc định `0`. `@Min(0)`. |
 | 5 | size | integer | không | query. Mặc định `10`. `@Min(1)` `@Max(100)`. |
-| 6 | sort_field | string | không | `id`, `name`, `ratings_avg_score`, `ratings_count`. Đúng một giá trị. Vắng thì `poi_id` tăng dần. |
-| 7 | sort_order | string | không | `asc`, `desc`. Mặc định `asc`. Null đứng cuối, rồi `poi_id` tăng dần. |
+| 6 | sort_field | string | không | `id`, `name`, `ratings_avg_score`, `ratings_count`. Đúng một giá trị. Vắng thì `poi_id` tăng dần, rồi id nhập tăng dần. |
+| 7 | sort_order | string | không | `asc`, `desc`. Mặc định `asc`. Null đứng cuối, rồi `poi_id` tăng dần, rồi id nhập tăng dần. `sort_field=id` vẫn sort theo `poi_id` mới. |
 
 ## Giá trị param
 
@@ -35,7 +35,8 @@
 
 | Giá trị | Ý nghĩa |
 |---|---|
-| `id` | `poi_id` mới |
+| `id` | Id nhập. Phần tử chỉ khớp tên thì bằng `poi_id` tìm được |
+| `poi_id` | `apps.srv_poi_info.poi_id` sau resolve |
 | `name` | Tên POI |
 | `description` | Mô tả theo `lang`, thiếu thì `vi` |
 | `time_to_spend` | Thời gian tham quan |
@@ -61,7 +62,7 @@
 | `partner` | POI partner |
 | `google` | POI google |
 
-`lang` là mã ngôn ngữ nội dung. Ba mã có bản ghi trong policy là `vi`, `en`, `ko`. Trường đa ngôn ngữ thiếu bản `lang` đã chọn thì đọc bản `vi`.
+`lang` là mã ngôn ngữ nội dung của phần tử không phải legacy. Ba mã có bản ghi trong policy là `vi`, `en`, `ko`. Id nhập là legacy thì bốn field đa ngôn ngữ dùng `apps.srv_poi_legacy_id_map.lang`. Thiếu bản đúng lang thì đọc bản `vi`.
 
 | Giá trị | Khi dùng |
 |---|---|
@@ -73,7 +74,7 @@
 
 | Giá trị | Cột sắp |
 |---|---|
-| `id` | `apps.srv_poi_info.poi_id` |
+| `id` | `apps.srv_poi_info.poi_id`, rồi id nhập tăng dần |
 | `name` | `apps.srv_poi_info.poi_name` |
 | `ratings_avg_score` | `apps.srv_poi_info.rating_overall` |
 | `ratings_count` | `apps.srv_poi_info.rating_count` |
@@ -82,8 +83,8 @@
 
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
-| 1 | ids | array | không | Selector theo id. Có phần tử thì từ 1 đến 500 chuỗi, mỗi phần tử không rỗng, dài tối đa 128, đếm cả phần tử trùng. Vắng, `null` hoặc `[]` là không chọn theo id. `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id`. `data.id` là `poi_id` mới. |
-| 2 | poi_name | string | không | Selector theo tên, ngang hàng với `ids`, không lọc tập `ids`. Tối đa 128. Vắng, `null`, rỗng hoặc chỉ khoảng trắng là không chọn theo tên. Khớp chứa, không phân biệt hoa thường trên `apps.srv_poi_info.poi_name`. `%`, `_` và `\` khớp đúng ký tự. Có cả `ids` thì kết quả là hợp hai tập, mỗi `poi_id` một lần. Số, boolean, mảng hoặc object trả HTTP 400. Query `poi_name` không được đọc. |
+| 1 | ids | array | không | Selector theo id. Có phần tử thì từ 1 đến 500 chuỗi, mỗi phần tử không rỗng, dài tối đa 128, đếm cả phần tử trùng. Vắng, `null` hoặc `[]` là không chọn theo id. `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id`. `data.id` là id nhập, mỗi id phân biệt một phần tử. |
+| 2 | poi_name | string | không | Selector theo tên, ngang hàng với `ids`, không lọc tập `ids`. Tối đa 128. Vắng, `null`, rỗng hoặc chỉ khoảng trắng là không chọn theo tên. Khớp chứa, không phân biệt hoa thường trên `apps.srv_poi_info.poi_name`. `%`, `_` và `\` khớp đúng ký tự. Có cả `ids` thì kết quả là hợp: dòng chỉ khớp tên mà `poi_id` chưa nằm trong id đã resolve thì `data.id` bằng `poi_id` đó. Số, boolean, mảng hoặc object trả HTTP 400. Query `poi_name` không được đọc. |
 
 Phải có ít nhất một selector: `ids` không rỗng hoặc `poi_name` có chữ. Thiếu cả hai trả HTTP 422. `source`, `sort_field`, `sort_order`, `page`, `size` áp lên tập đã chọn.
 
@@ -94,7 +95,7 @@ Phải có ít nhất một selector: `ids` không rỗng hoặc `poi_name` có 
 | 1 | success | boolean | có | envelope | `true` khi HTTP 200. |
 | 2 | code | integer | có | envelope | Thành công là `200`. |
 | 3 | message | string | có | envelope | `POI practical info list retrieved successfully`. |
-| 4 | data | array | có | envelope | Một phần tử là một POI. Có thể rỗng. |
+| 4 | data | array | có | envelope | Một phần tử là một id nhập hoặc một POI chỉ khớp tên. Có thể rỗng. |
 | 5 | data[] | object | có | GET practical_info `data` | Đủ field khi `required_fields` vắng hoặc rỗng. Có chọn thì chỉ các khóa được chọn, giữ null. |
 | 6 | meta | object | có | envelope | |
 | 7 | meta.timestamp | string | có | envelope | ISO-8601 UTC. |
@@ -103,7 +104,7 @@ Phải có ít nhất một selector: `ids` không rỗng hoặc `poi_name` có 
 | 10 | meta.pagination.type | string | có | envelope | `offset`. |
 | 11 | meta.pagination.page | integer | có | envelope | |
 | 12 | meta.pagination.per_page | integer | có | envelope | |
-| 13 | meta.pagination.total_items | integer | có | envelope | |
+| 13 | meta.pagination.total_items | integer | có | envelope | Đếm phần tử response, không đếm `poi_id` phân biệt. |
 | 14 | meta.pagination.total_pages | integer | có | envelope | |
 | 15 | meta.pagination.has_next | boolean | có | envelope | |
 | 16 | meta.pagination.has_prev | boolean | có | envelope | |
@@ -136,6 +137,8 @@ X-Request-Id: 22222222-2222-2222-2222-222222222222
 
 ## Sample response
 
+Task `20261201-practical-info-echo-input-id` thêm `poi_id` bằng đúng giá trị `id` đã ghi ở mẫu không `required_fields`. Không phải bản chụp Dev mới. Các mẫu chiếu field giữ nguyên.
+
 ```json
 {
   "success": true,
@@ -144,6 +147,7 @@ X-Request-Id: 22222222-2222-2222-2222-222222222222
   "data": [
     {
       "id": "14b2e2c4-95a8-d851-240f-c25e4e8cdb7a",
+      "poi_id": "14b2e2c4-95a8-d851-240f-c25e4e8cdb7a",
       "name": "French Village Ba Na Hills Viewpoint",
       "description": "French Village Ba Na Hills Viewpoint là điểm ngắm cảnh lý tưởng với kiến trúc châu Âu cổ kính mang đến trải nghiệm như lạc bước giữa lòng nước Pháp trên đỉnh núi Bà Nà",
       "time_to_spend": null,

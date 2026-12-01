@@ -105,7 +105,7 @@ class PoiServiceTest {
     void searchPracticalInfoSkipsMultiLangAndCoverWhenNotSelected() {
         SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").build();
         when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
-                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(poi), 1));
+                .thenReturn(infoSlice(poi));
         PracticalInfoQuery query = new PracticalInfoQuery(
                 List.of("poi_01"),
                 EnumSet.of(PracticalInfoQuery.Field.ID),
@@ -446,7 +446,7 @@ class PoiServiceTest {
                 .destinationName("[\"Ha Noi\"]")
                 .build();
         when(legacyIdMapRepository.findPracticalInfoPage(eq(List.of("poi_01")), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
-                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(poi), 1));
+                .thenReturn(infoSlice(poi));
         when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of());
         when(mediaGalleryRepository.findActiveCoversByPoiIdIn(any())).thenReturn(List.of());
 
@@ -470,7 +470,7 @@ class PoiServiceTest {
         SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").sourceName("partner")
                 .operatingHours("not-json").holidayExceptions("[ {\"date\" : \"02/09/2026\"} ]").build();
         when(legacyIdMapRepository.findPracticalInfoPage(eq(List.of("poi_01")), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
-                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(poi), 1));
+                .thenReturn(infoSlice(poi));
         when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of(
                 SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").timeToSpend("{\"Thoi gian\":\"1 gio\"}").build()));
         when(mediaGalleryRepository.findActiveCoversByPoiIdIn(any())).thenReturn(List.of());
@@ -576,7 +576,7 @@ class PoiServiceTest {
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(poi));
         when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of());
         when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
-                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(poi), 1));
+                .thenReturn(infoSlice(poi));
         when(mediaGalleryRepository.findActiveCoversByPoiIdIn(any())).thenReturn(List.of());
         com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         com.fasterxml.jackson.databind.JsonNode compact = mapper.valueToTree(
@@ -596,7 +596,7 @@ class PoiServiceTest {
                 .destinationName("[\"Ha Noi\"]")
                 .build();
         when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
-                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(poi), 1));
+                .thenReturn(infoSlice(poi));
         PracticalInfoQuery query = new PracticalInfoQuery(
                 List.of("poi_01"),
                 EnumSet.of(PracticalInfoQuery.Field.DESTINATIONS),
@@ -605,6 +605,27 @@ class PoiServiceTest {
         com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
         assertThat(node.path("destinations").path("id").isArray()).isTrue();
         assertThat(node.path("destinations").path("id").get(0).asText()).isEqualTo("dest_01");
+    }
+
+    @Test
+    @DisplayName("legacy lang trống dùng vi, không dùng lang request")
+    void legacyRowWithBlankLangUsesVi() {
+        SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").build();
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(
+                        new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(poi, "legacy-1", true, "  ")), 1));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("vi"))))
+                .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").description("Ban vi").build(),
+                        SrvPoiMultiLang.builder().poiId("poi_01").lang("en").description("English").build()));
+        PoiPracticalInfoResponse info = poiService.getPracticalInfo("legacy-1", "en");
+        assertThat(info.id()).isEqualTo("legacy-1");
+        assertThat(info.poiId()).isEqualTo("poi_01");
+        assertThat(info.description()).isEqualTo("Ban vi");
+    }
+
+    private static SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice infoSlice(SrvPoiInfo poi) {
+        return new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(
+                new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(poi, poi.getPoiId(), false, null)), 1);
     }
 
     private static SrvPoiAmenity amenity(String group, String raw, String code) {

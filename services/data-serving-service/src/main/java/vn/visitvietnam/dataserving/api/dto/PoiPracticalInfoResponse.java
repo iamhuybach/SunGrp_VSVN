@@ -11,6 +11,7 @@ import java.util.List;
 @Schema(description = "Thông tin thực tế của một POI")
 public record PoiPracticalInfoResponse(
         String id,
+        @JsonProperty("poi_id") String poiId,
         String name,
         String description,
         @JsonProperty("time_to_spend") LabelValue timeToSpend,
