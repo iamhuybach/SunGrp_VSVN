@@ -3,8 +3,8 @@ task:
   id: 20261201-pn-product-datetime-stats
   title: 'Silver pn product src_created_at/src_updated_at: stats Delta năm 58774 làm
     NB_SLV_PN_PRODUCT_SALE fail dưới EXCEPTION'
-  status: waiting_runtime
-  owner: user
+  status: ready_to_merge
+  owner: main
   created_at: '2026-12-01'
   updated_at: '2026-12-01'
 classification:
@@ -83,7 +83,7 @@ gates:
   local_verification: pass
   specialist_review: pass
   risk_gate: pass
-  runtime: pending
+  runtime: pass
 rounds:
   verification: 0
   review: 3

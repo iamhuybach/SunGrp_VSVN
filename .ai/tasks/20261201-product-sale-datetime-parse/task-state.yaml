@@ -1,0 +1,75 @@
+schema_version: 1
+task:
+  id: 20261201-product-sale-datetime-parse
+  title: Product sale datetime parse year 58774
+  status: blocked
+  owner: main
+  created_at: '2026-12-01'
+  updated_at: '2026-12-01'
+classification:
+  complexity: medium
+  risk_level: medium
+  architecture_required: true
+  evidence_required: true
+  runtime_required: true
+  signals:
+  - data_evidence_required
+  - runtime_proof_required
+scope:
+  systems:
+  - fabric-silver
+  - fabric-bronze
+  files:
+  - notebooks/NB_SLV_PN_PRODUCT_SALE.ipynb
+  - notebooks/NB_LIB_TRANSFORM_SLV_GLD.ipynb
+  - notebooks/NB_LIB_EXTRACT_RAWDATA.ipynb
+  - notebooks/NB_CREATE_DDL.ipynb
+  - notebooks/NB_SETUP_INITIAL_DDL.ipynb
+  - tests/test_l1_ts_contract.py
+  - tests/test_enr_poi_contract.py
+  - docs/context/02_NAMING_CONVENTION.md
+  - docs/context/03_OPERATOR_GUIDE.md
+  - docs/context/NB_LIB_EXTRACT_RAWDATA.md
+  - docs/context/mapping_slv_pn_product.md
+  - docs/context/mapping_slv_pn_product_l2.md
+  - docs/context/CTRL_TABLES_CONTEXT.md
+  - docs/context/NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV.md
+review_plan:
+  required_reviewers:
+  - spark-runtime-reviewer
+  - sql-data-reviewer
+  round: 2
+models:
+  main:
+    expected: grok-4.7
+    effort: medium
+    actual: grok-4.7
+  architect:
+    expected: claude-opus-5-5
+    effort: high
+    actual: claude-opus-5-5
+  review:
+    expected: gpt-5.6-sol
+    effort: medium
+    actual: gpt-5.6-sol
+  author:
+    expected: claude-opus-5-5
+    effort: medium
+    actual: ''
+  author_proposal:
+    expected: claude-opus-5-5
+    effort: high
+    actual: ''
+gates:
+  evidence: pass
+  architecture: pass
+  local_verification: pass
+  specialist_review: pass
+  risk_gate: not_required
+  runtime: pending
+rounds:
+  verification: 1
+  review: 2
+  architecture: 2
+  runtime_failure: 0
+open_findings: []

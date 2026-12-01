@@ -2,25 +2,21 @@
 
 ## Status
 
-`waiting_runtime`. Gates: evidence, architecture, local_verification, specialist_review, risk_gate all pass; runtime pending. Review round 3 PASS (user approved the extra round 2026-12-01), no open findings. Main = claude-sonnet-5-5 / medium (EX-MAIN).
+`ready_to_merge` (runtime gate accepted by the user 2026-12-01). All gates pass. Main = claude-sonnet-5-5 / medium (EX-MAIN).
 
-## Done this session
+## Done
 
-- Implemented rule `EPOCH_AUTO_TS` (lib, 18 registry entries in `NB_CREATE_DDL` and `NB_SETUP_INITIAL_DDL`), repair notebook `NB_SETUP_PN_PRODUCT_TS`, tests, six docs, probes e6 and e7.
-- Local: pytest 498 PASS, `vv.py verify` PASS. Reviews: round 1 six P1, round 2 one P1 (GATE-004), round 3 PASS.
-- `runtime-runbook.md` written by `run-author --kind runbook` (Opus 5.5 medium). It has `<CẦN NGƯỜI DÙNG CUNG CẤP: ...>` placeholders (commit SHA, pipeline ids, workspace id, schedule state of other flows, notebook binding check).
-- No Fabric step ran. No commit. Schedules untouched (both stay off).
+- Code, tests, docs committed in `84b13a2` (not pushed by agent). Later uncommitted files: runbook edits, probes s1/s2/s3, `evidence/results/*`, decision/resume updates.
+- Runtime on Fabric DEV (user ran): e7 PASS; plan nine PLANNED; pilot attributes REBUILT, e6 PASS; apply nine REBUILT (attributes DONE); e6 PASS; rerun nine DONE (no commit); FL_00 run 352f72e7 SUCCESS (nine product tables NO_DATA); e6 PASS; 30M run 4321a522 SUCCESS, `slv_pn_product_sale` SUCCESS; s3: 41/41 products.
 
 ## Next action
 
-User: review `runtime-runbook.md`, fill placeholders, commit and push (agent does not), then follow steps 1-11 on Fabric DEV; save outputs under `evidence/results/` as listed; stop at every marked stop point.
-Main (next chat): interpret results, set `gates.runtime`, route failures (`code`, `data`, `architecture`, `unclear`).
+User: push; re-enable schedules in order PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00, then PL_VV_TRANS_SLV_TO_GLD_30M; after each of the first three scheduled runs run `evidence/probes/e4_nine_tables_sidecar.py` (no 5-digit year, no NO_SIDECAR; else turn both schedules off and return to Architect). Watch the first MERGE on the rebuilt tables when product events arrive (not yet observed). No VACUUM before this monitoring ends. Commit of the later files only on request.
 
 ## Read next
 
-- `runtime-runbook.md` (whole), `reviews/round-3.md`
-- `architecture.md` §12, §15 when a failure occurs
+`runtime-runbook.md` step 11, `decision.md` D-5, D-6.
 
 ## Waiting on
 
-User: commit/push and runtime steps on Fabric DEV (e7, plan, pilot, apply, e6, FL_00, 30M), then acceptance before re-enabling schedules.
+User: push, schedule re-enable, e4 after three scheduled runs.

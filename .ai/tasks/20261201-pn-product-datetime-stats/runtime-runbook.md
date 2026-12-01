@@ -49,10 +49,10 @@ Quyết định D-5: U1 khôi phục products từ v7; U2 duyệt CRTAS trên ch
 **Bước 1. Schedule và git.** Làm đúng thứ tự:
 
 1. Xác nhận schedule của `PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00` và `PL_VV_TRANS_SLV_TO_GLD_30M` đang **tắt**. Giữ tắt đến bước 11.
-2. Xác nhận không có run extract, run `NB_00_ORCHES_SLV_TO_GLD` hoặc phiên repair nào đang chạy. Các luồng khác có dòng `wm_flow__%` (`PL_VV_TRANS_SLV_TO_GLD_30P`, `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_1H`) cũng không được chạy trong lúc apply: repair dừng khi bất kỳ khoá luồng nào khác NULL. Trạng thái schedule ba luồng này: `<CẦN NGƯỜI DÙNG CUNG CẤP: bật hay tắt>`. Nếu đang bật, chọn khung giờ chúng không chạy; không xoá khoá của chúng.
-3. Người dùng tự commit và push git. Ghi commit: `<CẦN NGƯỜI DÙNG CUNG CẤP: SHA commit mới>`.
+2. Xác nhận không có run extract, run `NB_00_ORCHES_SLV_TO_GLD` hoặc phiên repair nào đang chạy. Các luồng khác có dòng `wm_flow__%` (`PL_VV_TRANS_SLV_TO_GLD_30P`, `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_1H`) cũng không được chạy trong lúc apply: repair dừng khi bất kỳ khoá luồng nào khác NULL. Trạng thái schedule ba luồng này: **cả ba đang tắt** (người dùng xác nhận 2026-12-01).
+3. Commit `84b13a2` (Main commit theo yêu cầu người dùng; người dùng tự push). Ghi SHA deploy: `84b13a2`.
 4. **Không** Fabric git sync từ HEAD cũ `09babe3`. Lib ở commit đó chưa có `EPOCH_AUTO_TS`, trong khi registry DEV đã dùng rule này; extract sẽ ném `ConfigError`.
-5. Xác nhận notebook id `2baecfc9-a8a3-4905-965f-f16eb6244fee` mà activity `NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV_BK` gọi là notebook extract partner đang dùng, có `%run NB_LIB_EXTRACT_RAWDATA` trỏ tới lib sẽ deploy ở bước 2: `<CẦN NGƯỜI DÙNG CUNG CẤP: xác nhận đúng hoặc sai>`. Nếu sai thì dừng.
+5. Xác nhận notebook id `2baecfc9-a8a3-4905-965f-f16eb6244fee` mà activity `NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV_BK` gọi là notebook extract partner đang dùng, có `%run NB_LIB_EXTRACT_RAWDATA` trỏ tới lib sẽ deploy ở bước 2: **đã xác nhận đúng** (người dùng, 2026-12-01). Nếu sau này đổi binding thì dừng.
 
 Điều kiện phiên: dùng phiên Spark chuẩn, không gắn vào phiên high concurrency dùng chung. "Phiên mới" nghĩa là dừng phiên cũ rồi mở notebook khác hoặc khởi động lại phiên. Không chạy `NB_GLD_SRV_PRODUCT_OFFER` trong bất kỳ phiên repair hoặc e6 nào, vì notebook đó đặt policy `LEGACY`.
 

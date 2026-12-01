@@ -1,0 +1,20 @@
+{
+  "round": 2,
+  "verdict": "PASS",
+  "findings": [],
+  "files": {
+    "docs/context/02_NAMING_CONVENTION.md": "5ad6d820a07b6f4b4798a1ca07f666a02690709dd9259988a6a412bcc65fcd23",
+    "docs/context/03_OPERATOR_GUIDE.md": "c61a269f74e45d8574209fa0a115cbf5b29cd18b91809de837bb9ded03719f0c",
+    "docs/context/CTRL_TABLES_CONTEXT.md": "137ca88db77e8e19266ae53d68a29d5d0e137ac250347e0feb0fb3105285271f",
+    "docs/context/NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV.md": "03d89d3bafcb892efe208d2f6157d05982ff9b55ffd4f354495c20e5346c0562",
+    "docs/context/NB_LIB_EXTRACT_RAWDATA.md": "7dd9903e3a10ebc03215410eb9705319bd1205b6eb35fc0b11a881e624820c3f",
+    "docs/context/mapping_slv_pn_product.md": "19737a2d459ec976878fe9012e4089fb9c62e585ffb26c99e5c5104e3cef10c6",
+    "docs/context/mapping_slv_pn_product_l2.md": "209ae419801c448287c09bc2743ee145c9e11d56f96bf7f0ed34d1a343d5c3cf",
+    "notebooks/NB_CREATE_DDL.ipynb": "208a3caae87b28c28a7104910e6f5cf9a9aaec2fcd24c99ac19cd2098fee89b2",
+    "notebooks/NB_LIB_EXTRACT_RAWDATA.ipynb": "9f9184f5f373e5d9a497db5dfe9285e829110acab404e630f1115db3083f90eb",
+    "notebooks/NB_SETUP_INITIAL_DDL.ipynb": "45fdbb230ce7ae636bb019e42faa62de53c6e57efd77fab8b40c0971eca9098f",
+    "tests/test_enr_poi_contract.py": "f875fb057683a8ad99fb171a6c31f3432aaf3c057f5671d1ac95ce87cc2602dc",
+    "tests/test_l1_ts_contract.py": "6f8e7ea5dba0ca3b72e5cb68581a7907c25b51f5b577455a9e55ab1b02e23f8c"
+  },
+  "elapsed_seconds": 86
+}

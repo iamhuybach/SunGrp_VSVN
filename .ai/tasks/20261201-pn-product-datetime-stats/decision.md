@@ -8,6 +8,7 @@
 | D-2 | Nguồn handoff và D-4 cũ | Nguồn: `.ai/tasks/20261201-product-sale-datetime-parse/handoffs/cancel.md`. Mốc 9999 (D-4 của task cũ) không phải quyết định của task này cho đến khi người dùng chốt lại. | `request.md` §Constraints | 2026-12-01 |
 | D-4 | Evidence cho kiến trúc | Evidence đủ để vào kiến trúc: sidecar `_stats` giữ năm 5 chữ số (e1, e2, e4); `INSERT OVERWRITE` không xoá, `CREATE OR REPLACE TABLE AS SELECT` và `DROP`+`CREATE` xoá (thí nghiệm scratch e5). DEV: registry và lib cùng `EPOCH_AUTO_TS`, git là `EPOCH_S_TS`, lock trống (e3). | `evidence/plan.md` §Results observed | 2026-12-01 |
 | D-5 | U1–U3 | U1 khôi phục products từ v7; U2 duyệt CRTAS chín bảng; U3 git sang `EPOCH_AUTO_TS`. Không dùng mốc 9999. | `architecture.md` §7, câu trả lời người dùng | 2026-12-01 |
+| D-6 | Nghiệm thu runtime | Người dùng nghiệm thu runtime gate 2026-12-01 dựa trên: `e6_after_repair` và `e6_after_extract` đều `E6_PASS`; run 30M `4321a522-b254-48d9-bb36-e7091045f63b` SUCCESS, node `slv_pn_product_sale` SUCCESS; `s3` cho 41/41 sản phẩm. Hai lịch vẫn tắt, người dùng tự bật lại; sau đó chạy e4 ở ba run theo lịch đầu tiên. | `evidence/results/` | 2026-12-01 |
 | D-3 | Phân loại | complexity `high`, risk `high`, cần evidence, architecture, runtime. Không fast lane. `data_model_change` không đặt. Reviewer: state-correctness, spark-runtime, sql-data, cộng risk-gate. | `request.md` §Classification rationale | 2026-12-01 |
 
 Sửa dòng tại chỗ khi quyết định đổi. Chi tiết ghi thêm ở `## Lịch sử quyết định`.
