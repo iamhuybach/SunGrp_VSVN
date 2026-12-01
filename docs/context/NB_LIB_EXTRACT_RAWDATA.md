@@ -125,7 +125,7 @@ Rule snapshot bổ sung:
 | Tên | Mô tả |
 |---|---|
 | `CAST_FN` | `CAST` khi ANSI tắt (Runtime 1.3), `TRY_CAST` khi ANSI bật (Runtime 2.0) |
-| `CONVERT_RULES` | `NONE` = cast; `EPOCH_S_TS` / `EPOCH_MS_TS` / `EPOCH_US_TS` = epoch ra `timestamp`, số `0` thành NULL; `ISO_UTC_TS` = chuỗi ISO có múi giờ ra `timestamp`; `DATE_DAYS` = `date`; `LOWER_TRIM` = `lower(trim())`; `DECIMAL_BASE64` dựng riêng |
+| `CONVERT_RULES` | `NONE` = cast; `EPOCH_S_TS` / `EPOCH_MS_TS` / `EPOCH_US_TS` = epoch ra `timestamp`, số `0` thành NULL; `EPOCH_AUTO_TS` = đúng 13 chữ số là mili-giây, tối đa 10 chữ số là giây, số `0` thành NULL và không tính cast-null, 11/12/từ 14 chữ số, dấu âm, chữ thành NULL và tính cast-null (không nằm trong `EPOCH_FN`); `ISO_UTC_TS` = chuỗi ISO có múi giờ ra `timestamp`; `DATE_DAYS` = `date`; `LOWER_TRIM` = `lower(trim())`; `DECIMAL_BASE64` dựng riêng |
 | `DERIVED_RULES` | `HASH_MD5_UUID`, `HASH_SHA256`, `HASH_SHA256_PIPE` |
 | `decimal_base64_sql(col, data_type)` | Giải mã decimal Debezium (`decimal.handling.mode = precise`): base64 của số nguyên big-endian bù 2 chưa chia scale → `decimal(p,s)`. Chỉ hàm Spark (không UDF), tới 15 byte; tách 7 byte cuối vì `conv()` chỉ đúng 64 bit. Vd `'CMHohyA='` → 3761298.0000 |
 | `convert_sql(raw_col, data_type, rule)` | Biểu thức SQL chuyển 1 cột chuỗi `_raw__<cột>` sang kiểu đích |

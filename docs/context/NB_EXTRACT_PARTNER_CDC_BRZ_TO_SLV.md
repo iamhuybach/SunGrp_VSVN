@@ -141,7 +141,7 @@ Luật phân loại:
 
 - 23 bảng, khoá và số cột: `CTRL_TABLES_CONTEXT.md` §5. Cột kỹ thuật: `deleted`, `_source_db`, `created_at`, `updated_at`.
 - 61 cột `is_toast` (giá trị lớn: JSON, text dài). Entity mới mà event đầu chỉ có sentinel → cột đó NULL (Debezium không gửi giá trị, cần snapshot lại).
-- `DECIMAL_BASE64`: `orders.total_payment`, `order_refs.total_payment`, `order_refs.sub_total`. Instant số và ISO lưu kiểu `timestamp`. Nhóm đơn hàng dùng `EPOCH_MS_TS`. Phần còn lại dùng `EPOCH_S_TS`. Cột ngày `order_item_*` đã là ISO dùng `ISO_UTC_TS`. Epoch `0` thành NULL.
+- `DECIMAL_BASE64`: `orders.total_payment`, `order_refs.total_payment`, `order_refs.sub_total`. Instant số và ISO lưu kiểu `timestamp`. Nhóm đơn hàng dùng `EPOCH_MS_TS`. `src_created_at` / `src_updated_at` của chín bảng `slv_pn_product_*` dùng `EPOCH_AUTO_TS` (13 chữ số là mili-giây, tối đa 10 chữ số là giây). Phần còn lại dùng `EPOCH_S_TS`. Cột ngày `order_item_*` đã là ISO dùng `ISO_UTC_TS`. Epoch `0` thành NULL.
 
 ## 8. Số liệu đo (rerun FULL 04/10, exec `de379b89`)
 

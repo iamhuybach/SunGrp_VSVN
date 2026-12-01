@@ -104,6 +104,7 @@ Một dòng là một cột JSON của raw ánh xạ sang một cột silver L1.
 |---|---|---|
 | `NONE` | Kiểu Spark hợp lệ | Giữ giá trị, chỉ đổi kiểu |
 | `EPOCH_S_TS` | `timestamp` | Số giây Unix. Số `0` thành NULL |
+| `EPOCH_AUTO_TS` | `timestamp` | Đúng 13 chữ số là mili-giây, tối đa 10 chữ số là giây. Số `0` thành NULL và không tính cast-null. 11, 12, từ 14 chữ số, dấu âm, chữ thành NULL và tính cast-null |
 | `EPOCH_MS_TS` | `timestamp` | Số mili-giây Unix |
 | `EPOCH_US_TS` | `timestamp` | Số micro-giây Unix |
 | `ISO_UTC_TS` | `timestamp` | Chuỗi instant ISO, có `Z` hoặc offset |

@@ -11,6 +11,17 @@ MS_TABLES = {
     "slv_pn_order_item_hotels",
     "slv_pn_order_item_flights",
 }
+AUTO_TABLES = {
+    "slv_pn_product_posts",
+    "slv_pn_products",
+    "slv_pn_product_variants",
+    "slv_pn_product_business_service_relation",
+    "slv_pn_product_attributes",
+    "slv_pn_product_attribute_values",
+    "slv_pn_product_translations",
+    "slv_pn_product_attribute_translations",
+    "slv_pn_product_variant_translations",
+}
 ISO = {
     ("slv_pn_order_item_tickets", "usage_date"),
     ("slv_pn_order_item_tickets", "valid_from"),
@@ -54,6 +65,7 @@ def test_utc_text_truncates_without_rounding():
 
 
 def test_partner_epoch_rules_and_rename():
+    auto_seen: list = []
     for table in _partner():
         names = set(table["columns"])
         assert "created_at" not in names
@@ -67,7 +79,11 @@ def test_partner_epoch_rules_and_rename():
             elif name in {"src_created_at", "src_updated_at"} or name == "expire_at":
                 assert spec["type"] == "timestamp"
                 expect = "EPOCH_MS_TS" if target in MS_TABLES else "EPOCH_S_TS"
+                if target in AUTO_TABLES and name.startswith("src_"):
+                    expect = "EPOCH_AUTO_TS"
                 assert rule == expect, (target, name, rule)
+                if rule == "EPOCH_AUTO_TS":
+                    auto_seen.append((target, name))
                 if name.startswith("src_"):
                     assert spec["path"] == name[len("src_"):]
             elif rule in {"EPOCH_S_TS", "EPOCH_MS_TS", "ISO_UTC_TS"}:
@@ -77,6 +93,11 @@ def test_partner_epoch_rules_and_rename():
         if deleted:
             assert deleted["type"] == "string"
             assert deleted.get("rule", "NONE") == "NONE"
+    # [01/12] Đúng 18 cột (chín bảng x hai cột nguồn) dùng EPOCH_AUTO_TS.
+    assert sorted(auto_seen) == sorted(
+        (t, c) for t in AUTO_TABLES for c in ("src_created_at", "src_updated_at")
+    )
+    assert len(auto_seen) == 18
 
 
 def test_third_party_iso_and_review_key():

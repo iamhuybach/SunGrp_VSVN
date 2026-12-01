@@ -144,7 +144,7 @@ Bắt đầu bằng `_` để không trùng cột nghiệp vụ.
 | Trường | Giá trị |
 |---|---|
 | `ctrl_mng_pipeline_config.load_mode` | `CDC` (NULL = CDC) · `DOC` · `DOC_ARRAY` · `RECOMPUTE` · `APPEND` (cạnh luồng tính lại) |
-| `ctrl_cfg_schema_registry.convert_rule` | `NONE` · `EPOCH_S_TS` · `EPOCH_MS_TS` · `EPOCH_US_TS` · `ISO_UTC_TS` · `DATE_DAYS` · `DECIMAL_BASE64` · `LOWER_TRIM` · khoá suy ra: `HASH_MD5_UUID` · `HASH_SHA256` · `HASH_SHA256_PIPE`. `EPOCH_*` và `ISO_UTC_TS` chỉ đi với `data_type = timestamp`. `DATE_DAYS` vẫn là `date` |
+| `ctrl_cfg_schema_registry.convert_rule` | `NONE` · `EPOCH_S_TS` · `EPOCH_MS_TS` · `EPOCH_US_TS` · `EPOCH_AUTO_TS` (13 chữ số là mili-giây, tối đa 10 chữ số là giây) · `ISO_UTC_TS` · `DATE_DAYS` · `DECIMAL_BASE64` · `LOWER_TRIM` · khoá suy ra: `HASH_MD5_UUID` · `HASH_SHA256` · `HASH_SHA256_PIPE`. `EPOCH_*` và `ISO_UTC_TS` chỉ đi với `data_type = timestamp`. `DATE_DAYS` vẫn là `date` |
 | `json_path` snapshot | `a.b` · `$` · `_doc.<cột>` · `_root.a.b` · `_langs` · `_pos` · `_align.a` · `p1,p2,...` (chỉ `HASH_*`) |
 | `ctrl_log_run.status` | `RUNNING` · `SUCCESS` · `PARTIAL_FAILED` · `FAILED` · `NO_DATA` · `SKIPPED_CONCURRENT` · `ABANDONED` |
 | `ctrl_log_run.run_mode` | Extract: `INCREMENTAL` · `FULL_RELOAD` · `DRY_RUN`. NB_00: `RUN` · `DRY_RUN` (`PLAN` không ghi log) |

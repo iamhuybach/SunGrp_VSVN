@@ -24,7 +24,7 @@ Không mang sang L1: một dòng product với `variants_json`, join `ai_poi` / 
 1. **Mô tả product.** `slv_pn_product_translations` không có `description`. `short_description` nằm ở `slv_pn_product_post_translations`. `raw_sync_data` cũng có khóa `shortDescription`. Chưa chứng minh ba chỗ này là cùng một mô tả của `product_translations.description` cũ.
 2. **Value của `attributes`.** Probe chỉ có khóa `holiday:*`, không có value. Chưa ghi value là `value_code`.
 3. **Hai kiểu locale.** Bảng translation dùng `vi` / `en` / `ko`. `raw_sync_data.translations[0].languageCode` dùng `en-VN` / `ko-VN` / `vi-VN`. L1 không chuẩn hoá hai kiểu này.
-4. **`src_created_at` / `src_updated_at`.** Khai báo `timestamp`, rule `EPOCH_S_TS`. Probe không đọc được vì giá trị năm 58774. Chưa kết luận đơn vị epoch trên dữ liệu đang chạy.
+4. **`src_created_at` / `src_updated_at` (chín bảng trong phạm vi).** Khai báo `timestamp`, rule `EPOCH_AUTO_TS`: đúng 13 chữ số là mili-giây, tối đa 10 chữ số là giây, số `0` thành NULL, độ dài khác thành NULL và tính cast-null. Rule cũ `EPOCH_S_TS` đọc token mili-giây thành năm khoảng 58774. Hai bảng ngoài phạm vi (`product_post_translations`, hotel) giữ `EPOCH_S_TS`.
 
 ## 1. Table: `slv_pn_products`
 
@@ -45,8 +45,8 @@ Một dòng nguồn, khoá `id`. Probe: `metadata` là object trên 41 dòng. `s
 | products.attributes | string | 1-1. Chưa probe shape | attributes |
 | products.metadata | string | 1-1 JSON. Không tách cột. Xem 1.3 | metadata |
 | products.raw_sync_data | string | 1-1. Chưa probe shape | raw_sync_data |
-| products.created_at | timestamp | `EPOCH_S_TS` → `src_created_at`. Chưa đọc được giá trị đang chạy | src_created_at |
-| products.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at`. Chưa đọc được giá trị đang chạy | src_updated_at |
+| products.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| products.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | products.deleted_at | string | 1-1. Quan sát null 31, `timestamp_text` 10. Không suy epoch. Không dùng làm cờ xoá | deleted_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
@@ -74,8 +74,8 @@ Một dòng nguồn, khoá `id` (bigint). Nhiều locale là nhiều dòng. Prob
 | product_translations.locale | string | 1-1. Giá trị quan sát `vi`, `ko`, `en` | locale |
 | product_translations.name | string | 1-1. Dòng `en` là tên tiếng Anh đã có trên nguồn | name |
 | product_translations.metadata | string | 1-1. Chưa probe shape | metadata |
-| product_translations.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_translations.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_translations.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_translations.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
 | lần INSERT đầu | timestamp | Cột kỹ thuật extract | created_at |
@@ -99,8 +99,8 @@ Một dòng nguồn, khoá `id`. Chưa có probe đếm bảng này. Bản dịc
 | product_attributes.status | string | 1-1 | status |
 | product_attributes.product_category_scope | string | 1-1 | product_category_scope |
 | product_attributes.raw_sync_data | string | 1-1 | raw_sync_data |
-| product_attributes.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_attributes.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_attributes.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_attributes.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
 | lần INSERT đầu | timestamp | Cột kỹ thuật extract | created_at |
@@ -122,8 +122,8 @@ Một dòng nguồn, khoá `id` (bigint). Probe `locale`: `vi` 16, `ko` 13, `en`
 | product_attribute_translations.attribute_id | string | 1-1 | attribute_id |
 | product_attribute_translations.locale | string | 1-1. Giá trị quan sát `vi`, `ko`, `en` | locale |
 | product_attribute_translations.name | string | 1-1. Dòng `en` là tên tiếng Anh đã có | name |
-| product_attribute_translations.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_attribute_translations.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_attribute_translations.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_attribute_translations.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
 | lần INSERT đầu | timestamp | Cột kỹ thuật extract | created_at |
@@ -146,8 +146,8 @@ Một dòng nguồn, khoá `id`. Chưa có probe đếm bảng này. Cột mã l
 | product_attribute_values.external_id | string | 1-1 | external_id |
 | product_attribute_values.code | string | 1-1 | code |
 | product_attribute_values.raw_sync_data | string | 1-1 | raw_sync_data |
-| product_attribute_values.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_attribute_values.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_attribute_values.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_attribute_values.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
 | lần INSERT đầu | timestamp | Cột kỹ thuật extract | created_at |
@@ -192,8 +192,8 @@ Một dòng nguồn, khoá `id`. Probe: `attributes` là object trên 212 dòng.
 | product_variants.external_id | string | 1-1 | external_id |
 | product_variants.attributes | string | 1-1 JSON. Không tách cột. Xem 7.3 | attributes |
 | product_variants.raw_sync_data | string | 1-1. Chưa probe shape | raw_sync_data |
-| product_variants.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_variants.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_variants.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_variants.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | product_variants.deleted_at | string | 1-1. Quan sát null 136, `timestamp_text` 76. Không dùng làm cờ xoá | deleted_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
@@ -220,8 +220,8 @@ Một dòng nguồn, khoá `id` (bigint). Probe `locale`: `vi` 212, `ko` 136, `e
 | product_variant_translations.variant_id | string | 1-1 | variant_id |
 | product_variant_translations.locale | string | 1-1. Giá trị quan sát `vi`, `ko`, `en` | locale |
 | product_variant_translations.name | string | 1-1. Dòng `en` là tên tiếng Anh đã có | name |
-| product_variant_translations.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_variant_translations.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_variant_translations.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_variant_translations.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
 | lần INSERT đầu | timestamp | Cột kỹ thuật extract | created_at |
@@ -242,8 +242,8 @@ Một dòng nguồn, khoá `id` (bigint). Chưa có probe đếm. Một product 
 | product_business_service_relation.id | bigint | 1-1 | id |
 | product_business_service_relation.product_id | string | 1-1 | product_id |
 | product_business_service_relation.business_service_id | string | 1-1. Không hash ở L1 | business_service_id |
-| product_business_service_relation.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_business_service_relation.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_business_service_relation.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_business_service_relation.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |
 | lần INSERT đầu | timestamp | Cột kỹ thuật extract | created_at |
@@ -277,8 +277,8 @@ Một dòng nguồn, khoá `id`. Probe trên cột được chọn: `raw_sync_da
 | product_posts.raw_sync_data | string | 1-1 JSON. Không tách cột. Xem 10.3 | raw_sync_data |
 | product_posts.validity_from | timestamp | 1-1. Probe không đọc cột timestamp này | validity_from |
 | product_posts.validity_to | timestamp | 1-1. Probe không đọc cột timestamp này | validity_to |
-| product_posts.created_at | timestamp | `EPOCH_S_TS` → `src_created_at` | src_created_at |
-| product_posts.updated_at | timestamp | `EPOCH_S_TS` → `src_updated_at` | src_updated_at |
+| product_posts.created_at | timestamp | `EPOCH_AUTO_TS` → `src_created_at` | src_created_at |
+| product_posts.updated_at | timestamp | `EPOCH_AUTO_TS` → `src_updated_at` | src_updated_at |
 | product_posts.deleted_at | string | 1-1. Quan sát null 29, `timestamp_text` 7. Không dùng làm cờ xoá | deleted_at |
 | op = d | boolean | true khi `op = d`. Cột kỹ thuật | deleted |
 | source.db | string | 1-1. Cột kỹ thuật | _source_db |

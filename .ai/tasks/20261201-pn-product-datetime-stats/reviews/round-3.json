@@ -1,0 +1,20 @@
+{
+  "round": 3,
+  "verdict": "PASS",
+  "findings": [],
+  "files": {
+    "docs/context/02_NAMING_CONVENTION.md": "7e898a37c23d560549a9a5126e2bac39917726a69785fcd4a1ed48ecb284f1c7",
+    "docs/context/03_OPERATOR_GUIDE.md": "85978c032d0c77e1799ef02a7ca29c50c544334582bcc416156bc4b5acf72724",
+    "docs/context/CTRL_TABLES_CONTEXT.md": "722ce534daaf5ce953decf91e539eeb55d1acca059093cdd7b482b9dbb1eee08",
+    "docs/context/NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV.md": "10937a2334d84a7eb29b288385fc64ea07b4570db4b0d0a1cf2006266d8c9824",
+    "docs/context/NB_LIB_EXTRACT_RAWDATA.md": "3fe3ef6e13ce084dbb0235e541bc04fec9653d57c741441a2e43e7a9f7c08783",
+    "docs/context/mapping_slv_pn_product.md": "22a60b0eb65b00c47eab575e022683082fef55af9689d6ae802ea91bc8675f33",
+    "notebooks/NB_CREATE_DDL.ipynb": "156af897adc5a2bfce5a6e5e49362874ebf27229047ec7bc0e9f0d8349b5ec12",
+    "notebooks/NB_LIB_EXTRACT_RAWDATA.ipynb": "e61e3537eae49912c20798e531f9ae9ad99b6596f390af1a243ecd0138b0a060",
+    "notebooks/NB_SETUP_INITIAL_DDL.ipynb": "45fdbb230ce7ae636bb019e42faa62de53c6e57efd77fab8b40c0971eca9098f",
+    "notebooks/NB_SETUP_PN_PRODUCT_TS.ipynb": "7b8f5d78b4bdb7f82b550cefee50f5258421a62a7a732c9980f364afe3c9f2e5",
+    "tests/test_l1_ts_contract.py": "eaef7068a5bcea433a1df7c5b672365fb98a16d68e34791e7a4291d913db3fcd",
+    "tests/test_pn_product_ts_contract.py": "f44ed2bd00474468004335f0678341ac499dee46ba017a8fda4034cc51cbb9cb"
+  },
+  "elapsed_seconds": 269
+}
