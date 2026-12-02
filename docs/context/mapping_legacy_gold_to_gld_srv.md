@@ -11,7 +11,7 @@ Mỗi cột của năm bảng gold mới có một dòng. Cột ghi `Không nạ
 | `google` | `google` | `regexp_replace(md5(concat('google', source_id)), 8-4-4-4-12)` |
 | `partner_portal` | `partner` | `regexp_replace(md5(concat(source_id, 'partner')), 8-4-4-4-12)` |
 
-Thứ tự cột info, multi-lang và review theo `DESCRIBE` trên DEV ngày 2026-11-20. Amenity và media theo `AMENITY_COLS` và `MEDIA_COLS` trong `NB_CREATE_DDL`. Hai bảng đó không có `DESCRIBE` trong task này và không có `load_origin`.
+Thứ tự cột info, multi-lang và review theo `DESCRIBE` trên DEV ngày 2026-11-20. Amenity và media theo `AMENITY_COLS` và `MEDIA_COLS` trong `NB_CREATE_DDL`. Hai bảng đó không có `DESCRIBE` trong task này và có `load_origin` do cell `legacyidpy` thêm (`OWNER_TABLES`).
 
 ## 1. `gld_srv_poi_info` (41 cột)
 
@@ -164,3 +164,7 @@ Nguồn là `poi_detail.poi_media_json` của dòng `lang = vi`: `cover` và t�
 Không đọc để nạp: `poi_detail`, `poi_review`, `poi_rating`, `ai_poi`, `ai_poi_rating`, `ai_poi_review`, `poi_address_enrichment_staging`.
 
 `ai_enriched_poi`: chỉ đọc `poi_id`, `lang`, `address_line_2`, `price_level`, `price_min`, `price_max`, `story`, `local_tips_or_neighborhood`, `ref_review_summary` tại version pin. Cột khác không nạp.
+
+## Sandbox gld_init_*
+
+`NB_SETUP_GLD_INIT_LEGACY_POI` áp dụng đúng mapping này. Đích là `<p_target_ws>.lh_vv_gold.dbo.gld_init_*`, cùng cột với bảng gốc. Từ điển là `<p_target_ws>.lh_vv_silver.dbo.ref_dictionary_amenities`. Không pipeline nào đọc hoặc ghi các bảng này.

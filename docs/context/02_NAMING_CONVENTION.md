@@ -19,6 +19,7 @@
 | | `slv_poi_<chủ đề>` | Silver L2 tích hợp (node của luồng tính lại) | `slv_poi_localization` |
 | | `ref_<chủ đề>` | Bảng tham chiếu = rule dạng dữ liệu, sửa tay | `ref_lang_policy` |
 | `lh_vv_gold.dbo` | `gld_srv_<chủ đề>_<grain>` | Gold phục vụ (serving) | `gld_srv_poi_multi_lang` |
+| | `gld_init_<tên bảng gốc bỏ tiền tố gld_>` | Bản sandbox chạy tay của bảng gold: schema, grain, khoá giống bảng gốc. Chỉ NB_SETUP_GLD_INIT_* ghi; không pipeline định kỳ, không cạnh ctrl | `gld_init_srv_poi_info`, `gld_init_poi_legacy_id_map` |
 | | (không tiền tố) | Bảng cũ — **giữ nguyên, không đổi tên** | `poi_master`, `destination_ward_mapping` |
 
 Quy tắc:
@@ -62,6 +63,7 @@ Luật cho mọi yêu cầu DDL hoặc `INSERT` cấu hình mới (agent bắt b
 6. Seed lấy từ định nghĩa trong repo, không `INSERT … SELECT` từ bảng Fabric đang chạy.
 7. Bảng do lib tự tạo khi chạy (`slv_pn_*`, `slv_3p_poi*` theo registry; node L2 / gold qua `ensure_target`) không có DDL ở hai notebook. Ngoại lệ: `slv_poi_amenity`, `slv_poi_entity_non_enrich` có DDL trong `NB_SETUP_INITIAL_DDL`, cột phải giống hệt cột `ensure_target` tạo (cột build + `TECH_COLUMNS`). [SỬA 19/10] `slv_poi_entity` là bảng cũ, không còn trong `TABLE_SPECS`. Đổi cột build hoặc đổi registry `slv_3p_poi` thì sửa `TABLE_SPECS` cùng task; môi trường đã có bảng thì `ensure_target` tự thêm cột, không cần cell patch.
 8. Khối seed `BEGIN_PLACE_TYPE_SEED` / `BEGIN_AMENITY_SEED` giữ giống hệt giữa `NB_SETUP_POI_*` và `NB_SETUP_INITIAL_DDL`. `tests/test_initial_ddl_contract.py` kiểm tra hai notebook khớp nguồn; thêm bảng mới thì cập nhật nguồn của test.
+9. Ngoại lệ sandbox `gld_init_*`: DDL chỉ nằm ở `NB_SETUP_GLD_INIT_DDL`, không vào `NB_SETUP_INITIAL_DDL` / `NB_CREATE_DDL` (task `20261202-gld-init-legacy-poi-sandbox`, D-07). Cột phải giống hệt bảng gốc; `tests/test_gld_init_legacy_poi_sandbox_contract.py` kiểm tra.
 
 ## 3. Pipeline
 

@@ -1,0 +1,13 @@
+{
+  "round": 4,
+  "verdict": "PASS",
+  "findings": [],
+  "files": {
+    "docs/context/02_NAMING_CONVENTION.md": "7cfd3a929f8a9c3c389078da8ed54005754bafee57e9d933b54cb777f79a3151",
+    "docs/context/mapping_legacy_gold_to_gld_srv.md": "c4c0dbe5057f5233143ff6a2f0d747f9f4892ad79ba88ccc2538a348a4e0ad35",
+    "notebooks/NB_SETUP_GLD_INIT_DDL.ipynb": "4d35ce0bd0ddc43d9fc17eaa9e29661a93cd3d794aa8ee057203a510d9f42f23",
+    "notebooks/NB_SETUP_GLD_INIT_LEGACY_POI.ipynb": "951cc77c8c840ebd80337375899a1eab68dd514ac57ec4af5fe98bc4712099be",
+    "tests/test_gld_init_legacy_poi_sandbox_contract.py": "759748039d40869a0ebec0e4d88f26126995db5cb3a3f2d9c212395a8545d5d6"
+  },
+  "elapsed_seconds": 90
+}

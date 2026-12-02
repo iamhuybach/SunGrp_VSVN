@@ -1,0 +1,75 @@
+schema_version: 1
+task:
+  id: 20261202-gld-init-legacy-poi-sandbox
+  title: Sandbox INIT and legacy POI map for gld_init tables
+  status: ready_to_merge
+  owner: main
+  created_at: '2026-12-02'
+  updated_at: '2026-12-03'
+classification:
+  complexity: medium
+  risk_level: medium
+  architecture_required: true
+  evidence_required: true
+  runtime_required: true
+  signals:
+  - data_model_change
+  - design_tradeoffs
+  - idempotency
+  - runtime_proof_required
+scope:
+  systems:
+  - fabric-notebooks
+  - lh_vv_gold
+  files:
+  - notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb
+  - notebooks/NB_SETUP_INITIAL_DDL.ipynb
+  - notebooks/NB_CREATE_DDL.ipynb
+  - docs/context/mapping_legacy_gold_to_gld_srv.md
+  - docs/context/02_NAMING_CONVENTION.md
+  - notebooks/NB_SETUP_GLD_INIT_DDL.ipynb
+  - notebooks/NB_SETUP_GLD_INIT_LEGACY_POI.ipynb
+  - tests/test_gld_init_legacy_poi_sandbox_contract.py
+  - .ai/tasks/20261202-gld-init-legacy-poi-sandbox/evidence/probes/spark001_rerun_version.py
+  - .ai/tasks/20261202-gld-init-legacy-poi-sandbox/evidence/probes/destination_not_json.py
+review_plan:
+  required_reviewers:
+  - sql-data-reviewer
+  - spark-runtime-reviewer
+  round: 4
+  extra_round_approved_on: '2026-12-03'
+  second_extra_round_approved_on: '2026-12-03'
+models:
+  main:
+    expected: grok-4.7
+    effort: medium
+    actual: grok-4.7
+  architect:
+    expected: claude-opus-5-5
+    effort: high
+    actual: claude-opus-5-5
+  review:
+    expected: gpt-5.6-sol
+    effort: medium
+    actual: gpt-5.6-sol
+  author:
+    expected: claude-opus-5-5
+    effort: medium
+    actual: claude-opus-5-5
+  author_proposal:
+    expected: claude-opus-5-5
+    effort: high
+    actual: ''
+gates:
+  evidence: pass
+  architecture: pass
+  local_verification: pass
+  specialist_review: pass
+  risk_gate: not_required
+  runtime: pass
+rounds:
+  verification: 2
+  review: 4
+  architecture: 1
+  runtime_failure: 0
+open_findings: []
