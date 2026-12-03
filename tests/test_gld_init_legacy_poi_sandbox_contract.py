@@ -190,6 +190,33 @@ def test_map_rerun_skips_unchanged_serving_rows():
         assert re.search(rf"write_insert_only\(\s*{fq},[\s\S]{{0,400}}True", main)
 
 
+def test_sandbox_vi_key_block_and_no_conflict_branches():
+    notebook = _notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb")
+    main = _cell(notebook, "gilmain")
+    pure = _cell(notebook, "gilpure")
+    block = """    vi_rows = (mp.where(F.col("lang") == "vi")
+               .select(F.col("legacy_poi_id").alias("poi_id"), F.col("poi_id").alias("_new"), "source_name"))
+    vi_collision_n = vi_rows.groupBy("_new").count().where("count > 1").count()
+    arrived = old("poi_master").where(F.col("lang") == "vi").select("poi_id", "created_at")
+    vi_order = Window.partitionBy("_new").orderBy(F.col("created_at").desc_nulls_last(), F.col("poi_id").desc())
+    vi_key = (vi_rows.join(arrived, "poi_id", "left")
+              .withColumn("_rn", F.row_number().over(vi_order))
+              .where(F.col("_rn") == 1)
+              .select("poi_id", "_new", "source_name"))"""
+    assert block in main
+    assert main.count("F.row_number().over(vi_order)") == 1
+    assert main.index(block) < main.index('stage = "destination"')
+    lost = 'mp = mp.join(vi_lost, "legacy_poi_id", "left_anti")'
+    assert main.index(lost) < main.index('stage = "destination"')
+    assert "single_payload" not in main and "single_payload" not in pure
+    assert "USER_DECISION" not in main
+    for token in (
+        'F.size("_cmp") == 1', 'F.size("_vi") <= 1', 'F.size("_n") == 1',
+        'F.size("_e") == 1', 'F.size("_f") == 1', 'F.max("blob_url")',
+    ):
+        assert token not in main
+
+
 def test_map_logic_cells_verbatim():
     legacy = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
     sandbox = _notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb")

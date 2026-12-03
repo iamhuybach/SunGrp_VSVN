@@ -133,7 +133,7 @@ def test_init_target_workspace_param():
     assert "LEGACY_INIT:{EXEC}" in main
     assert "isinstance(raw, dict)" in main
     assert 'if status == "SUCCESS":' in main
-    assert 'summary["info"]["detail_conflict_n"]' in main
+    assert '"vi_key_lost_n"' in main
 
 
 def test_legacyid_ddl_cell_contract():
@@ -294,19 +294,18 @@ def test_init_destination_full_array_before_writes():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert "$[0]" not in main
     assert 'F.to_json(F.from_json(F.col("_ids"), "array<string>"))' in main
-    assert "USER_DECISION destination_ids" in main
-    assert main.index("USER_DECISION destination_ids") < main.index("write_insert_only(MAP_FQ")
+    assert '.otherwise(F.col("_ids")))' in main
+    assert main.index('stage = "destination"') < main.index("write_insert_only(MAP_FQ")
     assert 'master_cols = ["is_recommended", "destination_name"]' in main
-    assert main.index('info_src.join(dest_one, "poi_id", "left")') < main.index("n_before = info_src.count()")
+    assert main.index('.join(dest_one, "legacy_poi_id", "left")') < main.index("n_before = info_src.count()")
 
 
 def test_init_ml_poi_name_per_lang():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert 'F.col("_pm_name").alias("poi_name")' in main
-    assert 'name_g = picked.groupBy("poi_id", "lang")' in main
-    assert "name_conflict_n" in main
+    assert "ml_src = picked.dropDuplicates()" in main
+    assert "name_conflict_n" not in main
     assert "chạy lgpnamepy của NB_CREATE_DDL trước" in main
-    assert 'pay = ["source_name", *ML_PAY, "experience"]' in main
 
 
 def test_poi_name_ddl_cell_contract():
@@ -331,11 +330,12 @@ def test_init_enriched_pins_and_types():
     assert "chạy oldpricepy của NB_CREATE_DDL trước" in main
 
 
-def test_init_enriched_gate_before_writes():
+def test_init_enriched_metrics_no_stop():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert 'stage = "enriched"' in main
     assert main.index('stage = "enriched"') < main.index("write_insert_only(MAP_FQ")
-    assert "USER_DECISION ai_enriched_poi" in main
+    assert "USER_DECISION" not in main
+    assert '"lang_mismatch_n"' in main
 
 
 def test_init_info_enriched_vi_row():
@@ -350,7 +350,7 @@ def test_init_ml_story_tips_per_lang():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert 'ai["_ai_id"] == mp["legacy_poi_id"]' in main
     assert 'ai["_ai_lang"] == mp["lang"]' in main
-    assert 'pay = ["source_name", *ML_PAY, "experience"]' in main
+    assert "enr_one = enr_ml.dropDuplicates()" in main
     assert "multi_lang guard: enriched join changed rows" in main
 
 
@@ -391,11 +391,86 @@ def test_init_ml_review_summary():
     assert '"ref_review_summary": "string"' in main
     assert main.index("chạy srvmlrevpy của NB_CREATE_DDL trước") < main.index('EXEC = "lgp-"')
     rs = main.split("rs = (ai.join", 1)[1].split("if ml_src.count() != n_ml:", 1)[0]
-    assert "F.collect_set(F.struct(\"story\", \"local_tips\"))" in main
-    assert "review_summary" not in main.split("F.collect_set(F.struct(\"story\", \"local_tips\"))", 1)[0].split("enr_ml = ", 1)[1]
+    assert '.where("review_summary IS NOT NULL").dropDuplicates()' in rs
     assert 'F.when(F.trim(F.col("_rs")) != ""' in rs
     assert "source_name" not in rs
     assert main.index("ml_src.join(rs_one") < main.index("multi_lang guard: enriched join changed rows")
-    for name in ("review_summary_conflict_n", "review_summary_filled_n", "review_summary_unplaced_n"):
+    for name in ("review_summary_dup_n", "review_summary_filled_n", "review_summary_unplaced_n"):
         assert name in main
+
+
+VI_KEY_BLOCK = """    vi_rows = (mp.where(F.col("lang") == "vi")
+               .select(F.col("legacy_poi_id").alias("poi_id"), F.col("poi_id").alias("_new"), "source_name"))
+    vi_collision_n = vi_rows.groupBy("_new").count().where("count > 1").count()
+    arrived = old("poi_master").where(F.col("lang") == "vi").select("poi_id", "created_at")
+    vi_order = Window.partitionBy("_new").orderBy(F.col("created_at").desc_nulls_last(), F.col("poi_id").desc())
+    vi_key = (vi_rows.join(arrived, "poi_id", "left")
+              .withColumn("_rn", F.row_number().over(vi_order))
+              .where(F.col("_rn") == 1)
+              .select("poi_id", "_new", "source_name"))"""
+
+REV_ORDER = """    rev_order = Window.partitionBy("review_id").orderBy(
+        F.col("rating_count").desc_nulls_last(), F.col("rating_overall").desc_nulls_last())"""
+
+
+def test_init_vi_key_block_verbatim():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert VI_KEY_BLOCK in main
+    assert main.count("F.row_number().over(vi_order)") == 1
+    assert main.index(VI_KEY_BLOCK) < main.index('stage = "destination"')
+
+
+def test_init_vi_key_losers_left_out():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    lost = 'mp = mp.join(vi_lost, "legacy_poi_id", "left_anti")'
+    assert lost in main
+    assert main.index(lost) < main.index('stage = "destination"')
+    assert main.count("map_rows.where(\"poi_id_status = 'OK'\")") == 1
+    assert 'write_insert_only(MAP_FQ, map_src,' in main
+
+
+def test_init_no_conflict_branches():
+    notebook = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
+    main = _cell(notebook, "lgpmain")
+    pure = _cell(notebook, "lgppure")
+    assert "single_payload" not in main and "single_payload" not in pure
+    assert "USER_DECISION" not in main
+    for token in (
+        'F.size("_cmp") == 1', 'F.size("_vi") <= 1', 'F.size("_n") == 1',
+        'F.size("_e") == 1', 'F.size("_f") == 1', 'F.max("blob_url")',
+    ):
+        assert token not in main
+
+
+def test_init_info_from_vi_key_row():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert '.where(is_vi | (F.col("_has_vi") == 0))' in main
+    assert '"no_vi_n"' in main
+    assert '"cross_lang_diff_n"' in main
+
+
+def test_init_review_pick_d13():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert REV_ORDER in main
+    assert "F.rank().over(rev_order)" in main
+    assert "row_number().over(rev_order)" not in main
+    assert '"lost_present_n"' in main
+
+
+def test_init_media_one_row_is_cover():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert '.groupBy("poi_id", "media_id", "blob_url", "source_name")' in main
+    assert '"cover_and_gallery_n"' in main
+
+
+def test_init_amenity_label_drop_full_key():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert 'F.struct("amenity", "amenity_en", "amenity_vi")).over(am_w)' in main
+    assert '"label_drop_n"' in main
+    assert "single_payload(hit" not in main
+
+
+def test_init_dup_key_reported_every_target():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert main.count('"dup_key_n"') >= 5
 

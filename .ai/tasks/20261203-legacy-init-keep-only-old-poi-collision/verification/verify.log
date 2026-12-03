@@ -1,0 +1,33 @@
+# Verification 2026-12-03 11:40:36 — PASS
+Files (18): docs/context/mapping_legacy_gold_to_gld_srv.md, docs/context/master-data-amentity/amenity_design.md, docs/context/master-data-amentity/amentity/accomodation.json, docs/context/master-data-amentity/amentity/attraction.json, docs/context/master-data-amentity/amentity/event.json, docs/context/master-data-amentity/amentity/f_n_b.json, docs/context/master-data-amentity/amentity/other.json, docs/context/master-data-amentity/amentity/shopping_n_retail.json, docs/context/master-data-amentity/amentity/spa_n_wellness.json, docs/context/master-data-amentity/amentity/tour_n_activities.json, docs/context/master-data-amentity/amentity/transport_on_demand.json, docs/context/master-data-amentity/amentity/transport_route_base.json, docs/context/master-data-amentity/amentity/vehicle_rental.json, docs/context/master-data-amentity/policy_design.md, notebooks/NB_SETUP_GLD_INIT_LEGACY_POI.ipynb, notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb, tests/test_gld_init_legacy_poi_sandbox_contract.py, tests/test_legacy_gold_poi_init_contract.py
+
+## ruff: PASS
+[1;32mAll checks passed![0m
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: SKIP
+no relevant files
+
+## json+pipeline: PASS
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 41%]
+........................................................................ [ 55%]
+........................................................................ [ 69%]
+........................................................................ [ 83%]
+........................................................................ [ 97%]
+...............                                                          [100%]
+519 passed in 7.94s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+
