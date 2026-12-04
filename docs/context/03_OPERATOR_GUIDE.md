@@ -361,10 +361,12 @@ Ghi bằng `MERGE`. Kiểu join ở cell `srvrvbuild`, hàm `build`, notebook `N
 |---|---|
 | `slv_3p_poi_review` | Bảng gốc |
 | `slv_3p_poi_rating` | `left` join theo `poi_id` |
+| `slv_3p_poi` | `left_semi` theo `poi_id` trên `slv_3p_poi_review` (cổng cha) |
 
 <table>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_review</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>gld_srv_poi_review</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_rating</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>gld_srv_poi_review</code></td></tr>
+<tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>gld_srv_poi_review</code></td></tr>
 </table>
 
 ### 2.8 Bảng gold và silver đang ghi
@@ -447,11 +449,13 @@ Nhánh google lấy `slv_3p_poi` làm dòng gốc, rồi `unionByName` với nh�
 | Nguồn | Kiểu join |
 |---|---|
 | `slv_3p_poi_media` | Dòng gốc nhánh google, rồi `unionByName` |
+| `slv_3p_poi` | `left_semi` theo `poi_id`, chỉ nhánh google |
 | `slv_pn_business_service_i18ns` | Dòng gốc nhánh partner (`locale` = `vi`), rồi `unionByName` |
 | `slv_pn_business_services` | `left` join theo `id` = `business_service_id`, chỉ nhánh partner |
 
 <table>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_media</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_media_info</code></td></tr>
+<tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_media_info</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_pn_business_service_i18ns</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_media_info</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_pn_business_services</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_media_info</code></td></tr>
 </table>
@@ -543,6 +547,21 @@ Nguồn `lh_vv_bronze.dbo.brz_3rd_crawler_poi_stream`. Notebook `NB_EXTRACT_3RD_
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>brz_3rd_crawler_poi_stream</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_media</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>brz_3rd_crawler_poi_stream</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_price</code></td></tr>
 </table>
+
+##### Quy tắc xoá / tạo lại bảng 3rd-party
+
+Không tạo lại hoặc xoá dữ liệu riêng một bảng `slv_3p_poi*`. MERGE extract không xoá, nên bảng con giữ `poi_id` mà cha mới không còn. Làm cả 9 bảng active (`slv_3p_poi`, `_address`, `_contact`, `_price`, `_opening_hours`, `_rating`, `_amenity`, `_review`, `_media`) và mọi dòng `ctrl_cdc_state` có `src_tbl = 'brz_3rd_crawler_poi_stream'`, trong một cửa sổ. Câu SQL mồ côi nằm ở `docs/context/NB_EXTRACT_3RD_PARTY_CDC_BRZ_TO_SLV.md` §10.
+
+Câu mồ côi bằng 0 cả khi chín bảng đều trống. Câu ở tài liệu extract dùng `orphan_rows` (`COUNT(*)`, gồm `poi_id` NULL) và `null_poi_id`. Cả hai phải bằng 0. Không mở trigger chỉ vì câu đó bằng 0.
+
+1. Tắt lịch của `PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00`, `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_30M`, `PL_VV_TRANS_SLV_TO_GLD_1H` trước khi chờ run. Huỷ hoặc chờ đến khi mọi run kết thúc. Trước mốc và ngay trước `DELETE` đầu tiên: bốn lịch vẫn tắt, không còn run chưa kết thúc, và `wm_flow__` của bốn pipeline cùng `wm_transform_brz_3rd_crawler_poi_stream` có `lock_exec_id` NULL, `status` khác `RUNNING`. Giữ vậy đến khi kiểm tra sau nạp đạt hoặc rollback xong.
+2. Ghi mốc một lần, không ghi đè: `COUNT(*)` bronze `brz_3rd_crawler_poi_stream` (bằng 0 thì dừng); version Delta mới nhất và `COUNT(*)` của từng bảng trong 9 bảng; version Delta của `ctrl_cdc_state` và `COUNT(*)` của `src_tbl = 'brz_3rd_crawler_poi_stream'`.
+3. `DELETE FROM` từng bảng (không `DROP`, không `CREATE OR REPLACE`). Sau mỗi bảng, count = 0. Lỗi hoặc count khác 0: dừng, không xoá tiếp, không chạy extract. `RESTORE TABLE` các bảng đã xoá về version đã ghi. Không `RESTORE` `ctrl_cdc_state`.
+4. Chỉ khi cả 9 bảng đều 0 mới xoá `ctrl_cdc_state` của `src_tbl` này và đếm lại bằng 0. Rollback state: `DELETE` đúng `src_tbl` (kể cả dòng mới do `full_reload` lỗi), đếm bằng 0, `INSERT` snapshot `VERSION AS OF` version đã ghi. Sau đó `COUNT(*)` khớp mốc và `EXCEPT ALL` hai chiều trên mọi cột (câu ở tài liệu extract §10) ra 0 dòng. Không `RESTORE` cả bảng. Không chạy extract khi rollback chưa khớp.
+5. Extract `full_reload = True`, exit thành công, `tbl_failed_count = 0`. Fail: không mở trigger; sửa và chạy lại. Không nạp lại được sau khi đã xoá: `RESTORE` 9 bảng về version đã ghi, rồi rollback state như bước 4.
+6. Mở trigger chỉ khi đồng thời: `slv_3p_poi` count > 0; câu mồ côi 8 dòng đều `orphan_rows` = 0 và `null_poi_id` = 0; `COUNT(*)` từng bảng khớp số dòng notebook in cho lần `full_reload`; `ctrl_cdc_state` của `trg_tbl = slv_3p_poi` có ít nhất 1 dòng.
+
+Cảnh báo `orphan_poi_dropped` > 0 nghĩa là `gld_srv_poi_review` hoặc `slv_poi_media_info` đã bỏ dòng con không có cha trong `slv_3p_poi`. Chạy câu mồ côi ở tài liệu extract §10.
 
 #### 2.12.3 CMS
 

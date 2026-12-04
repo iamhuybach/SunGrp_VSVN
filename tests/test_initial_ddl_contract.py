@@ -13,6 +13,12 @@ EXCLUDED = {
     "init_seed_place_type",
     "init_seed_amenity",
 }
+ORPHAN_GATE_EDGES = (
+    ("PL_VV_TRANS_SLV_TO_GLD_30M", "lh_vv_silver.dbo", "slv_3p_poi", "lh_vv_gold.dbo",
+     "gld_srv_poi_review", 1, 1, "RECOMPUTE", None, None, "NB_GLD_SRV_POI_REVIEW"),
+    ("PL_VV_TRANS_SLV_TO_GLD_30M", "lh_vv_silver.dbo", "slv_3p_poi", "lh_vv_silver.dbo",
+     "slv_poi_media_info", 1, 1, "RECOMPUTE", None, None, "NB_SLV_POI_MEDIA_INFO"),
+)
 DESTRUCTIVE = (
     "DROP ",
     "DELETE FROM",
@@ -590,10 +596,11 @@ def test_pipeline_config_rows_match_sources():
     for seq, src, schema, target, mode, notebook, priority in _assign(_cell(ddl, "gldprdddlpy"), "EDGES_ON"):
         expected.append((gld, silver, src, schema, target, 1, priority, mode, None, None, notebook))
         assert seq > 0
+    expected.extend(ORPHAN_GATE_EDGES)
     namespace: dict = {}
     exec(_by_id(_initial())["init_seed_ctrl"], namespace)  # noqa: S102
     assert namespace["PIPELINE_CONFIG_ROWS"] == expected
-    assert len(expected) == 99
+    assert len(expected) == 101
 
 
 def test_cms_seed_rows_present():
@@ -625,7 +632,7 @@ def test_review_edges_inactive_in_seed():
     inactive = {row[2] for row in srv if row[5] == 0}
     active = {row[2] for row in srv if row[5] == 1}
     assert inactive == {"slv_enr_poi_review_multi_lang"}
-    assert active == {"slv_3p_poi_review", "slv_3p_poi_rating"}
+    assert active == {"slv_3p_poi_review", "slv_3p_poi_rating", "slv_3p_poi"}
 
 
 def test_watermark_rows_match_source():
@@ -844,11 +851,44 @@ def test_gld_srv_review_patch_guards():
     assert _assign(patch, "EDGES_ON") == edges
     seed: dict = {}
     exec(_by_id(_initial())["init_seed_ctrl"], seed)  # noqa: S102
-    got = [row for row in seed["PIPELINE_CONFIG_ROWS"] if row[4] == "gld_srv_poi_review"]
+    got = [
+        row for row in seed["PIPELINE_CONFIG_ROWS"]
+        if row[4] == "gld_srv_poi_review" and row[2] != "slv_3p_poi"
+    ]
     assert got == [
         (seed["_GLD30"], seed["_S"], src, schema, trg, 0 if src == "slv_enr_poi_review_multi_lang" else 1, priority, mode, None, None, nb)
         for _seq, src, schema, trg, mode, nb, priority in edges
     ]
+    assert [row for row in seed["PIPELINE_CONFIG_ROWS"] if row[4] == "gld_srv_poi_review" and row[2] == "slv_3p_poi"] == [
+        ORPHAN_GATE_EDGES[0]
+    ]
+
+
+def _node_spec_inputs(notebook: str, cell_id: str) -> dict:
+    source = _cell(_notebook(notebook), cell_id)
+    tree = ast.parse(source)
+    spec = next(
+        node.value for node in tree.body
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SPEC" for t in node.targets)
+    )
+    return {kw.arg: ast.literal_eval(kw.value) for kw in spec.keywords if kw.arg != "build"}["inputs"]
+
+
+def test_orphan_gate_edges_seed():
+    namespace: dict = {}
+    exec(_by_id(_initial())["init_seed_ctrl"], namespace)  # noqa: S102
+    rows = namespace["PIPELINE_CONFIG_ROWS"]
+    for edge in ORPHAN_GATE_EDGES:
+        assert rows.count(edge) == 1
+    assert not any(row[4] == "slv_3p_poi" and row[7] in ("RECOMPUTE", "APPEND") for row in rows)
+    gld = "PL_VV_TRANS_SLV_TO_GLD_30M"
+    specs = {
+        "gld_srv_poi_review": _node_spec_inputs("NB_GLD_SRV_POI_REVIEW.ipynb", "srvrvbuild"),
+        "slv_poi_media_info": _node_spec_inputs("NB_SLV_POI_MEDIA_INFO.ipynb", "slvmediabuild"),
+    }
+    for trg, inputs in specs.items():
+        roles = {row[2] for row in rows if row[0] == gld and row[4] == trg and row[5] == 1}
+        assert roles == set(inputs.values())
 
 
 def test_gld_srv_patch_guards():

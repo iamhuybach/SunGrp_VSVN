@@ -298,11 +298,27 @@ def test_review_node_spec():
     assert kwargs["inputs"] == {
         "review": "slv_3p_poi_review",
         "rating": "slv_3p_poi_rating",
+        "poi": "slv_3p_poi",
     }
-    assert kwargs["required_inputs"] == ("review",)
+    assert kwargs["required_inputs"] == ("review", "poi")
     types = _assign(source, "SOURCE_TYPES")
     assert types["slv_3p_poi_review"] == {"rating": "decimal(4,2)"}
     assert types["slv_3p_poi_rating"] == {"rating_overall": "decimal(4,2)", "rating_count": "bigint"}
+
+
+def test_review_parent_gate():
+    source = _cell("NB_GLD_SRV_POI_REVIEW.ipynb", "srvrvbuild")
+    fn = next(
+        ast.unparse(node) for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and node.name == "gate_parent"
+    )
+    assert "left_semi" in fn and "left_anti" in fn
+    body = next(
+        ast.unparse(node) for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and node.name == "build"
+    )
+    assert body.index("gate_parent(rv, poi, ctx)") < body.index("rv.select(")
+    assert 'ctx.warn("orphan_poi_dropped"' in source
 
 
 def test_review_build_columns_match_ddl():
@@ -587,7 +603,8 @@ def test_review_source_name_literal():
     assert _assign(source, "SOURCE_NAME") == "google"
     assert 'F.lit(SOURCE_NAME).alias("source_name")' in source
     assert _assign(source, "OUT_COLS")[-2:] == ("author_name", "source_name")
-    assert 'slv_3p_poi"' not in source
+    # D-02: đúng hai literal bảng cha (nhãn _require và input `poi`). Bảng slv_3p_poi_* khác không được thêm.
+    assert source.count('slv_3p_poi"') == 2
 
 
 def test_info_destination_name_passthrough():

@@ -1,0 +1,25 @@
+{
+  "round": 3,
+  "verdict": "FIX_REQUIRED",
+  "findings": [
+    {
+      "id": "GATE-001",
+      "severity": "P1"
+    },
+    {
+      "id": "PIPE-001",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "docs/context/03_OPERATOR_GUIDE.md": "661935ac314659ae406b2168a81591ba1325fe72e5104ab791364196a9a23607",
+    "docs/context/NB_EXTRACT_3RD_PARTY_CDC_BRZ_TO_SLV.md": "b5c1c2f39a6d19386aa0cc1f5db6514d58004d756fa57329a1936eb84c3c754d",
+    "notebooks/NB_GLD_SRV_POI_REVIEW.ipynb": "865df3032d0608d098237d294b2fc3b30a17dd5a95b63c34aba929d6d3dd382e",
+    "notebooks/NB_SETUP_INITIAL_DDL.ipynb": "659b6472013372f9fc329b34522bea0191f3da07048c520d47df9db3fdc258b8",
+    "notebooks/NB_SLV_POI_MEDIA_INFO.ipynb": "4c8b37c706b0fe948dedce48a14e94a2de65963a6db743f6f767f0c6162ca0cd",
+    "tests/test_gld_srv_poi_contract.py": "d995820d8b5f17674c9917b5359a0ced58cee798bc567673f77db6781871456e",
+    "tests/test_initial_ddl_contract.py": "0db423af67610f1bb41d35ebdf27582b13d283e4dacf34132ba95d8ce85245f1",
+    "tests/test_poi_media_amenity_contract.py": "233a37a1f0cff4955976c64a8c10d78057d97de101581c61ba6163a9882724f8"
+  },
+  "elapsed_seconds": 356
+}

@@ -73,9 +73,10 @@ def test_node_specs():
         "media_3p": "slv_3p_poi_media",
         "i18n": "slv_pn_business_service_i18ns",
         "services": "slv_pn_business_services",
+        "poi": "slv_3p_poi",
     }
     assert silver["pk"] == ("media_id", "poi_id")
-    assert silver["required_inputs"] == ("media_3p", "i18n")
+    assert silver["required_inputs"] == ("media_3p", "i18n", "poi")
     assert silver["unique_checks"] == (("one_cover_per_poi", ("poi_id",), "is_cover"),)
     assert silver["block_checks"] == (
         ("media_required_null", "poi_id IS NULL OR source_name IS NULL OR is_cover IS NULL OR is_active IS NULL"),
@@ -250,7 +251,8 @@ def test_media_build_static():
     assert source.count(".persist()") == 1 and source.count(".unpersist()") == 1
     metrics = source.split("cached = docs.persist()", 1)[1].split("return kept.select", 1)[0]
     assert metrics.index("try:") < metrics.index("finally:") < metrics.index("cached.unpersist()")
-    assert source.count(".first()") == 2
+    # partner stats, partner elem, and gate_parent orphan count
+    assert source.count(".first()") == 3
     blob = next(line for line in source.splitlines() if "blob_url" in line)
     assert "trim" not in blob
     assert 'url.alias("blob_url")' in source
@@ -258,6 +260,18 @@ def test_media_build_static():
     assert source.index('ctx.mode == "DRY_RUN"') < source.index("countDistinct")
     for token in ("src_updated_at", "last_updated_at", "dropDuplicates"):
         assert token not in source
+
+
+def test_media_parent_gate():
+    source = _cell("NB_SLV_POI_MEDIA_INFO.ipynb", "slvmediabuild")
+    fn = next(
+        ast.unparse(node) for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and node.name == "gate_parent"
+    )
+    assert "left_semi" in fn
+    body = _build(source)
+    assert body.index("gate_parent(media, poi, ctx)") < body.index("google_media(media)")
+    assert "partner_media(i18n, services, ctx)" in body
 
 
 def test_media_collapse_before_cover():

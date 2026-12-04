@@ -186,11 +186,64 @@ Cột JSON giữ nguyên khối: `amenity_schema_json`, `ext_attributes_json`, `
 | Thêm nguồn crawl | Tham số `sources`; kiểm tra payload cùng cấu trúc; tài liệu cũ đã IGNORED → 1 lần `full_reload = True` |
 | Exit có `bad_shape` | Payload khác cấu trúc cấu hình: xem mẫu raw, sửa cấu hình hoặc báo collector |
 | `CastNullError`, `VersionGapError`, `SKIPPED_CONCURRENT` | Như partner |
+| Tạo lại / xoá dữ liệu một bảng `slv_3p_poi*` | Không làm riêng một bảng. MERGE extract không xoá, nên bảng con giữ `poi_id` mà cha mới không còn. Làm cả 9 bảng active (`slv_3p_poi`, `_address`, `_contact`, `_price`, `_opening_hours`, `_rating`, `_amenity`, `_review`, `_media`) cùng mọi dòng `ctrl_cdc_state` có `src_tbl = 'brz_3rd_crawler_poi_stream'`, trong một cửa sổ. |
+| Thứ tự | Làm đủ mục `Kiểm tra trước và sau khi xoá cả 9 bảng` bên dưới. Không mở trigger khi một mục chưa đạt. Câu mồ côi = 0 không đủ nếu `slv_3p_poi` cũng bằng 0. |
+| Cảnh báo `orphan_poi_dropped` > 0 | `gld_srv_poi_review` / `slv_poi_media_info` đã bỏ dòng con không có cha trong `slv_3p_poi`. Chạy câu kiểm tra mồ côi. |
 
 ```sql
 SELECT trg_tbl, reject_reason, reject_detail, COUNT(*) AS so_dong, SUM(reject_count) AS so_lan
 FROM lh_vv_ctrl.dbo.ctrl_cdc_reject WHERE src_tbl = 'brz_3rd_crawler_poi_stream' AND NOT is_resolved
 GROUP BY 1, 2, 3 ORDER BY so_dong DESC;
+```
+
+```sql
+WITH p AS (SELECT poi_id FROM lh_vv_silver.dbo.slv_3p_poi)
+SELECT 'slv_3p_poi_address' AS trg_tbl, COUNT(*) AS orphan_rows, COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) AS null_poi_id FROM lh_vv_silver.dbo.slv_3p_poi_address c LEFT ANTI JOIN p ON c.poi_id = p.poi_id
+UNION ALL SELECT 'slv_3p_poi_contact', COUNT(*), COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) FROM lh_vv_silver.dbo.slv_3p_poi_contact c LEFT ANTI JOIN p ON c.poi_id = p.poi_id
+UNION ALL SELECT 'slv_3p_poi_price', COUNT(*), COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) FROM lh_vv_silver.dbo.slv_3p_poi_price c LEFT ANTI JOIN p ON c.poi_id = p.poi_id
+UNION ALL SELECT 'slv_3p_poi_opening_hours', COUNT(*), COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) FROM lh_vv_silver.dbo.slv_3p_poi_opening_hours c LEFT ANTI JOIN p ON c.poi_id = p.poi_id
+UNION ALL SELECT 'slv_3p_poi_rating', COUNT(*), COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) FROM lh_vv_silver.dbo.slv_3p_poi_rating c LEFT ANTI JOIN p ON c.poi_id = p.poi_id
+UNION ALL SELECT 'slv_3p_poi_amenity', COUNT(*), COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) FROM lh_vv_silver.dbo.slv_3p_poi_amenity c LEFT ANTI JOIN p ON c.poi_id = p.poi_id
+UNION ALL SELECT 'slv_3p_poi_review', COUNT(*), COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) FROM lh_vv_silver.dbo.slv_3p_poi_review c LEFT ANTI JOIN p ON c.poi_id = p.poi_id
+UNION ALL SELECT 'slv_3p_poi_media', COUNT(*), COUNT(CASE WHEN c.poi_id IS NULL THEN 1 END) FROM lh_vv_silver.dbo.slv_3p_poi_media c LEFT ANTI JOIN p ON c.poi_id = p.poi_id;
+```
+
+### Kiểm tra trước và sau khi xoá cả 9 bảng
+
+Câu mồ côi trả 0 cả khi chín bảng đều trống, và `COUNT(DISTINCT poi_id)` bỏ qua `poi_id` NULL. Câu ở trên dùng `COUNT(*)` (`orphan_rows`) và `COUNT` của `poi_id` NULL (`null_poi_id`). Cả hai phải bằng 0 trên cả 8 bảng con. Không mở trigger chỉ vì câu đó bằng 0.
+
+Tắt lịch chạy của `PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00`, `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_30M`, `PL_VV_TRANS_SLV_TO_GLD_1H` trước khi chờ run. Run đang chạy thì huỷ hoặc chờ đến khi kết thúc (không `RUNNING`, không queued, không pending, không submitted). Trước khi ghi mốc và ngay trước `DELETE` đầu tiên: bốn lịch vẫn tắt, không còn run chưa kết thúc, và trên `lh_vv_ctrl.dbo.ctrl_mng_watermark` các dòng `wm_flow__` của bốn pipeline cùng `wm_transform_brz_3rd_crawler_poi_stream` có `lock_exec_id` NULL và `status` khác `RUNNING`. Giữ lịch tắt và các khoá này trống đến khi bước 10 đạt hoặc rollback xong. Ghi mốc một lần, không ghi đè khi chạy lại.
+
+1. `COUNT(*)` của `lh_vv_bronze.dbo.brz_3rd_crawler_poi_stream`. Bằng 0 thì dừng: không có raw để nạp lại.
+2. Với từng bảng trong 9 bảng: version Delta mới nhất và `COUNT(*)`.
+3. Với `lh_vv_ctrl.dbo.ctrl_cdc_state`: version Delta mới nhất, `COUNT(*)` của `src_tbl = 'brz_3rd_crawler_poi_stream'`, và tập `trg_tbl` + `entity_key` của đúng `src_tbl` đó.
+
+Xoá từng bảng, không `DROP` và không `CREATE OR REPLACE`:
+
+4. `DELETE FROM` một bảng, rồi `COUNT(*)` của bảng đó phải bằng 0. Lỗi hoặc count khác 0: dừng. Không xoá bảng còn lại và không chạy extract. `RESTORE TABLE` từng bảng đã xoá về version đã ghi. Không `RESTORE` `ctrl_cdc_state` vì partner dùng chung bảng đó.
+5. Chỉ khi cả 9 bảng đều 0 mới `DELETE FROM lh_vv_ctrl.dbo.ctrl_cdc_state WHERE src_tbl = 'brz_3rd_crawler_poi_stream'`, rồi đếm lại bằng 0. Lỗi ở bước state: không chạy extract. Rollback state theo mục dưới.
+
+Nạp lại và chỉ mở trigger khi mọi dòng dưới đây đạt:
+
+6. Extract `full_reload = True`. Exit thành công và lần chạy `src_tbl = brz_3rd_crawler_poi_stream` có `tbl_failed_count = 0`. Fail thì không mở trigger. Sửa rồi chạy lại `full_reload`. Nếu silver đã trống và không nạp lại được: `RESTORE` 9 bảng về version đã ghi, rồi rollback state theo mục dưới.
+7. `COUNT(*)` của `slv_3p_poi` > 0.
+8. Câu mồ côi: 8 dòng, mỗi `orphan_rows` = 0 và mỗi `null_poi_id` = 0.
+9. `COUNT(*)` từng bảng trong 9 bảng khớp số dòng notebook in cho bảng đó ở lần `full_reload`. Lệch thì dừng, chạy lại `full_reload`, vẫn không mở trigger.
+10. `ctrl_cdc_state` với `src_tbl = 'brz_3rd_crawler_poi_stream'` và `trg_tbl = 'slv_3p_poi'` có ít nhất 1 dòng. Bằng 0 trong khi `slv_3p_poi` > 0 thì dừng.
+
+Mở trigger chỉ sau bước 6–10. Xoá dở một phần bảng thì `RESTORE` đúng các bảng đã đổi version; bảng chưa xoá giữ nguyên.
+
+Rollback `ctrl_cdc_state` (không `RESTORE` cả bảng):
+
+1. `DELETE FROM lh_vv_ctrl.dbo.ctrl_cdc_state WHERE src_tbl = 'brz_3rd_crawler_poi_stream'`. Bước này xoá cả dòng cũ còn sót và dòng mới do `full_reload` lỗi ghi ra. Đếm lại đúng `src_tbl` này phải bằng 0 trước khi chèn.
+2. `INSERT` lại các dòng của `src_tbl` này từ `VERSION AS OF` version đã ghi ở bước 3.
+3. `COUNT(*)` sau khi chèn phải bằng count đã ghi. So cả dòng, gồm cột NULL, bằng `EXCEPT ALL` hai chiều trên mọi cột của `ctrl_cdc_state` (lọc `src_tbl = 'brz_3rd_crawler_poi_stream'`). Cả hai chiều phải ra 0 dòng. Lệch thì dừng, không mở trigger.
+
+```sql
+SELECT * FROM lh_vv_ctrl.dbo.ctrl_cdc_state WHERE src_tbl = 'brz_3rd_crawler_poi_stream'
+EXCEPT ALL
+SELECT * FROM lh_vv_ctrl.dbo.ctrl_cdc_state VERSION AS OF <version> WHERE src_tbl = 'brz_3rd_crawler_poi_stream';
+-- Chiều kia đảo hai vế. Cả hai phải 0 dòng.
 ```
 
 ## 11. Vấn đề đã biết
@@ -202,4 +255,4 @@ GROUP BY 1, 2, 3 ORDER BY so_dong DESC;
 | Dữ liệu | 21 object enrichment có `poiId` là UUID khác nhau theo ngôn ngữ; `enrichmentId` đổi mỗi event → không dùng làm khoá |
 | M7 | `bad_shape` chỉ đếm `DOC_ARRAY`. Khối sai dạng của mode khác không được đếm ở đó |
 | Hiệu năng | FULL: raw đọc thành ~1 partition → parse 1 task (cân nhắc `repartition`); `max_parallel` < 13 → lượt 2 |
-| Thiết kế | Bảng con chỉ upsert: phần tử không còn trong tài liệu mới vẫn giữ (dùng `_last_seen_at` để lọc ở L2 nếu cần) |
+| Thiết kế | Bảng con chỉ upsert: phần tử không còn trong tài liệu mới vẫn giữ (dùng `_last_seen_at` để lọc ở L2 nếu cần). Bảng con có thể giữ `poi_id` không còn ở cha khi cha bị tạo lại; L2 `gld_srv_poi_review` và nhánh google `slv_poi_media_info` lọc theo `slv_3p_poi` [20261204]. |
