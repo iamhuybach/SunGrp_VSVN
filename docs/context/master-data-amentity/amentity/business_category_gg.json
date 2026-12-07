@@ -2875,7 +2875,7 @@
     {
       "source": "google",
       "map_type": "gg_type",
-      "enum_map_value": "nature_reserve -> nature_preserve",
+      "enum_map_value": "nature_preserve",
       "enum_code": "attraction-nature_reserve",
       "txt_business_category": "nature_reserve",
       "match": "json_exact"
@@ -3051,7 +3051,7 @@
     {
       "source": "google",
       "map_type": "gg_type",
-      "enum_map_value": "go_kart_track -> go_karting_venue",
+      "enum_map_value": "go_karting_venue",
       "enum_code": "attraction-indoor_entertainment",
       "txt_business_category": "indoor_entertainment",
       "match": "new"

@@ -73,3 +73,29 @@ print("P-01c partner facilities.main_category")
 p01c_main.orderBy("business_sector").show(50, truncate=False)
 print("P-01c partner facilities.specialty_tags")
 p01c_tags.orderBy("business_sector").show(50, truncate=False)
+
+# ---------- P-01d. Partner: key nhóm business category (D-35) nằm ở đâu trong amentities (O-27, model Q15) ----------
+# Câu hỏi: với mỗi business_sector, POI partner có những key nào trong 7 key D-35, ở đường dẫn nào, giá trị dạng gì.
+# Không giả định độ sâu: tìm tên key trong chuỗi JSON thô; đường dẫn lấy thử ở cấp facilities.* và cấp facilities.classification.*.
+GROUP_KEYS = ("main_category", "core_competency", "main_cuisine", "business_category",
+              "business_model", "vehicle_types", "business_type")
+TOP_KEYS = ("facilities", "organizer_profile", "store_profile", "center_profile",
+            "operator_profile", "fleet_profile", "logistics")
+rows = []
+for k in GROUP_KEYS:
+    hit = pn.where(F.col("amentities").contains(f'"{k}"'))
+    paths = [F.when(F.get_json_object("amentities", f"$.{t}.{k}").isNotNull(), F.lit(f"{t}.{k}")) for t in TOP_KEYS]
+    paths += [F.when(F.get_json_object("amentities", f"$.{t}.classification.{k}").isNotNull(), F.lit(f"{t}.classification.{k}"))
+              for t in TOP_KEYS]
+    vals = [F.get_json_object("amentities", f"$.{t}.{k}") for t in TOP_KEYS]
+    vals += [F.get_json_object("amentities", f"$.{t}.classification.{k}") for t in TOP_KEYS]
+    rows.append(hit.select("poi_id", "business_sector", F.lit(k).alias("group_key"),
+                           F.coalesce(*paths, F.lit("other_path")).alias("path"),
+                           F.substring(F.coalesce(*vals), 1, 120).alias("sample_value")))
+p01d = rows[0]
+for r in rows[1:]:
+    p01d = p01d.unionByName(r)
+print("P-01d partner D-35 group keys per business_sector")
+(p01d.groupBy("business_sector", "group_key", "path")
+     .agg(F.countDistinct("poi_id").alias("poi_count"), F.first("sample_value", ignorenulls=True).alias("sample_value"))
+     .orderBy("business_sector", "group_key", "path").show(100, truncate=False))
