@@ -1,0 +1,312 @@
+{
+  "category": {
+    "vi": "Vận tải",
+    "en": "Transport Route-base",
+    "ko": "운송 (노선 기반)"
+  },
+  "fleet_profile": {
+    "field_title": {
+      "vi": "Năng lực Đội xe & Tiêu chuẩn An toàn",
+      "en": "Fleet Capacity & Safety Standards",
+      "ko": "차량 역량 및 안전 기준"
+    },
+    "type": "object",
+    "required": "required",
+    "vehicle_types": {
+      "field_title": {
+        "vi": "Loại phương tiện",
+        "en": "Vehicle Type",
+        "ko": "차량 유형"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Sleeper Bus": {
+          "vi": "Xe khách giường nằm",
+          "en": "Sleeper Bus",
+          "ko": "슬리핑 버스 (침대 버스)"
+        },
+        "Limousine Van": {
+          "vi": "Xe Limousine",
+          "en": "Limousine Van",
+          "ko": "리무진 밴"
+        },
+        "Speedboat": {
+          "vi": "Tàu cao tốc biển (Speedboat)",
+          "en": "Speedboat",
+          "ko": "스피드보트 (쾌속선)"
+        },
+        "Ferry": {
+          "vi": "Phà (Ferry)",
+          "en": "Ferry",
+          "ko": "페리 (여객선)"
+        },
+        "Train": {
+          "vi": "Tàu hỏa (Train)",
+          "en": "Train",
+          "ko": "기차/열차"
+        },
+        "Flight": {
+          "vi": "Hàng không",
+          "en": "Flight",
+          "ko": "항공편/비행기"
+        }
+      }
+    },
+    "on_board_amenities": {
+      "field_title": {
+        "vi": "Tiện nghi",
+        "en": "Amenities",
+        "ko": "차내 편의 시설"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Air Conditioning": {
+          "vi": "Điều hòa nhiệt độ",
+          "en": "Air Conditioning",
+          "ko": "에어컨 설비"
+        },
+        "Free Wi-Fi": {
+          "vi": "Wi-Fi miễn phí",
+          "en": "Free Wi-Fi",
+          "ko": "무료 Wi-Fi"
+        },
+        "USB Charger": {
+          "vi": "Cổng sạc USB",
+          "en": "USB Charger",
+          "ko": "USB 충전 포트"
+        },
+        "220V Power Outlet": {
+          "vi": "Ổ cắm điện 220V",
+          "en": "220V Power Outlet",
+          "ko": "220V 콘센트"
+        },
+        "Personal LCD Screen": {
+          "vi": "Màn hình giải trí cá nhân",
+          "en": "Personal LCD Screen",
+          "ko": "개인용 LCD 화면"
+        },
+        "On-board Toilet": {
+          "vi": "Nhà vệ sinh trên xe (WC)",
+          "en": "On-board Toilet",
+          "ko": "차량 내 화장실"
+        },
+        "Water & Cold Towel": {
+          "vi": "Nước uống & Khăn lạnh",
+          "en": "Water & Cold Towel",
+          "ko": "생수 및 물수건"
+        },
+        "Blanket & Pillow": {
+          "vi": "Chăn gối",
+          "en": "Blanket & Pillow",
+          "ko": "담요 및 베개"
+        },
+        "Private Curtain": {
+          "vi": "Rèm che riêng tư",
+          "en": "Private Curtain",
+          "ko": "프라이버시 커튼"
+        }
+      }
+    },
+    "safety_standards": {
+      "field_title": {
+        "vi": "Tiêu chuẩn An toàn",
+        "en": "Safety Standards",
+        "ko": "안전 기준"
+      },
+      "type": "array",
+      "required": "optional",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "GPS Tracking": {
+          "vi": "Giám sát hành trình (GPS)",
+          "en": "GPS Tracking",
+          "ko": "GPS 위치 추적"
+        },
+        "Dash Cam": {
+          "vi": "Camera an ninh khoang lái",
+          "en": "Dash Cam",
+          "ko": "차량용 블랙박스/CCTV"
+        },
+        "Emergency Hammer": {
+          "vi": "Búa thoát hiểm",
+          "en": "Emergency Hammer",
+          "ko": "비상 탈출용 망치"
+        },
+        "Passenger Insurance": {
+          "vi": "Bảo hiểm hành khách",
+          "en": "Passenger Insurance",
+          "ko": "승객 보험 가입"
+        },
+        "Class E-FC License": {
+          "vi": "Tài xế bằng E-FC",
+          "en": "Class E-FC License",
+          "ko": "대형 면허 보유 기사 (E-FC)"
+        },
+        "Life Jackets": {
+          "vi": "Áo phao cứu sinh (Tàu/Phà)",
+          "en": "Life Jackets",
+          "ko": "구명조끼 (선박/페리)"
+        }
+      }
+    }
+  },
+  "policies": {
+    "field_title": {
+      "vi": "Chính sách Tuyến vận tải",
+      "en": "Route Policy",
+      "ko": "운행 노선 정책"
+    },
+    "type": "object",
+    "required": "required",
+    "luggage_and_child_policy": {
+      "field_title": {
+        "vi": "Hành lý & Trẻ em",
+        "en": "Baggage & Kids",
+        "ko": "수하물 및 아동 정책"
+      },
+      "type": "object",
+      "required": "required",
+      "free_luggage_weight_kg": {
+        "field_title": {
+          "vi": "Hành lý miễn cước (kg)",
+          "en": "Free Baggagge (kg)",
+          "ko": "무료 수하물 한도 (kg)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "excess_luggage_fee_per_kg": {
+        "field_title": {
+          "vi": "Phí quá cước (VND)",
+          "en": "Excess Baggage Fee (VND)",
+          "ko": "수하물 초과 요금 (VND)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "free_infant_height_cm": {
+        "field_title": {
+          "vi": "Miễn phí vé cho trẻ em dưới (cm)",
+          "en": "Free for children under (cm)",
+          "ko": "무료 탑승 아동 기준 (cm 이하)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      }
+    },
+    "boarding_rules": {
+      "field_title": {
+        "vi": "Quy định check in",
+        "en": "Check-in Policy",
+        "ko": "체크인 규정"
+      },
+      "type": "object",
+      "required": "required",
+      "check_in_closure_minutes": {
+        "field_title": {
+          "vi": "Thời gian đóng checkin (Số phút trước giờ khởi hành)",
+          "en": "Check-in Close Time (min before departure)",
+          "ko": "체크인 마감 (출발 몇 분 전)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "id_required": {
+        "field_title": {
+          "vi": "Yêu cầu giấy tờ định danh",
+          "en": "ID/Passport Required",
+          "ko": "신분증/여권 필수"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      }
+    },
+    "cancellation_policy": {
+      "field_title": {
+        "vi": "Hủy vé & Đổi chuyến",
+        "en": "Cancellation & Trip Changes",
+        "ko": "취소 및 여정 변경"
+      },
+      "type": "object",
+      "required": "optional",
+      "status": {
+        "field_title": {
+          "vi": "Áp dụng chính sách hủy/đổi",
+          "en": "Cancellation policy applies",
+          "ko": "취소/변경 정책 적용 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "cancellation_allowed": {
+        "field_title": {
+          "vi": "Cho phép hủy vé",
+          "en": "Cancellation Allowed",
+          "ko": "취소 가능 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "amendment_allowed": {
+        "field_title": {
+          "vi": "Cho phép đổi chuyến",
+          "en": "Amendment Allowed",
+          "ko": "여정 변경 가능 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours_before_departure_for_free_change": {
+        "field_title": {
+          "vi": "Thời hạn thay đổi miễn phí (Giờ)",
+          "en": "Free Change Before (Hours)",
+          "ko": "무료 변경 기한 (시간 전)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      }
+    }
+  }
+}

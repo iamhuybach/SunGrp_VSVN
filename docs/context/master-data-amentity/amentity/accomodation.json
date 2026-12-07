@@ -1,0 +1,556 @@
+{
+  "category": {
+    "vi": "Lưu trú",
+    "en": "Accomodation",
+    "ko": "숙박"
+  },
+  "facilities": {
+    "field_title": {
+      "vi": "Tiện ích Cơ sở",
+      "en": "Facilities",
+      "ko": "부대시설"
+    },
+    "type": "object",
+    "required": "required",
+    "main_category": {
+      "field_title": {
+        "vi": "Loại hình chính",
+        "en": "Main Category",
+        "ko": "주요 카테고리"
+      },
+      "type": "string",
+      "required": "required",
+      "multiple_lang": true,
+      "enum": {
+        "Hotel": {
+          "vi": "Khách sạn",
+          "en": "Hotel",
+          "ko": "호텔"
+        },
+        "Resort": {
+          "vi": "Khu nghỉ dưỡng",
+          "en": "Resort",
+          "ko": "리조트"
+        },
+        "Hostel": {
+          "vi": "Hostel",
+          "en": "Hostel",
+          "ko": "호스텔"
+        },
+        "Motel": {
+          "vi": "Motel",
+          "en": "Motel",
+          "ko": "모텔"
+        },
+        "Homestay": {
+          "vi": "Homestay",
+          "en": "Homestay",
+          "ko": "홈스테이"
+        },
+        "Campground/ Glamping": {
+          "vi": "Cắm trại / Glamping",
+          "en": "Campground/ Glamping",
+          "ko": "캠핑장/글램핑"
+        }
+      }
+    },
+    "general_amenities": {
+      "field_title": {
+        "vi": "Tiện nghi chung",
+        "en": "General Amenities",
+        "ko": "일반 편의 시설"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Swimming Pool": {
+          "vi": "Hồ bơi",
+          "en": "Swimming Pool",
+          "ko": "수영장"
+        },
+        "Free Wi-Fi": {
+          "vi": "Wi-Fi miễn phí",
+          "en": "Free Wi-Fi",
+          "ko": "무료 Wi-Fi"
+        },
+        "Parking": {
+          "vi": "Bãi đậu xe",
+          "en": "Parking",
+          "ko": "주차장"
+        },
+        "Airport Shuttle": {
+          "vi": "Xe đưa đón sân bay",
+          "en": "Airport Shuttle",
+          "ko": "공항 셔틀"
+        },
+        "Restaurant": {
+          "vi": "Nhà hàng",
+          "en": "Restaurant",
+          "ko": "레스토랑"
+        },
+        "24-hour Front Desk": {
+          "vi": "Lễ tân 24h",
+          "en": "24-hour Front Desk",
+          "ko": "24시간 프런트 데스크"
+        },
+        "Bar": {
+          "vi": "Quầy bar",
+          "en": "Bar",
+          "ko": "바"
+        },
+        "Spa & Wellness": {
+          "vi": "Spa & Wellness",
+          "en": "Spa & Wellness",
+          "ko": "스파 및 웰니스"
+        },
+        "Gym": {
+          "vi": "Phòng Gym",
+          "en": "Gym",
+          "ko": "피트니스 센터"
+        },
+        "Sauna": {
+          "vi": "Xông hơi (Sauna)",
+          "en": "Sauna",
+          "ko": "사우나"
+        },
+        "Jacuzzi": {
+          "vi": "Bồn tắm nóng (Jacuzzi)",
+          "en": "Jacuzzi",
+          "ko": "자쿠지"
+        },
+        "Garden": {
+          "vi": "Sân vườn",
+          "en": "Garden",
+          "ko": "정원"
+        },
+        "Meeting Rooms": {
+          "vi": "Phòng họp",
+          "en": "Meeting Rooms",
+          "ko": "회의실"
+        },
+        "Co-working Space": {
+          "vi": "Khu vực làm việc chung",
+          "en": "Co-working Space",
+          "ko": "코워킹 스페이스"
+        },
+        "Luggage Storage": {
+          "vi": "Giữ hành lý",
+          "en": "Luggage Storage",
+          "ko": "수하물 보관소"
+        },
+        "Currency Exchange": {
+          "vi": "Thu đổi ngoại tệ",
+          "en": "Currency Exchange",
+          "ko": "환전"
+        },
+        "EV Charging Station": {
+          "vi": "Trạm sạc xe điện",
+          "en": "EV Charging Station",
+          "ko": "전기차 충전소"
+        }
+      }
+    },
+    "safety_and_hygiene": {
+      "field_title": {
+        "vi": "An toàn & Vệ sinh",
+        "en": "Safety & Hygiene",
+        "ko": "안전 및 위생"
+      },
+      "type": "array",
+      "required": "optional",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "24/7 Security": {
+          "vi": "Bảo vệ 24/7",
+          "en": "24/7 Security",
+          "ko": "24시간 보안"
+        },
+        "CCTV": {
+          "vi": "Camera an ninh",
+          "en": "CCTV",
+          "ko": "CCTV"
+        },
+        "Elevator Key Card": {
+          "vi": "Thẻ từ thang máy",
+          "en": "Elevator Key Card",
+          "ko": "엘리베이터 카드키"
+        },
+        "Reception Safe": {
+          "vi": "Két sắt lễ tân",
+          "en": "Reception Safe",
+          "ko": "프런트 데스크 금고"
+        },
+        "Smoke Alarm": {
+          "vi": "Hệ thống báo khói",
+          "en": "Smoke Alarm",
+          "ko": "화재 경보기"
+        },
+        "Fire Extinguisher": {
+          "vi": "Bình chữa cháy",
+          "en": "Fire Extinguisher",
+          "ko": "소화기"
+        },
+        "Sprinkler System": {
+          "vi": "Hệ thống phun nước",
+          "en": "Sprinkler System",
+          "ko": "스프링클러 시스템"
+        },
+        "Escape Map": {
+          "vi": "Sơ đồ thoát hiểm",
+          "en": "Escape Map",
+          "ko": "비상 대피도"
+        },
+        "First Aid Kit": {
+          "vi": "Hộp sơ cứu",
+          "en": "First Aid Kit",
+          "ko": "구급상자"
+        },
+        "Doctor on Call": {
+          "vi": "Bác sĩ trực",
+          "en": "Doctor on Call",
+          "ko": "당직 의사 호출"
+        },
+        "Hand Sanitizer Station": {
+          "vi": "Trạm rửa tay",
+          "en": "Hand Sanitizer Station",
+          "ko": "손 소독제 비치"
+        },
+        "Regular Sanitization": {
+          "vi": "Khử khuẩn định kỳ",
+          "en": "Regular Sanitization",
+          "ko": "정기 소독"
+        }
+      }
+    },
+    "accessibility": {
+      "field_title": {
+        "vi": "Hỗ trợ người khuyết tật",
+        "en": "Accessibility Support",
+        "ko": "접근성 지원"
+      },
+      "type": "array",
+      "required": "optional",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Wheelchair Path": {
+          "vi": "Lối đi xe lăn",
+          "en": "Wheelchair Path",
+          "ko": "휠체어 이용 가능 경로"
+        },
+        "Braille Elevator": {
+          "vi": "Thang máy có chữ nổi",
+          "en": "Braille Elevator",
+          "ko": "점자 엘리베이터"
+        },
+        "Grab Rail Toilet": {
+          "vi": "Nhà vệ sinh có tay vịn",
+          "en": "Grab Rail Toilet",
+          "ko": "안전 바 설치 화장실"
+        },
+        "Lowered Sink": {
+          "vi": "Bồn rửa mặt thấp",
+          "en": "Lowered Sink",
+          "ko": "낮은 세면대"
+        },
+        "Accessible Parking": {
+          "vi": "Bãi đỗ xe cho người khuyết tật",
+          "en": "Accessible Parking",
+          "ko": "장애인 전용 주차구역"
+        }
+      }
+    }
+  },
+  "policies": {
+    "field_title": {
+      "vi": "Vận hành",
+      "en": "Policies",
+      "ko": "운영 정책"
+    },
+    "type": "object",
+    "required": "required",
+    "check_in_out": {
+      "field_title": {
+        "vi": "Thời gian nhận và trả phòng",
+        "en": "Check-in & Check-out",
+        "ko": "체크인 및 체크아웃"
+      },
+      "type": "object",
+      "required": "required",
+      "check_in_time": {
+        "field_title": {
+          "vi": "Thời gian nhận phòng",
+          "en": "Check-in",
+          "ko": "체크인"
+        },
+        "type": "datetime",
+        "required": "required",
+        "default_value": "15:00",
+        "format": "HH:mm",
+        "validate": {
+          "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+        }
+      },
+      "check_out_time": {
+        "field_title": {
+          "vi": "Thời gian trả phòng",
+          "en": "Check-out",
+          "ko": "체크아웃"
+        },
+        "type": "datetime",
+        "required": "required",
+        "default_value": "12:00",
+        "format": "HH:mm",
+        "validate": {
+          "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+        }
+      },
+      "check_in_instruction": {
+        "field_title": {
+          "vi": "Hướng dẫn check-in",
+          "en": "Check-in instructions",
+          "ko": "체크인 안내"
+        },
+        "type": "string",
+        "required": "optional",
+        "validate": {
+          "regex": "^.{0,1000}$"
+        }
+      }
+    },
+    "cancellation_policy": {
+      "field_title": {
+        "vi": "Chính sách hủy phòng",
+        "en": "Cancellation policy",
+        "ko": "취소 정책"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Áp dụng chính sách hủy phòng",
+          "en": "Apply Cancellation Policy",
+          "ko": "취소 정책 적용"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "policy": {
+        "field_title": {
+          "vi": "Chính sách hủy phòng",
+          "en": "Cancellation Policy",
+          "ko": "취소 정책"
+        },
+        "type": "string",
+        "required": "optional",
+        "multiple_lang": true,
+        "enum": {
+          "Standard Flexible": {
+            "vi": "Linh hoạt",
+            "en": "Standard Flexible",
+            "ko": "표준 유연"
+          },
+          "Non-Refundable": {
+            "vi": "Không hoàn tiền",
+            "en": "Non-Refundable",
+            "ko": "환불 불가"
+          },
+          "Moderate": {
+            "vi": "Trung bình",
+            "en": "Moderate",
+            "ko": "일반"
+          },
+          "Strict": {
+            "vi": "Nghiêm ngặt",
+            "en": "Strict",
+            "ko": "엄격"
+          },
+          "Super Strict": {
+            "vi": "Rất nghiêm ngặt",
+            "en": "Super Strict",
+            "ko": "매우 엄격"
+          }
+        },
+        "default_value": "Standard Flexible"
+      },
+      "description": {
+        "type": "string",
+        "required": "optional",
+        "validate": {
+          "regex": "^.{0,1000}$"
+        }
+      },
+      "penalty": {
+        "field_title": {
+          "vi": "Phí phạt",
+          "en": "Penalty Fee",
+          "ko": "취소 수수료"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "before_days": {
+            "field_title": {
+              "vi": "Trước (ngày)",
+              "en": "Before (days)",
+              "ko": "이전 (일)"
+            },
+            "type": "int",
+            "required": "required"
+          },
+          "after_days": {
+            "field_title": {
+              "vi": "Sau (ngày)",
+              "en": "After (days)",
+              "ko": "이후 (일)"
+            },
+            "type": "int",
+            "required": "required"
+          },
+          "penalty_type": {
+            "type": "string",
+            "required": "required",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT",
+              "FIRST_NIGHT"
+            ]
+          },
+          "penalty_value": {
+            "field_title": {
+              "vi": "Mức phạt",
+              "en": "Penalty Rate",
+              "ko": "수수료율"
+            },
+            "type": "int",
+            "required": "required"
+          }
+        },
+        "validate": {
+          "func": "accommodation__cancellation_policy_validator"
+        }
+      }
+    },
+    "child_policy": {
+      "field_title": {
+        "vi": "Chính sách trẻ em",
+        "en": "Children Policy",
+        "ko": "아동 정책"
+      },
+      "type": "object",
+      "required": "optional",
+      "status": {
+        "field_title": {
+          "vi": "Miễn phí cho trẻ em",
+          "en": "Free for Children",
+          "ko": "아동 무료"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "free_under_age": {
+        "field_title": {
+          "vi": "Tuổi giới hạn",
+          "en": "Age Limit",
+          "ko": "연령 제한"
+        },
+        "type": "int",
+        "required": "optional",
+        "default_value": 6
+      },
+      "validate": {
+        "func": "accommodation__child_policy_validator"
+      }
+    },
+    "extra_bed_policy": {
+      "field_title": {
+        "vi": "Phụ thu",
+        "en": "Extra Bed Policy",
+        "ko": "엑스트라 베드 정책"
+      },
+      "type": "object",
+      "required": "optional",
+      "status": {
+        "field_title": {
+          "vi": "Giường phụ",
+          "en": "Extra Bed",
+          "ko": "엑스트라 베드"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "price_per_night": {
+        "field_title": {
+          "vi": "Phụ thu giường (VND)",
+          "en": "Extra Bed Surcharge (VND)",
+          "ko": "엑스트라 베드 추가 요금 (VND)"
+        },
+        "type": "int",
+        "required": "optional"
+      },
+      "validate": {
+        "func": "accommodation__extra_bed_policy_validator"
+      }
+    },
+    "breakfast_policy": {
+      "field_title": {
+        "vi": "Phục vụ bữa sáng",
+        "en": "Breakfast Served",
+        "ko": "조식 제공"
+      },
+      "type": "bool",
+      "required": "optional",
+      "enum": [
+        true,
+        false
+      ],
+      "default_value": false
+    },
+    "pet_policy": {
+      "field_title": {
+        "vi": "Cho phép thú cưng",
+        "en": "Pets Allowed",
+        "ko": "반려동물 동반 가능"
+      },
+      "type": "bool",
+      "required": "optional",
+      "enum": [
+        true,
+        false
+      ],
+      "default_value": false
+    },
+    "terms_and_conditions": {
+      "field_title": {
+        "vi": "Điều khoản và điều kiện",
+        "en": "Terms And Conditions",
+        "ko": "이용 약관"
+      },
+      "type": "string",
+      "required": "required",
+      "validate": {
+        "regex": "^.{0,1000}$"
+      }
+    }
+  }
+}

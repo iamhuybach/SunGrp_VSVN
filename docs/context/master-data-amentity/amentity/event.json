@@ -1,0 +1,339 @@
+{
+  "category": {
+    "vi": "Sự kiện",
+    "en": "Event",
+    "ko": "이벤트"
+  },
+  "organizer_profile": {
+    "field_title": {
+      "vi": "Năng lực & Hồ sơ",
+      "en": "Capabilities & Profile",
+      "ko": "역량 및 프로필"
+    },
+    "type": "object",
+    "required": "required",
+    "core_competency": {
+      "field_title": {
+        "vi": "Lĩnh vực chính",
+        "en": "Core Competency",
+        "ko": "핵심 분야"
+      },
+      "type": "string",
+      "required": "required",
+      "multiple_lang": true,
+      "enum": {
+        "music_n_entertainment": {
+          "vi": "Âm nhạc & Giải trí",
+          "en": "Music & Entertainment",
+          "ko": "음악 및 엔터테인먼트"
+        },
+        "sports": {
+          "vi": "Thể thao",
+          "en": "Sports",
+          "ko": "스포츠"
+        },
+        "education_n_business": {
+          "vi": "Giáo dục & Kinh doanh",
+          "en": "Education & Business",
+          "ko": "교육 및 비즈니스"
+        },
+        "festival_n_community": {
+          "vi": "Lễ hội & Cộng đồng",
+          "en": "Festival & Community",
+          "ko": "축제 및 커뮤니티"
+        },
+        "arts_n_culture": {
+          "vi": "Nghệ thuật & Văn hóa",
+          "en": "Arts & Culture",
+          "ko": "문화 예술"
+        }
+      }
+    },
+    "specialty_topics": {
+      "field_title": {
+        "vi": "Chủ đề chuyên môn",
+        "en": "Specialty",
+        "ko": "전문 분야"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Concert-Live Music": {
+          "vi": "Hòa nhạc - Nhạc sống",
+          "en": "Concert-Live Music",
+          "ko": "콘서트/라이브 음악"
+        },
+        "EDM-DJ": {
+          "vi": "EDM - DJ",
+          "en": "EDM-DJ",
+          "ko": "EDM/DJ"
+        },
+        "Acoustic": {
+          "vi": "Nhạc Acoustic",
+          "en": "Acoustic",
+          "ko": "어쿠스틱"
+        },
+        "Comedy-Theater": {
+          "vi": "Hài kịch - Sân khấu",
+          "en": "Comedy-Theater",
+          "ko": "코미디/연극"
+        },
+        "Marathon-Running": {
+          "vi": "Marathon - Chạy bộ",
+          "en": "Marathon-Running",
+          "ko": "마라톤/러닝"
+        },
+        "E-sports": {
+          "vi": "Thể thao điện tử (E-sports)",
+          "en": "E-sports",
+          "ko": "e스포츠"
+        },
+        "Workshop": {
+          "vi": "Workshop (Hội thảo thực hành)",
+          "en": "Workshop",
+          "ko": "워크숍"
+        },
+        "Exhibition": {
+          "vi": "Triển lãm",
+          "en": "Exhibition",
+          "ko": "전시회"
+        },
+        "Flea Market": {
+          "vi": "Hội chợ - Chợ phiên",
+          "en": "Flea Market",
+          "ko": "플리마켓"
+        }
+      }
+    },
+    "contact_support": {
+      "field_title": {
+        "vi": "Kênh CSKH & Cộng đồng",
+        "en": "Support & Community",
+        "ko": "고객 지원 및 커뮤니티"
+      },
+      "type": "object",
+      "required": "optional",
+      "support_hotline": {
+        "field_title": {
+          "vi": "Hotline Hỗ trợ",
+          "en": "Support Hotline",
+          "ko": "지원 핫라인"
+        },
+        "type": "string",
+        "required": "optional"
+      },
+      "community_group_url": {
+        "field_title": {
+          "vi": "Link Cộng đồng / Fanpage",
+          "en": "Community / Fanpage Link",
+          "ko": "커뮤니티/팬페이지 링크"
+        },
+        "type": "string",
+        "required": "optional"
+      }
+    }
+  },
+  "policies": {
+    "field_title": {
+      "vi": "Chính sách Vé & Vận hành",
+      "en": "Ticketing & Operation Policies",
+      "ko": "티켓 및 운영 정책"
+    },
+    "type": "object",
+    "required": "required",
+    "gate_and_entry_rules": {
+      "field_title": {
+        "vi": "Quy định check-in",
+        "en": "Check-in Policy",
+        "ko": "체크인 규정"
+      },
+      "type": "object",
+      "required": "required",
+      "open_time": {
+        "field_title": {
+          "vi": "Giờ mở cửa",
+          "en": "Opening Time",
+          "ko": "오픈 시간"
+        },
+        "type": "datetime",
+        "required": "required",
+        "format": "HH:mm",
+        "validate": {
+          "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+        }
+      },
+      "re_entry_allowed": {
+        "field_title": {
+          "vi": "Cho phép ra/vào lại (Re-entry)",
+          "en": "Re-entry Allowed",
+          "ko": "재입장 가능"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "id_verification_required": {
+        "field_title": {
+          "vi": "Yêu cầu giấy tờ định danh",
+          "en": "ID Required",
+          "ko": "신분증 확인 필요"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "re_verification_id_when_re_entry": {
+        "field_title": {
+          "vi": "Kiểm tra giấy tờ khi vào lại",
+          "en": "ID re-verification on re-entry",
+          "ko": "재입장 시 신분증 재확인"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      }
+    },
+    "venue_regulations": {
+      "field_title": {
+        "vi": "Nội quy an toàn",
+        "en": "Safety Rules",
+        "ko": "안전 수칙"
+      },
+      "type": "object",
+      "required": "optional",
+      "age_restriction": {
+        "field_title": {
+          "vi": "Hạn chế độ tuổi",
+          "en": "Age Restriction",
+          "ko": "연령 제한"
+        },
+        "type": "string",
+        "required": "optional"
+      },
+      "dress_code": {
+        "field_title": {
+          "vi": "Trang phục",
+          "en": "Dress Code",
+          "ko": "복장 규정(드레스 코드)"
+        },
+        "type": "string",
+        "required": "optional"
+      },
+      "prohibited_items": {
+        "field_title": {
+          "vi": "Vật dụng bị cấm",
+          "en": "Prohibited Items",
+          "ko": "반입 금지 물품"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "tag",
+        "multiple_lang": true,
+        "enum": {
+          "Outside Food & Drink": {
+            "vi": "Đồ ăn & Thức uống bên ngoài",
+            "en": "Outside Food & Drink",
+            "ko": "외부 식음료"
+          },
+          "Professional Cameras": {
+            "vi": "Máy ảnh chuyên nghiệp",
+            "en": "Professional Cameras",
+            "ko": "전문가용 카메라"
+          },
+          "Weapons": {
+            "vi": "Vũ khí/Vật liệu nổ",
+            "en": "Weapons",
+            "ko": "무기/폭발물"
+          },
+          "Pets": {
+            "vi": "Thú cưng/Vật nuôi",
+            "en": "Pets",
+            "ko": "반려동물"
+          },
+          "Banners/Flags": {
+            "vi": "Băng rôn/Cờ phướn",
+            "en": "Banners/Flags",
+            "ko": "현수막/깃발"
+          }
+        }
+      }
+    },
+    "refund_and_postponement": {
+      "field_title": {
+        "vi": "Chính sách hoàn vé",
+        "en": "Refund Policy",
+        "ko": "환불 정책"
+      },
+      "type": "object",
+      "required": "optional",
+      "status": {
+        "field_title": {
+          "vi": "Áp dụng chính sách hoàn/bảo lưu",
+          "en": "Refund policy applies",
+          "ko": "환불/보류 정책 적용"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "refund_allowed": {
+        "field_title": {
+          "vi": "Cho phép hoàn vé",
+          "en": "Refund Allowed",
+          "ko": "환불 가능"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "postponement_allowed": {
+        "field_title": {
+          "vi": "Cho phép bảo lưu vé",
+          "en": "Postponement Allowed",
+          "ko": "티켓 보류 가능"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "policy_description": {
+        "field_title": {
+          "vi": "Quy định hoàn vé",
+          "en": "Refund Policy",
+          "ko": "환불 규정"
+        },
+        "type": "string",
+        "required": "optional",
+        "validate": {
+          "regex": "^.{1,1000}$"
+        }
+      }
+    }
+  }
+}

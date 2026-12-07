@@ -1,0 +1,996 @@
+{
+  "category": {
+    "vi": "Mua sắm",
+    "en": "Shopping & Retail",
+    "ko": "쇼핑 및 리테일"
+  },
+  "store_profile": {
+    "field_title": {
+      "vi": "Hồ sơ Cửa hàng",
+      "en": "Store Profile",
+      "ko": "매장 프로필"
+    },
+    "type": "object",
+    "required": "required",
+    "main_category": {
+      "field_title": {
+        "vi": "Ngành hàng chính",
+        "en": "Main Category",
+        "ko": "주요 카테고리"
+      },
+      "type": "string",
+      "required": "required",
+      "multiple_lang": true,
+      "enum": {
+        "Local Specialty": {
+          "vi": "Đặc sản địa phương",
+          "en": "Local Specialty",
+          "ko": "지역 특산물"
+        },
+        "Souvenirs & Handicrafts": {
+          "vi": "Quà lưu niệm & Thủ công mỹ nghệ",
+          "en": "Souvenirs & Handicrafts",
+          "ko": "기념품 및 수공예품"
+        },
+        "Fashion & Accessories": {
+          "vi": "Thời trang & Phụ kiện",
+          "en": "Fashion & Accessories",
+          "ko": "패션 및 액세서리"
+        },
+        "Jewelry & Gems": {
+          "vi": "Trang sức & Đá quý",
+          "en": "Jewelry & Gems",
+          "ko": "보석 및 귀금속"
+        },
+        "Cosmetics & Beauty": {
+          "vi": "Mỹ phẩm & Làm đẹp",
+          "en": "Cosmetics & Beauty",
+          "ko": "화장품 및 뷰티"
+        },
+        "Packaged Food": {
+          "vi": "Thực phẩm đóng gói",
+          "en": "Packaged Food",
+          "ko": "포장 식품"
+        },
+        "Home & Decor": {
+          "vi": "Đồ gia dụng-Gốm sứ",
+          "en": "Home & Decor",
+          "ko": "홈 및 데코 (도자기 등)"
+        },
+        "Books & Stationery": {
+          "vi": "Sách-Văn phòng phẩm",
+          "en": "Books & Stationery",
+          "ko": "도서 및 문구류"
+        },
+        "Electronics": {
+          "vi": "Điện tử-Công nghệ",
+          "en": "Electronics",
+          "ko": "전자제품 및 기술"
+        },
+        "Mall-Supermarket": {
+          "vi": "TTTM-Siêu thị",
+          "en": "Mall-Supermarket",
+          "ko": "쇼핑몰/슈퍼마켓"
+        },
+        "Convenience Store": {
+          "vi": "Cửa hàng tiện lợi",
+          "en": "Convenience Store",
+          "ko": "편의점"
+        },
+        "Local/ Night Market": {
+          "vi": "Chợ truyền thống/ Chợ đêm",
+          "en": "Local/ Night Market",
+          "ko": "전통 시장/야시장"
+        },
+        "Sporting Goods": {
+          "vi": "Dụng cụ thể thao",
+          "en": "Sporting Goods",
+          "ko": "스포츠 용품"
+        }
+      }
+    },
+    "specialty_tags": {
+      "field_title": {
+        "vi": "Đặc trưng",
+        "en": "Specialty",
+        "ko": "특징"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Handmade": {
+          "vi": "Thủ công (Handmade)",
+          "en": "Handmade",
+          "ko": "수제(핸드메이드)"
+        },
+        "Traditional Village": {
+          "vi": "Làng nghề truyền thống",
+          "en": "Traditional Village",
+          "ko": "전통 공예 마을"
+        },
+        "OCOP Product": {
+          "vi": "Sản phẩm OCOP",
+          "en": "OCOP Product",
+          "ko": "OCOP 제품 (지역 특산품)"
+        },
+        "Made in Vietnam": {
+          "vi": "Hàng Việt Nam (Made in VN)",
+          "en": "Made in Vietnam",
+          "ko": "베트남산 (Made in VN)"
+        },
+        "Imported": {
+          "vi": "Hàng Nhập khẩu",
+          "en": "Imported",
+          "ko": "수입품"
+        },
+        "Organic-Eco": {
+          "vi": "Hữu cơ-Sinh thái",
+          "en": "Organic-Eco",
+          "ko": "유기농/친환경"
+        },
+        "Recycled": {
+          "vi": "Tái chế",
+          "en": "Recycled",
+          "ko": "재활용 제품"
+        },
+        "Luxury": {
+          "vi": "Cao cấp (Luxury)",
+          "en": "Luxury",
+          "ko": "럭셔리(고급)"
+        },
+        "Affordable": {
+          "vi": "Bình dân",
+          "en": "Affordable",
+          "ko": "저렴한 가격"
+        },
+        "Limited Edition": {
+          "vi": "Phiên bản giới hạn",
+          "en": "Limited Edition",
+          "ko": "한정판"
+        },
+        "Corporate Gift": {
+          "vi": "Quà tặng Doanh nghiệp",
+          "en": "Corporate Gift",
+          "ko": "기업용 선물"
+        }
+      }
+    },
+    "facilities_and_services": {
+      "field_title": {
+        "vi": "Dịch vụ & Tiện ích tại điểm",
+        "en": "Facilities & Services",
+        "ko": "시설 및 서비스"
+      },
+      "type": "array",
+      "required": "optional",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Tax Refund": {
+          "vi": "Hoàn thuế (Tax Refund)",
+          "en": "Tax Refund",
+          "ko": "택스 리펀드(세금 환급)"
+        },
+        "Shipping-Delivery": {
+          "vi": "Giao hàng tận nơi (Shipping)",
+          "en": "Shipping-Delivery",
+          "ko": "배송 서비스"
+        },
+        "Gift Wrapping": {
+          "vi": "Gói quà miễn phí",
+          "en": "Gift Wrapping",
+          "ko": "무료 선물 포장"
+        },
+        "Fitting Room": {
+          "vi": "Phòng thử đồ",
+          "en": "Fitting Room",
+          "ko": "피팅룸(탈의실)"
+        },
+        "Personalization-Engraving": {
+          "vi": "Khắc tên - Cá nhân hóa",
+          "en": "Personalization-Engraving",
+          "ko": "각인/개인화 서비스"
+        },
+        "Tailoring": {
+          "vi": "May đo theo yêu cầu",
+          "en": "Tailoring",
+          "ko": "맞춤 제작(수선)"
+        },
+        "Credit Card (Visa/Master)": {
+          "vi": "Chấp nhận thẻ tín dụng",
+          "en": "Credit Card (Visa/Master)",
+          "ko": "신용카드 결제 (Visa/Master)"
+        },
+        "E-Wallet": {
+          "vi": "Ví điện tử",
+          "en": "E-Wallet",
+          "ko": "전자 지갑"
+        },
+        "VAT Invoice": {
+          "vi": "Xuất hóa đơn VAT",
+          "en": "VAT Invoice",
+          "ko": "VAT 영수증 발급"
+        },
+        "Flexible Return": {
+          "vi": "Đổi trả linh hoạt",
+          "en": "Flexible Return",
+          "ko": "유연한 반품/교환"
+        },
+        "Parking": {
+          "vi": "Bãi đỗ xe",
+          "en": "Parking",
+          "ko": "주차장"
+        },
+        "Free Wi-Fi": {
+          "vi": "Wi-Fi",
+          "en": "Free Wi-Fi",
+          "ko": "무료 Wi-Fi"
+        }
+      }
+    }
+  },
+  "policies": {
+    "field_title": {
+      "vi": "Chính sách Bán lẻ",
+      "en": "Retail Policy",
+      "ko": "리테일 정책"
+    },
+    "type": "object",
+    "required": "required",
+    "operating_hours": {
+      "field_title": {
+        "vi": "Lịch hoạt động",
+        "en": "Operating Hours",
+        "ko": "운영 시간"
+      },
+      "type": "object",
+      "required": "required",
+      "monday": {
+        "field_title": {
+          "vi": "Thứ 2",
+          "en": "Monday",
+          "ko": "월요일"
+        },
+        "type": "object",
+        "required": "required",
+        "status": {
+          "field_title": {
+            "vi": "Mở cửa thứ 2",
+            "en": "Open Monday",
+            "ko": "월요일 영업"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "tuesday": {
+        "field_title": {
+          "vi": "Thứ 3",
+          "en": "Tuesday",
+          "ko": "화요일"
+        },
+        "type": "object",
+        "required": "required",
+        "status": {
+          "field_title": {
+            "vi": "Mở cửa thứ 3",
+            "en": "Open Tuesday",
+            "ko": "화요일 영업"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "wednesday": {
+        "field_title": {
+          "vi": "Thứ 4",
+          "en": "Wednesday",
+          "ko": "수요일"
+        },
+        "type": "object",
+        "required": "required",
+        "status": {
+          "field_title": {
+            "vi": "Mở cửa thứ 4",
+            "en": "Open Wednesday",
+            "ko": "수요일 영업"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "thursday": {
+        "field_title": {
+          "vi": "Thứ 5",
+          "en": "Thursday",
+          "ko": "목요일"
+        },
+        "type": "object",
+        "required": "required",
+        "status": {
+          "field_title": {
+            "vi": "Mở cửa thứ 5",
+            "en": "Open Thursday",
+            "ko": "목요일 영업"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "friday": {
+        "field_title": {
+          "vi": "Thứ 6",
+          "en": "Friday",
+          "ko": "금요일"
+        },
+        "type": "object",
+        "required": "required",
+        "status": {
+          "field_title": {
+            "vi": "Mở cửa thứ 6",
+            "en": "Open Friday",
+            "ko": "금요일 영업"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "saturday": {
+        "field_title": {
+          "vi": "Thứ 7",
+          "en": "Saturday",
+          "ko": "토요일"
+        },
+        "type": "object",
+        "required": "required",
+        "status": {
+          "field_title": {
+            "vi": "Mở cửa thứ 7",
+            "en": "Open Saturday",
+            "ko": "토요일 영업"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "sunday": {
+        "field_title": {
+          "vi": "Chủ nhật",
+          "en": "Sunday",
+          "ko": "일요일"
+        },
+        "type": "object",
+        "required": "required",
+        "status": {
+          "field_title": {
+            "vi": "Mở cửa chủ nhật",
+            "en": "Open Sunday",
+            "ko": "일요일 영업"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "validate": {
+        "func": "shopping_n_retail__operating_hours_validator"
+      }
+    },
+    "holiday_exceptions": {
+      "field_title": {
+        "vi": "Ngày đặc biệt",
+        "en": "Special Days",
+        "ko": "특별 운영일"
+      },
+      "type": "array",
+      "required": "optional",
+      "item_type": "object",
+      "item": {
+        "type": "object",
+        "title": {
+          "field_title": {
+            "vi": "Tên ngày",
+            "en": "Day Name",
+            "ko": "기념일 이름"
+          },
+          "type": "string",
+          "required": "required"
+        },
+        "date": {
+          "field_title": {
+            "vi": "Ngày áp dụng",
+            "en": "Applicable Date",
+            "ko": "적용 날짜"
+          },
+          "type": "datetime",
+          "required": "required",
+          "format": "DD/MM/YYYY",
+          "validate": {
+            "regex": "^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[012])/(19|20)\\d\\d$"
+          }
+        },
+        "status": {
+          "field_title": {
+            "vi": "Hoạt động ngày này",
+            "en": "Open on This Day",
+            "ko": "해당일 영업 여부"
+          },
+          "type": "bool",
+          "required": "optional",
+          "enum": [
+            true,
+            false
+          ],
+          "default_value": false
+        },
+        "hours": {
+          "field_title": {
+            "vi": "Khung giờ",
+            "en": "Hours",
+            "ko": "시간대"
+          },
+          "type": "array",
+          "required": "optional",
+          "item_type": "object",
+          "item": {
+            "type": "object",
+            "required": "optional",
+            "open_time": {
+              "field_title": {
+                "vi": "Giờ mở cửa",
+                "en": "Open time",
+                "ko": "오픈 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            },
+            "close_time": {
+              "field_title": {
+                "vi": "Giờ đóng cửa",
+                "en": "Close time",
+                "ko": "마감 시간"
+              },
+              "type": "datetime",
+              "required": "required",
+              "format": "HH:mm",
+              "validate": {
+                "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+              }
+            }
+          }
+        }
+      },
+      "validate": {
+        "func": "shopping_n_retail__holiday_exceptions_validator"
+      }
+    },
+    "fulfillment_and_payment": {
+      "field_title": {
+        "vi": "Vận chuyển & Giao hàng",
+        "en": "Shipping & Delivery",
+        "ko": "배송 및 배달"
+      },
+      "type": "object",
+      "required": "optional",
+      "shipping_coverage": {
+        "field_title": {
+          "vi": "Hình thức nhận hàng",
+          "en": "Shipping coverage",
+          "ko": "배송 범위"
+        },
+        "type": "string",
+        "required": "optional",
+        "multiple_lang": true,
+        "enum": {
+          "In-store Pickup Only": {
+            "vi": "Chỉ nhận hàng tại cửa hàng",
+            "en": "In-store Pickup Only",
+            "ko": "매장 픽업만 가능"
+          },
+          "Local/City Delivery": {
+            "vi": "Giao hàng nội thành/trong tỉnh",
+            "en": "Local/City Delivery",
+            "ko": "시내/지역 배달"
+          },
+          "Nationwide Shipping": {
+            "vi": "Giao hàng toàn quốc",
+            "en": "Nationwide Shipping",
+            "ko": "전국 배송"
+          },
+          "International Shipping": {
+            "vi": "Giao hàng quốc tế",
+            "en": "International Shipping",
+            "ko": "해외 배송"
+          }
+        }
+      },
+      "standard_shipping_fee": {
+        "field_title": {
+          "vi": "Phí giao hàng tiêu chuẩn",
+          "en": "Standard shipping fee",
+          "ko": "기본 배송비"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "free_shipping_threshold": {
+        "field_title": {
+          "vi": "Miễn phí giao hàng cho đơn từ",
+          "en": "Free shipping from",
+          "ko": "무료 배송 최소 금액"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "vat_invoice_available": {
+        "field_title": {
+          "vi": "Có hỗ trợ xuất hóa đơn VAT",
+          "en": "VAT invoice available",
+          "ko": "VAT 영수증 발급 가능 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "supported_payments": {
+        "field_title": {
+          "vi": "Phương thức thanh toán",
+          "en": "Supported payments",
+          "ko": "결제 수단"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "tag",
+        "multiple_lang": true,
+        "enum": {
+          "Cash": {
+            "vi": "Tiền mặt",
+            "en": "Cash",
+            "ko": "현금"
+          },
+          "Visa/Mastercard": {
+            "vi": "Thẻ quốc tế (Visa/Mastercard)",
+            "en": "Visa/Mastercard",
+            "ko": "국제 카드 (Visa/Mastercard)"
+          },
+          "Napas": {
+            "vi": "Thẻ ATM nội địa (Napas)",
+            "en": "Napas",
+            "ko": "내수용 ATM 카드 (Napas)"
+          },
+          "Momo": {
+            "vi": "Ví điện tử MoMo",
+            "en": "Momo",
+            "ko": "전자 지갑 (MoMo)"
+          },
+          "VNPay": {
+            "vi": "Cổng thanh toán VNPay",
+            "en": "VNPay",
+            "ko": "결제 게이트웨이 (VNPay)"
+          },
+          "Apple Pay": {
+            "vi": "Apple Pay",
+            "en": "Apple Pay",
+            "ko": "애플 페이 (Apple Pay)"
+          },
+          "PayPal": {
+            "vi": "PayPal",
+            "en": "PayPal",
+            "ko": "페이팔 (PayPal)"
+          },
+          "Bank Transfer": {
+            "vi": "Chuyển khoản",
+            "en": "Bank Transfer",
+            "ko": "계좌 이체"
+          }
+        }
+      }
+    },
+    "return_and_exchange": {
+      "field_title": {
+        "vi": "Đổi trả & Bảo hành",
+        "en": "Returns & Warranty",
+        "ko": "반품 및 보증"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Cho phép trả hàng",
+          "en": "Return allowed",
+          "ko": "반품 가능 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "return_window_days": {
+        "field_title": {
+          "vi": "Thời hạn đổi trả",
+          "en": "Return window",
+          "ko": "반품 기한"
+        },
+        "type": "int",
+        "required": "required",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "return_condition": {
+        "field_title": {
+          "vi": "Điều kiện trả hàng",
+          "en": "Return condition",
+          "ko": "반품 조건"
+        },
+        "type": "string",
+        "required": "required",
+        "multiple_lang": true,
+        "enum": {
+          "With Receipt & Original Tags": {
+            "vi": "Có hóa đơn & Nguyên tem mác",
+            "en": "With Receipt & Original Tags",
+            "ko": "영수증 및 원본 태그 포함"
+          },
+          "Unused Condition": {
+            "vi": "Chưa qua sử dụng",
+            "en": "Unused Condition",
+            "ko": "미사용 상태"
+          },
+          "No Returns Allowed (Clearance)": {
+            "vi": "Không đổi trả (Hàng thanh lý)",
+            "en": "No Returns Allowed (Clearance)",
+            "ko": "반품 불가 (재고 정리)"
+          }
+        }
+      },
+      "exchange_policy": {
+        "field_title": {
+          "vi": "Cho phép đổi hàng",
+          "en": "Exchange allowed",
+          "ko": "교환 가능 여부"
+        },
+        "type": "bool",
+        "required": "required",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      }
+    }
+  }
+}

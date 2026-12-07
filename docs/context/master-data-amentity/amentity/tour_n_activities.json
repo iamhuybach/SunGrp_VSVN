@@ -1,0 +1,331 @@
+{
+  "category": {
+    "vi": "Tour & Hoạt động",
+    "en": "Tour & Activities",
+    "ko": "투어 및 액티비티"
+  },
+  "logistics": {
+    "field_title": {
+      "vi": "Năng lực Vận hành",
+      "en": "Operational Capacity",
+      "ko": "운영 역량"
+    },
+    "type": "object",
+    "required": "required",
+    "guide_languages": {
+      "field_title": {
+        "vi": "Ngôn ngữ hướng dẫn viên",
+        "en": "Guide Languages",
+        "ko": "가이드 언어"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Vietnamese": {
+          "vi": "Tiếng Việt",
+          "en": "Vietnamese",
+          "ko": "베트남어"
+        },
+        "English": {
+          "vi": "Tiếng Anh",
+          "en": "English",
+          "ko": "영어"
+        },
+        "Chinese": {
+          "vi": "Tiếng Trung",
+          "en": "Chinese",
+          "ko": "중국어"
+        },
+        "Korean": {
+          "vi": "Tiếng Hàn",
+          "en": "Korean",
+          "ko": "한국어"
+        },
+        "Japanese": {
+          "vi": "Tiếng Nhật",
+          "en": "Japanese",
+          "ko": "일본어"
+        },
+        "French": {
+          "vi": "Tiếng Pháp",
+          "en": "French",
+          "ko": "프랑스어"
+        },
+        "Russian": {
+          "vi": "Tiếng Nga",
+          "en": "Russian",
+          "ko": "러시아어"
+        },
+        "Multilingual Audio": {
+          "vi": "Đa ngôn ngữ (Audio Guide)",
+          "en": "Multilingual Audio",
+          "ko": "다국어 오디오 가이드"
+        }
+      }
+    },
+    "pickup_logistics": {
+      "field_title": {
+        "vi": "Chính sách Đón/Trả",
+        "en": "Pick-up Logistics",
+        "ko": "픽업/샌딩 정책"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Hotel Door-to-Door": {
+          "vi": "Đón trả tại Khách sạn",
+          "en": "Hotel Door-to-Door",
+          "ko": "호텔 픽업/샌딩 (도어투도어)"
+        },
+        "Meeting Point Only": {
+          "vi": "Chỉ đón tại Điểm tập trung cố định",
+          "en": "Meeting Point Only",
+          "ko": "지정 미팅 장소 집결"
+        },
+        "Airport-Port Pickup": {
+          "vi": "Đón tại Sân bay-Bến tàu",
+          "en": "Airport-Port Pickup",
+          "ko": "공항/항구 픽업"
+        },
+        "Self-transfer (No Transport)": {
+          "vi": "Tự túc di chuyển (Không có xe đưa đón)",
+          "en": "Self-transfer (No Transport)",
+          "ko": "개별 이동 (이동 수단 미포함)"
+        }
+      }
+    },
+    "fleet_amenities": {
+      "field_title": {
+        "vi": "Tiện nghi",
+        "en": "Fleet Amenities",
+        "ko": "차량 편의 시설"
+      },
+      "type": "array",
+      "required": "required",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "On-board Wi-Fi": {
+          "vi": "Wi-Fi trên xe",
+          "en": "On-board Wi-Fi",
+          "ko": "차량 내 Wi-Fi"
+        },
+        "USB Charging Ports": {
+          "vi": "Cổng sạc USB",
+          "en": "USB Charging Ports",
+          "ko": "USB 충전 포트"
+        },
+        "Air-Conditioned": {
+          "vi": "Xe có máy lạnh",
+          "en": "Air-Conditioned",
+          "ko": "에어컨 설비"
+        },
+        "Wheelchair Accessible": {
+          "vi": "Hỗ trợ xe lăn",
+          "en": "Wheelchair Accessible",
+          "ko": "휠체어 이용 가능"
+        },
+        "Bottled Water & Cold Towels": {
+          "vi": "Nước suối & Khăn lạnh",
+          "en": "Bottled Water & Cold Towels",
+          "ko": "생수 및 물수건"
+        },
+        "Standard First Aid": {
+          "vi": "Thiết bị sơ cứu tiêu chuẩn",
+          "en": "Standard First Aid",
+          "ko": "기본 구급상자"
+        }
+      }
+    }
+  },
+  "policies": {
+    "field_title": {
+      "vi": "An toàn & Thương mại",
+      "en": "Safety & Commercial",
+      "ko": "안전 및 상업 정책"
+    },
+    "type": "object",
+    "required": "required",
+    "weather_and_force_majeure": {
+      "field_title": {
+        "vi": "Thời tiết xấu & Bất khả kháng",
+        "en": "Inclement Weather",
+        "ko": "악천후 및 불가항력"
+      },
+      "type": "object",
+      "cancellation_criteria": {
+        "field_title": {
+          "vi": "Tiêu chí hủy",
+          "en": "Cancellation Criteria",
+          "ko": "취소 기준"
+        },
+        "type": "string",
+        "required": "required"
+      },
+      "resolution_options": {
+        "field_title": {
+          "vi": "Phương án giải quyết",
+          "en": "Resolution Options",
+          "ko": "해결 방안"
+        },
+        "type": "array",
+        "required": "required",
+        "item_type": "tag",
+        "multiple_lang": true,
+        "enum": {
+          "Full Refund": {
+            "vi": "Hoàn tiền 100%",
+            "en": "Full Refund",
+            "ko": "전액 환불"
+          },
+          "Reschedule Permitted": {
+            "vi": "Cho phép dời lịch",
+            "en": "Reschedule Permitted",
+            "ko": "일정 변경 가능"
+          },
+          "Credit Note": {
+            "vi": "Bảo lưu giá trị (Credit Note)",
+            "en": "Credit Note",
+            "ko": "크레딧(포인트) 적립"
+          }
+        }
+      }
+    },
+    "safety_and_late_policy": {
+      "field_title": {
+        "vi": "An toàn & Chính sách muộn",
+        "en": "Safety & Punctuality",
+        "ko": "안전 및 지각 정책"
+      },
+      "type": "object",
+      "required": "required",
+      "health_restrictions": {
+        "field_title": {
+          "vi": "Hạn chế về sức khỏe",
+          "en": "Health Restrictions",
+          "ko": "건강 상의 제한 사항"
+        },
+        "type": "string",
+        "required": "optional"
+      },
+      "min_age": {
+        "field_title": {
+          "vi": "Tuổi tối thiểu",
+          "en": "Min Age",
+          "ko": "최소 연령"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "late_arrival_grace_period_minutes": {
+        "field_title": {
+          "vi": "Thời gian chờ tối đa (Phút)",
+          "en": "Max Wait Time (min)",
+          "ko": "최대 대기 시간(분)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "late_arrival_consequence": {
+        "field_title": {
+          "vi": "Quy định đến muộn",
+          "en": "Late arrival consequence",
+          "ko": "지각 시 규정"
+        },
+        "type": "string",
+        "required": "optional",
+        "item_type": "string",
+        "multiple_lang": true,
+        "enum": {
+          "Considered No-Show (No Refund)": {
+            "vi": "Được xem là vắng mặt (Không hoàn tiền)",
+            "en": "Considered No-Show (No Refund)",
+            "ko": "노쇼(No-Show) 처리 (환불 불가)"
+          },
+          "Shifted to Next Time-slot (If available)": {
+            "vi": "Chuyển sang khung giờ tiếp theo (nếu còn trống)",
+            "en": "Shifted to Next Time-slot (If available)",
+            "ko": "다음 시간대로 변경 (잔여석 있을 시)"
+          }
+        }
+      }
+    },
+    "cancellation_policy": {
+      "field_title": {
+        "vi": "Chính sách Huỷ và Dời ngày",
+        "en": "Cancellation & Rescheduling Policy",
+        "ko": "취소 및 일정 변경 정책"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Áp dụng chính sách",
+          "en": "Apply Policy",
+          "ko": "정책 적용 여부"
+        },
+        "type": "boolean",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default": false
+      },
+      "rules": {
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "items": {
+          "type": "object",
+          "hours_before_departure_from": {
+            "field_title": {
+              "vi": "Trước giờ khởi hành từ (giờ)",
+              "en": "Hours before departure (from)",
+              "ko": "출발 전 (시간)부터"
+            },
+            "type": "int",
+            "required": "required",
+            "validate": {
+              "regex": "^\\d+$"
+            }
+          },
+          "hours_before_departure_to": {
+            "field_title": {
+              "vi": "Trước giờ khởi hành đến (giờ)",
+              "en": "Hours before departure (to)",
+              "ko": "출발 전 (시간)까지"
+            },
+            "type": "int",
+            "required": "required",
+            "validate": {
+              "regex": "^\\d+$"
+            }
+          },
+          "penalty_percentage": {
+            "field_title": {
+              "vi": "Mức phạt (%)",
+              "en": "Fine (%)",
+              "ko": "위약금 (%)"
+            },
+            "type": "int",
+            "required": "required",
+            "validate": {
+              "regex": "^(100|[1-9]?[0-9])$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

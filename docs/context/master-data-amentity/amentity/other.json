@@ -1,0 +1,1288 @@
+{
+  "category": {
+    "vi": "Khác",
+    "en": "Other",
+    "ko": "기타"
+  },
+  "business_sector": {
+    "field_title": {
+      "vi": "Loại hình kinh doanh",
+      "en": "Business Model",
+      "ko": "비즈니스 모델"
+    },
+    "type": "string",
+    "required": "required",
+    "validate": {
+      "regex": "^.{0,200}$"
+    }
+  },
+  "ggmap_amentities": {
+    "field_title": {
+      "vi": "Tiện ích",
+      "en": "Amenities",
+      "ko": "편의 시설"
+    },
+    "type": "array",
+    "required": "required",
+    "item_type": "tag",
+    "multiple_lang": true,
+    "enum": {
+      "car_dealer": {
+        "vi": "Đại lý ô tô",
+        "en": "Car Dealer",
+        "ko": "자동차 대리점"
+      },
+      "car_rental": {
+        "vi": "Thuê xe tự lái",
+        "en": "Car Rental",
+        "ko": "렌터카"
+      },
+      "car_repair": {
+        "vi": "Sửa xe / Gara",
+        "en": "Car Repair",
+        "ko": "자동차 정비소/카센터"
+      },
+      "car_wash": {
+        "vi": "Rửa xe",
+        "en": "Car Wash",
+        "ko": "세차장"
+      },
+      "electric_vehicle_charging_station": {
+        "vi": "Trạm sạc xe điện",
+        "en": "Electric Vehicle Charging Station",
+        "ko": "전기차 충전소"
+      },
+      "gas_station": {
+        "vi": "Cây xăng",
+        "en": "Gas Station",
+        "ko": "주유소"
+      },
+      "parking": {
+        "vi": "Bãi đỗ xe",
+        "en": "Parking",
+        "ko": "주차장"
+      },
+      "rest_stop": {
+        "vi": "Trạm dừng nghỉ",
+        "en": "Rest Stop",
+        "ko": "휴게소"
+      },
+      "corporate_office": {
+        "vi": "Văn phòng công ty",
+        "en": "Corporate Office",
+        "ko": "기업 사무실"
+      },
+      "farm": {
+        "vi": "Nông trại",
+        "en": "Farm",
+        "ko": "농장"
+      },
+      "ranch": {
+        "vi": "Trang trại chăn nuôi",
+        "en": "Ranch",
+        "ko": "목장"
+      },
+      "art_gallery": {
+        "vi": "Triển lãm tranh",
+        "en": "Art Gallery",
+        "ko": "미술관/갤러리"
+      },
+      "art_studio": {
+        "vi": "Xưởng nghệ thuật",
+        "en": "Art Studio",
+        "ko": "예술 작업실(스튜디오)"
+      },
+      "auditorium": {
+        "vi": "Khán phòng",
+        "en": "Auditorium",
+        "ko": "강당"
+      },
+      "cultural_landmark": {
+        "vi": "Di tích văn hóa",
+        "en": "Cultural Landmark",
+        "ko": "문화 유적지"
+      },
+      "historical_place": {
+        "vi": "Di tích lịch sử",
+        "en": "Historical Place",
+        "ko": "역사적 명소"
+      },
+      "monument": {
+        "vi": "Đài tưởng niệm",
+        "en": "Monument",
+        "ko": "기념비"
+      },
+      "museum": {
+        "vi": "Bảo tàng",
+        "en": "Museum",
+        "ko": "박물관"
+      },
+      "performing_arts_theater": {
+        "vi": "Nhà hát",
+        "en": "Performing Arts Theater",
+        "ko": "공연장/극장"
+      },
+      "sculpture": {
+        "vi": "Tượng đài",
+        "en": "Sculpture",
+        "ko": "조각상"
+      },
+      "library": {
+        "vi": "Thư viện",
+        "en": "Library",
+        "ko": "도서관"
+      },
+      "preschool": {
+        "vi": "Trường Mầm non",
+        "en": "Preschool",
+        "ko": "유치원"
+      },
+      "primary_school": {
+        "vi": "Trường Tiểu học",
+        "en": "Primary School",
+        "ko": "초등학교"
+      },
+      "school": {
+        "vi": "Trường học",
+        "en": "School",
+        "ko": "학교"
+      },
+      "secondary_school": {
+        "vi": "Trường Trung học",
+        "en": "Secondary School",
+        "ko": "중학교/고등학교"
+      },
+      "university": {
+        "vi": "Đại học",
+        "en": "University",
+        "ko": "대학교"
+      },
+      "adventure_sports_center": {
+        "vi": "Trung tâm thể thao mạo hiểm",
+        "en": "Adventure Sports Center",
+        "ko": "익스트림 스포츠 센터"
+      },
+      "amphitheatre": {
+        "vi": "Nhà hát ngoài trời",
+        "en": "Amphitheatre",
+        "ko": "원형 극장"
+      },
+      "amusement_center": {
+        "vi": "Khu vui chơi giải trí",
+        "en": "Amusement Center",
+        "ko": "오락실/놀이 센터"
+      },
+      "amusement_park": {
+        "vi": "Công viên giải trí",
+        "en": "Amusement Park",
+        "ko": "놀이공원/테마파크"
+      },
+      "aquarium": {
+        "vi": "Thủy cung",
+        "en": "Aquarium",
+        "ko": "수족관/아쿠아리움"
+      },
+      "banquet_hall": {
+        "vi": "Sảnh tiệc",
+        "en": "Banquet Hall",
+        "ko": "연회장"
+      },
+      "barbecue_area": {
+        "vi": "Khu nướng BBQ",
+        "en": "Barbecue Area",
+        "ko": "바비큐장"
+      },
+      "botanical_garden": {
+        "vi": "Vườn bách thảo",
+        "en": "Botanical Garden",
+        "ko": "식물원"
+      },
+      "bowling_alley": {
+        "vi": "Sân Bowling",
+        "en": "Bowling Alley",
+        "ko": "볼링장"
+      },
+      "casino": {
+        "vi": "Sòng bạc (Casino)",
+        "en": "Casino",
+        "ko": "카지노"
+      },
+      "childrens_camp": {
+        "vi": "Trại hè trẻ em",
+        "en": "Childrens Camp",
+        "ko": "어린이 캠프장"
+      },
+      "comedy_club": {
+        "vi": "CLB Hài kịch",
+        "en": "Comedy Club",
+        "ko": "코미디 클럽"
+      },
+      "community_center": {
+        "vi": "Nhà văn hóa",
+        "en": "Community Center",
+        "ko": "커뮤니티 센터/주민 센터"
+      },
+      "concert_hall": {
+        "vi": "Phòng hòa nhạc",
+        "en": "Concert Hall",
+        "ko": "콘서트홀"
+      },
+      "convention_center": {
+        "vi": "Trung tâm hội nghị",
+        "en": "Convention Center",
+        "ko": "컨벤션 센터/회의장"
+      },
+      "cultural_center": {
+        "vi": "Trung tâm văn hóa",
+        "en": "Cultural Center",
+        "ko": "문화 센터"
+      },
+      "cycling_park": {
+        "vi": "Công viên xe đạp",
+        "en": "Cycling Park",
+        "ko": "자전거 공원"
+      },
+      "dance_hall": {
+        "vi": "Vũ trường",
+        "en": "Dance Hall",
+        "ko": "댄스홀/무도장"
+      },
+      "dog_park": {
+        "vi": "Công viên thú cưng",
+        "en": "Dog Park",
+        "ko": "반려견 공원"
+      },
+      "event_venue": {
+        "vi": "Địa điểm sự kiện",
+        "en": "Event Venue",
+        "ko": "행사장"
+      },
+      "ferris_wheel": {
+        "vi": "Vòng quay mặt trời",
+        "en": "Ferris Wheel",
+        "ko": "대관람차"
+      },
+      "garden": {
+        "vi": "Vườn hoa",
+        "en": "Garden",
+        "ko": "정원"
+      },
+      "hiking_area": {
+        "vi": "Khu đi bộ đường dài",
+        "en": "Hiking Area",
+        "ko": "등산로/하이킹 코스"
+      },
+      "historical_landmark": {
+        "vi": "Địa danh lịch sử",
+        "en": "Historical Landmark",
+        "ko": "역사적 랜드마크"
+      },
+      "internet_cafe": {
+        "vi": "Tiệm Net / Cyber Game",
+        "en": "Internet Cafe",
+        "ko": "PC방/인터넷 카페"
+      },
+      "karaoke": {
+        "vi": "Quán Karaoke",
+        "en": "Karaoke",
+        "ko": "노래방"
+      },
+      "marina": {
+        "vi": "Bến du thuyền",
+        "en": "Marina",
+        "ko": "정박지(마리나)"
+      },
+      "movie_rental": {
+        "vi": "Thuê phim",
+        "en": "Movie Rental",
+        "ko": "영화 대여점"
+      },
+      "movie_theater": {
+        "vi": "Rạp chiếu phim",
+        "en": "Movie Theater",
+        "ko": "영화관"
+      },
+      "national_park": {
+        "vi": "Vườn quốc gia",
+        "en": "National Park",
+        "ko": "국립공원"
+      },
+      "night_club": {
+        "vi": "Hộp đêm (Night Club)",
+        "en": "Night Club",
+        "ko": "나이트클럽"
+      },
+      "observation_deck": {
+        "vi": "Đài quan sát",
+        "en": "Observation Deck",
+        "ko": "전망대"
+      },
+      "off_roading_area": {
+        "vi": "Khu xe địa hình",
+        "en": "Off-roading Area",
+        "ko": "오프로드 주행 구역"
+      },
+      "opera_house": {
+        "vi": "Nhà hát Opera",
+        "en": "Opera House",
+        "ko": "오페라 하우스"
+      },
+      "park": {
+        "vi": "Công viên",
+        "en": "Park",
+        "ko": "공원"
+      },
+      "philharmonic_hall": {
+        "vi": "Phòng hòa nhạc giao hưởng",
+        "en": "Philharmonic Hall",
+        "ko": "교향악당"
+      },
+      "picnic_ground": {
+        "vi": "Khu dã ngoại",
+        "en": "Picnic Ground",
+        "ko": "피크닉장"
+      },
+      "planetarium": {
+        "vi": "Cung thiên văn",
+        "en": "Planetarium",
+        "ko": "천체투영관"
+      },
+      "plaza": {
+        "vi": "Quảng trường",
+        "en": "Plaza",
+        "ko": "광장"
+      },
+      "roller_coaster": {
+        "vi": "Tàu lượn siêu tốc",
+        "en": "Roller Coaster",
+        "ko": "롤러코스터"
+      },
+      "skateboard_park": {
+        "vi": "Sân trượt ván",
+        "en": "Skateboard Park",
+        "ko": "스케이트보드 공원"
+      },
+      "state_park": {
+        "vi": "Công viên bang (Khu bảo tồn)",
+        "en": "State Park",
+        "ko": "도립공원/주립공원"
+      },
+      "tourist_attraction": {
+        "vi": "Điểm tham quan",
+        "en": "Tourist Attraction",
+        "ko": "관광 명소"
+      },
+      "video_arcade": {
+        "vi": "Khu trò chơi điện tử",
+        "en": "Video Arcade",
+        "ko": "아케이드 오락실"
+      },
+      "visitor_center": {
+        "vi": "Trung tâm hỗ trợ du khách",
+        "en": "Visitor Center",
+        "ko": "방문자 센터"
+      },
+      "water_park": {
+        "vi": "Công viên nước",
+        "en": "Water Park",
+        "ko": "워터파크"
+      },
+      "wedding_venue": {
+        "vi": "Trung tâm tiệc cưới",
+        "en": "Wedding Venue",
+        "ko": "웨딩홀/예식장"
+      },
+      "wildlife_park": {
+        "vi": "Công viên hoang dã",
+        "en": "Wildlife Park",
+        "ko": "야생동물 공원"
+      },
+      "wildlife_refuge": {
+        "vi": "Khu bảo tồn động vật",
+        "en": "Wildlife Refuge",
+        "ko": "야생동물 보호구역"
+      },
+      "zoo": {
+        "vi": "Sở thú",
+        "en": "Zoo",
+        "ko": "동물원"
+      },
+      "public_bath": {
+        "vi": "Nhà tắm công cộng",
+        "en": "Public Bath",
+        "ko": "공중 목욕탕"
+      },
+      "public_bathroom": {
+        "vi": "Nhà vệ sinh công cộng",
+        "en": "Public Bathroom",
+        "ko": "공중 화장실"
+      },
+      "stable": {
+        "vi": "Chuồng trại",
+        "en": "Stable",
+        "ko": "마구간/승마장"
+      },
+      "accounting": {
+        "vi": "Kế toán / Kiểm toán",
+        "en": "Accounting",
+        "ko": "회계/감사"
+      },
+      "atm": {
+        "vi": "Cây ATM",
+        "en": "ATM",
+        "ko": "ATM(현금지급기)"
+      },
+      "bank": {
+        "vi": "Ngân hàng",
+        "en": "Bank",
+        "ko": "은행"
+      },
+      "acai_shop": {
+        "vi": "Tiệm Açaí",
+        "en": "Acai Shop",
+        "ko": "아사이 전문점"
+      },
+      "afghani_restaurant": {
+        "vi": "Nhà hàng Afghanistan",
+        "en": "Afghani Restaurant",
+        "ko": "아프가니스탄 식당"
+      },
+      "african_restaurant": {
+        "vi": "Nhà hàng Châu Phi",
+        "en": "African Restaurant",
+        "ko": "아프리카 식당"
+      },
+      "american_restaurant": {
+        "vi": "Nhà hàng Mỹ",
+        "en": "American Restaurant",
+        "ko": "미국 식당"
+      },
+      "asian_restaurant": {
+        "vi": "Nhà hàng món Á",
+        "en": "Asian Restaurant",
+        "ko": "아시아 식당"
+      },
+      "bagel_shop": {
+        "vi": "Tiệm bánh Bagel",
+        "en": "Bagel Shop",
+        "ko": "베이글 전문점"
+      },
+      "bakery": {
+        "vi": "Tiệm bánh",
+        "en": "Bakery",
+        "ko": "베이커리/빵집"
+      },
+      "bar": {
+        "vi": "Quán Bar",
+        "en": "Bar",
+        "ko": "바(Bar)"
+      },
+      "bar_and_grill": {
+        "vi": "Bar & Đồ nướng",
+        "en": "Bar & Grill",
+        "ko": "바 & 그릴"
+      },
+      "barbecue_restaurant": {
+        "vi": "Nhà hàng BBQ",
+        "en": "Barbecue Restaurant",
+        "ko": "바비큐 식당"
+      },
+      "brazilian_restaurant": {
+        "vi": "Nhà hàng Brazil",
+        "en": "Brazilian Restaurant",
+        "ko": "브라질 식당"
+      },
+      "breakfast_restaurant": {
+        "vi": "Quán ăn sáng",
+        "en": "Breakfast Restaurant",
+        "ko": "조식 전문 식당"
+      },
+      "brunch_restaurant": {
+        "vi": "Quán Brunch",
+        "en": "Brunch Restaurant",
+        "ko": "브런치 전문점"
+      },
+      "buffet_restaurant": {
+        "vi": "Nhà hàng Buffet",
+        "en": "Buffet Restaurant",
+        "ko": "뷔페 식당"
+      },
+      "cafe": {
+        "vi": "Quán cà phê",
+        "en": "Cafe",
+        "ko": "카페"
+      },
+      "cafeteria": {
+        "vi": "Căng tin",
+        "en": "Cafeteria",
+        "ko": "구내식당/카페테리아"
+      },
+      "candy_store": {
+        "vi": "Tiệm kẹo",
+        "en": "Candy Store",
+        "ko": "사탕/캔디 가게"
+      },
+      "cat_cafe": {
+        "vi": "Cà phê mèo",
+        "en": "Cat Cafe",
+        "ko": "고양이 카페"
+      },
+      "chinese_restaurant": {
+        "vi": "Nhà hàng Trung Hoa",
+        "en": "Chinese Restaurant",
+        "ko": "중식당"
+      },
+      "chocolate_factory": {
+        "vi": "Xưởng sô-cô-la",
+        "en": "Chocolate Factory",
+        "ko": "초콜릿 공장"
+      },
+      "chocolate_shop": {
+        "vi": "Tiệm sô-cô-la",
+        "en": "Chocolate Shop",
+        "ko": "초콜릿 가게"
+      },
+      "coffee_shop": {
+        "vi": "Quán cà phê",
+        "en": "Coffee Shop",
+        "ko": "커피숍"
+      },
+      "confectionery": {
+        "vi": "Tiệm bánh kẹo",
+        "en": "Confectionery",
+        "ko": "제과점"
+      },
+      "deli": {
+        "vi": "Cửa hàng đồ nguội",
+        "en": "Deli",
+        "ko": "델리(조제 식품점)"
+      },
+      "dessert_restaurant": {
+        "vi": "Nhà hàng tráng miệng",
+        "en": "Dessert Restaurant",
+        "ko": "디저트 레스토랑"
+      },
+      "dessert_shop": {
+        "vi": "Quán chè / Tráng miệng",
+        "en": "Dessert Shop",
+        "ko": "디저트 샵"
+      },
+      "diner": {
+        "vi": "Quán ăn bình dân",
+        "en": "Diner",
+        "ko": "다이너(간이 식당)"
+      },
+      "dog_cafe": {
+        "vi": "Cà phê cún cưng",
+        "en": "Dog Cafe",
+        "ko": "애견 카페"
+      },
+      "donut_shop": {
+        "vi": "Tiệm bánh Donut",
+        "en": "Donut Shop",
+        "ko": "도넛 가게"
+      },
+      "fast_food_restaurant": {
+        "vi": "Đồ ăn nhanh",
+        "en": "Fast Food Restaurant",
+        "ko": "패스트푸드점"
+      },
+      "fine_dining_restaurant": {
+        "vi": "Nhà hàng cao cấp",
+        "en": "Fine Dining Restaurant",
+        "ko": "파인 다이닝 레스토랑"
+      },
+      "food_court": {
+        "vi": "Khu ẩm thực",
+        "en": "Food Court",
+        "ko": "푸드코트"
+      },
+      "french_restaurant": {
+        "vi": "Nhà hàng Pháp",
+        "en": "French Restaurant",
+        "ko": "프랑스 식당"
+      },
+      "greek_restaurant": {
+        "vi": "Nhà hàng Hy Lạp",
+        "en": "Greek Restaurant",
+        "ko": "그리스 식당"
+      },
+      "hamburger_restaurant": {
+        "vi": "Tiệm Burger",
+        "en": "Hamburger Restaurant",
+        "ko": "햄버거 전문점"
+      },
+      "ice_cream_shop": {
+        "vi": "Tiệm kem",
+        "en": "Ice Cream Shop",
+        "ko": "아이스크림 가게"
+      },
+      "indian_restaurant": {
+        "vi": "Nhà hàng Ấn Độ",
+        "en": "Indian Restaurant",
+        "ko": "인도 식당"
+      },
+      "indonesian_restaurant": {
+        "vi": "Nhà hàng Indonesia",
+        "en": "Indonesian Restaurant",
+        "ko": "인도네시아 식당"
+      },
+      "italian_restaurant": {
+        "vi": "Nhà hàng Ý",
+        "en": "Italian Restaurant",
+        "ko": "이탈리아 식당"
+      },
+      "japanese_restaurant": {
+        "vi": "Nhà hàng Nhật",
+        "en": "Japanese Restaurant",
+        "ko": "일식당"
+      },
+      "juice_shop": {
+        "vi": "Tiệm nước ép",
+        "en": "Juice Shop",
+        "ko": "주스 전문점"
+      },
+      "korean_restaurant": {
+        "vi": "Nhà hàng Hàn Quốc",
+        "en": "Korean Restaurant",
+        "ko": "한국 식당(한식당)"
+      },
+      "lebanese_restaurant": {
+        "vi": "Nhà hàng Li-băng",
+        "en": "Lebanese Restaurant",
+        "ko": "레바논 식당"
+      },
+      "meal_delivery": {
+        "vi": "Giao đồ ăn",
+        "en": "Meal Delivery",
+        "ko": "음식 배달"
+      },
+      "meal_takeaway": {
+        "vi": "Đồ ăn mang đi",
+        "en": "Meal Takeaway",
+        "ko": "테이크아웃 전문점"
+      },
+      "mediterranean_restaurant": {
+        "vi": "Nhà hàng Địa Trung Hải",
+        "en": "Mediterranean Restaurant",
+        "ko": "지중해 식당"
+      },
+      "mexican_restaurant": {
+        "vi": "Nhà hàng Mexico",
+        "en": "Mexican Restaurant",
+        "ko": "멕시코 식당"
+      },
+      "middle_eastern_restaurant": {
+        "vi": "Nhà hàng Trung Đông",
+        "en": "Middle Eastern Restaurant",
+        "ko": "중동 식당"
+      },
+      "pizza_restaurant": {
+        "vi": "Tiệm Pizza",
+        "en": "Pizza Restaurant",
+        "ko": "피자 전문점"
+      },
+      "pub": {
+        "vi": "Quán Pub",
+        "en": "Pub",
+        "ko": "펍(Pub)"
+      },
+      "ramen_restaurant": {
+        "vi": "Quán mì Ramen",
+        "en": "Ramen Restaurant",
+        "ko": "라멘 전문점"
+      },
+      "restaurant": {
+        "vi": "Nhà hàng",
+        "en": "Restaurant",
+        "ko": "레스토랑/식당"
+      },
+      "sandwich_shop": {
+        "vi": "Tiệm bánh mì kẹp",
+        "en": "Sandwich Shop",
+        "ko": "샌드위치 전문점"
+      },
+      "seafood_restaurant": {
+        "vi": "Nhà hàng hải sản",
+        "en": "Seafood Restaurant",
+        "ko": "해산물 레스토랑"
+      },
+      "spanish_restaurant": {
+        "vi": "Nhà hàng Tây Ban Nha",
+        "en": "Spanish Restaurant",
+        "ko": "스페인 식당"
+      },
+      "steak_house": {
+        "vi": "Nhà hàng Bít tết",
+        "en": "Steak House",
+        "ko": "스테이크 하우스"
+      },
+      "sushi_restaurant": {
+        "vi": "Nhà hàng Sushi",
+        "en": "Sushi Restaurant",
+        "ko": "스시 레스토랑"
+      },
+      "tea_house": {
+        "vi": "Quán trà / Trà đạo",
+        "en": "Tea House",
+        "ko": "전통 찻집 / 티하우스"
+      },
+      "thai_restaurant": {
+        "vi": "Nhà hàng Thái",
+        "en": "Thai Restaurant",
+        "ko": "태국 식당"
+      },
+      "turkish_restaurant": {
+        "vi": "Nhà hàng Thổ Nhĩ Kỳ",
+        "en": "Turkish Restaurant",
+        "ko": "튀르키예 식당"
+      },
+      "vegan_restaurant": {
+        "vi": "Nhà hàng thuần chay",
+        "en": "Vegan Restaurant",
+        "ko": "비건 식당"
+      },
+      "vegetarian_restaurant": {
+        "vi": "Nhà hàng chay",
+        "en": "Vegetarian Restaurant",
+        "ko": "채식 식당"
+      },
+      "vietnamese_restaurant": {
+        "vi": "Nhà hàng Việt Nam",
+        "en": "Vietnamese Restaurant",
+        "ko": "베트남 식당"
+      },
+      "wine_bar": {
+        "vi": "Quầy rượu vang",
+        "en": "Wine Bar",
+        "ko": "와인 바"
+      },
+      "administrative_area_level_1": {
+        "vi": "Tỉnh / Thành phố",
+        "en": "Administrative Area Level 1",
+        "ko": "도/광역시 (1급 행정구역)"
+      },
+      "administrative_area_level_2": {
+        "vi": "Quận / Huyện",
+        "en": "Administrative Area Level 2",
+        "ko": "시/군/구 (2급 행정구역)"
+      },
+      "country": {
+        "vi": "Quốc gia",
+        "en": "Country",
+        "ko": "국가"
+      },
+      "locality": {
+        "vi": "Phường / Xã / Địa phương",
+        "en": "Locality",
+        "ko": "동/읍/면 (지역)"
+      },
+      "postal_code": {
+        "vi": "Mã bưu chính",
+        "en": "Postal Code",
+        "ko": "우편번호"
+      },
+      "school_district": {
+        "vi": "Khu vực trường học",
+        "en": "School District",
+        "ko": "학군"
+      },
+      "city_hall": {
+        "vi": "Tòa thị chính / UBND",
+        "en": "City Hall",
+        "ko": "시청/구청"
+      },
+      "courthouse": {
+        "vi": "Tòa án",
+        "en": "Courthouse",
+        "ko": "법원"
+      },
+      "embassy": {
+        "vi": "Đại sứ quán",
+        "en": "Embassy",
+        "ko": "대사관"
+      },
+      "fire_station": {
+        "vi": "Trạm cứu hỏa",
+        "en": "Fire Station",
+        "ko": "소방서"
+      },
+      "government_office": {
+        "vi": "Cơ quan hành chính",
+        "en": "Government Office",
+        "ko": "관공서/행정 기관"
+      },
+      "local_government_office": {
+        "vi": "Văn phòng chính quyền địa phương",
+        "en": "Local Government Office",
+        "ko": "지방 자치 관공서"
+      }
+    }
+  },
+  "operating_hours": {
+    "field_title": {
+      "vi": "Lịch hoạt động",
+      "en": "Operating Hours",
+      "ko": "운영 시간"
+    },
+    "type": "object",
+    "required": "required",
+    "monday": {
+      "field_title": {
+        "vi": "Thứ 2",
+        "en": "Monday",
+        "ko": "월요일"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Mở cửa thứ 2",
+          "en": "Open Monday",
+          "ko": "월요일 영업"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours": {
+        "field_title": {
+          "vi": "Khung giờ",
+          "en": "Hours",
+          "ko": "시간대"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "required": "optional",
+          "open_time": {
+            "field_title": {
+              "vi": "Giờ mở cửa",
+              "en": "Open time",
+              "ko": "오픈 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          },
+          "close_time": {
+            "field_title": {
+              "vi": "Giờ đóng cửa",
+              "en": "Close time",
+              "ko": "마감 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          }
+        }
+      }
+    },
+    "tuesday": {
+      "field_title": {
+        "vi": "Thứ 3",
+        "en": "Tuesday",
+        "ko": "화요일"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Mở cửa thứ 3",
+          "en": "Open Tuesday",
+          "ko": "화요일 영업"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours": {
+        "field_title": {
+          "vi": "Khung giờ",
+          "en": "Hours",
+          "ko": "시간대"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "required": "optional",
+          "open_time": {
+            "field_title": {
+              "vi": "Giờ mở cửa",
+              "en": "Open time",
+              "ko": "오픈 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          },
+          "close_time": {
+            "field_title": {
+              "vi": "Giờ đóng cửa",
+              "en": "Close time",
+              "ko": "마감 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          }
+        }
+      }
+    },
+    "wednesday": {
+      "field_title": {
+        "vi": "Thứ 4",
+        "en": "Wednesday",
+        "ko": "수요일"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Mở cửa thứ 4",
+          "en": "Open Wednesday",
+          "ko": "수요일 영업"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours": {
+        "field_title": {
+          "vi": "Khung giờ",
+          "en": "Hours",
+          "ko": "시간대"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "required": "optional",
+          "open_time": {
+            "field_title": {
+              "vi": "Giờ mở cửa",
+              "en": "Open time",
+              "ko": "오픈 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          },
+          "close_time": {
+            "field_title": {
+              "vi": "Giờ đóng cửa",
+              "en": "Close time",
+              "ko": "마감 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          }
+        }
+      }
+    },
+    "thursday": {
+      "field_title": {
+        "vi": "Thứ 5",
+        "en": "Thursday",
+        "ko": "목요일"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Mở cửa thứ 5",
+          "en": "Open Thursday",
+          "ko": "목요일 영업"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours": {
+        "field_title": {
+          "vi": "Khung giờ",
+          "en": "Hours",
+          "ko": "시간대"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "required": "optional",
+          "open_time": {
+            "field_title": {
+              "vi": "Giờ mở cửa",
+              "en": "Open time",
+              "ko": "오픈 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          },
+          "close_time": {
+            "field_title": {
+              "vi": "Giờ đóng cửa",
+              "en": "Close time",
+              "ko": "마감 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          }
+        }
+      }
+    },
+    "friday": {
+      "field_title": {
+        "vi": "Thứ 6",
+        "en": "Friday",
+        "ko": "금요일"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Mở cửa thứ 6",
+          "en": "Open Friday",
+          "ko": "금요일 영업"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours": {
+        "field_title": {
+          "vi": "Khung giờ",
+          "en": "Hours",
+          "ko": "시간대"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "required": "optional",
+          "open_time": {
+            "field_title": {
+              "vi": "Giờ mở cửa",
+              "en": "Open time",
+              "ko": "오픈 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          },
+          "close_time": {
+            "field_title": {
+              "vi": "Giờ đóng cửa",
+              "en": "Close time",
+              "ko": "마감 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          }
+        }
+      }
+    },
+    "saturday": {
+      "field_title": {
+        "vi": "Thứ 7",
+        "en": "Saturday",
+        "ko": "토요일"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Mở cửa thứ 7",
+          "en": "Open Saturday",
+          "ko": "토요일 영업"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours": {
+        "field_title": {
+          "vi": "Khung giờ",
+          "en": "Hours",
+          "ko": "시간대"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "required": "optional",
+          "open_time": {
+            "field_title": {
+              "vi": "Giờ mở cửa",
+              "en": "Open time",
+              "ko": "오픈 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          },
+          "close_time": {
+            "field_title": {
+              "vi": "Giờ đóng cửa",
+              "en": "Close time",
+              "ko": "마감 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          }
+        }
+      }
+    },
+    "sunday": {
+      "field_title": {
+        "vi": "Chủ nhật",
+        "en": "Sunday",
+        "ko": "일요일"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Mở cửa chủ nhật",
+          "en": "Open Sunday",
+          "ko": "일요일 영업"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "hours": {
+        "field_title": {
+          "vi": "Khung giờ",
+          "en": "Hours",
+          "ko": "시간대"
+        },
+        "type": "array",
+        "required": "optional",
+        "item_type": "object",
+        "item": {
+          "type": "object",
+          "required": "optional",
+          "open_time": {
+            "field_title": {
+              "vi": "Giờ mở cửa",
+              "en": "Open time",
+              "ko": "오픈 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          },
+          "close_time": {
+            "field_title": {
+              "vi": "Giờ đóng cửa",
+              "en": "Close time",
+              "ko": "마감 시간"
+            },
+            "type": "datetime",
+            "required": "required",
+            "format": "HH:mm",
+            "validate": {
+              "regex": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+            }
+          }
+        }
+      }
+    },
+    "validate": {
+      "func": "other__operating_hours_validator"
+    }
+  },
+  "destination_regulations": {
+    "field_title": {
+      "vi": "Quy định điểm đến",
+      "en": "Policy & Rules",
+      "ko": "목적지 규정 및 정책"
+    },
+    "type": "array",
+    "required": "optional",
+    "item_type": "string",
+    "validate": {
+      "regex": "^.{0,1000}$"
+    }
+  }
+}

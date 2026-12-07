@@ -1,0 +1,280 @@
+{
+  "category": {
+    "vi": "Đưa đón",
+    "en": "Transport On-demand",
+    "ko": "이동 수단(온디맨드)"
+  },
+  "operator_profile": {
+    "field_title": {
+      "vi": "Năng lực Đối tác & Tiêu chuẩn An toàn",
+      "en": "Partner Capacity & Safety Standards",
+      "ko": "파트너 역량 및 안전 기준"
+    },
+    "type": "object",
+    "required": "required",
+    "business_model": {
+      "field_title": {
+        "vi": "Mô hình kinh doanh",
+        "en": "Business Model",
+        "ko": "비즈니스 모델"
+      },
+      "type": "string",
+      "required": "required",
+      "multiple_lang": true,
+      "enum": {
+        "Traditional Taxi": {
+          "vi": "Taxi Truyền thống",
+          "en": "Traditional Taxi",
+          "ko": "전통 택시"
+        },
+        "Chauffeur & Charter Company": {
+          "vi": "Công ty Cho thuê xe kèm Tài xế (Chauffeur Service)",
+          "en": "Chauffeur & Charter Company",
+          "ko": "운전기사 포함 차량 대여 (쇼퍼 서비스)"
+        },
+        "Tech-hailing Platform": {
+          "vi": "Nền tảng Đặt xe công nghệ (Tech-hailing)",
+          "en": "Tech-hailing Platform",
+          "ko": "차량 호출 플랫폼 (테크 헤일링)"
+        },
+        "Airport Limousine Service": {
+          "vi": "Dịch vụ Limousine Sân bay",
+          "en": "Airport Limousine Service",
+          "ko": "공항 리무진 서비스"
+        }
+      }
+    },
+    "fleet_size": {
+      "field_title": {
+        "vi": "Quy mô đội xe",
+        "en": "Fleet Size",
+        "ko": "차량 보유 규모"
+      },
+      "type": "int",
+      "required": "optional",
+      "validate": {
+        "regex": "^\\d+$"
+      }
+    },
+    "driver_and_safety_standards": {
+      "field_title": {
+        "vi": "Tiêu chuẩn An toàn",
+        "en": "Safety Standards",
+        "ko": "안전 기준"
+      },
+      "type": "array",
+      "required": "optional",
+      "item_type": "tag",
+      "multiple_lang": true,
+      "enum": {
+        "Background Check Verified": {
+          "vi": "Kiểm tra lý lịch tư pháp (Criminal record check)",
+          "en": "Background Check Verified",
+          "ko": "범죄 경력 조회 완료"
+        },
+        "Uniformed Chauffeur": {
+          "vi": "Tài xế mặc đồng phục",
+          "en": "Uniformed Chauffeur",
+          "ko": "유니폼 착용 기사"
+        },
+        "English-speaking Driver": {
+          "vi": "Tài xế giao tiếp Tiếng Anh",
+          "en": "English-speaking Driver",
+          "ko": "영어 소통 가능 기사"
+        },
+        "Unmarked Vehicles": {
+          "vi": "Xe không mào - Không logo (Unmarked vehicles)",
+          "en": "Unmarked Vehicles",
+          "ko": "상호/로고 없는 차량 (언마크드)"
+        },
+        "Passenger Insurance": {
+          "vi": "Bảo hiểm hành khách",
+          "en": "Passenger Insurance",
+          "ko": "승객 보험 가입"
+        },
+        "Post-trip Disinfection": {
+          "vi": "Khử trùng xe sau mỗi chuyến",
+          "en": "Post-trip Disinfection",
+          "ko": "운행 후 차량 소독"
+        }
+      }
+    }
+  },
+  "policies": {
+    "field_title": {
+      "vi": "Phụ phí & Chờ đợi",
+      "en": "Surcharges & Waiting",
+      "ko": "추가 요금 및 대기 정책"
+    },
+    "type": "object",
+    "required": "required",
+    "waiting_time_policy": {
+      "field_title": {
+        "vi": "Thời gian chờ",
+        "en": "Wait Time",
+        "ko": "대기 시간"
+      },
+      "type": "object",
+      "required": "required",
+      "free_waiting_minutes_airport": {
+        "field_title": {
+          "vi": "Miễn phí chờ tại sân bay (Phút)",
+          "en": "Free waiting time at airport (Min)",
+          "ko": "공항 무료 대기 시간(분)"
+        },
+        "type": "int",
+        "required": "optional",
+        "default_value": 60,
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "free_waiting_minutes_hotel": {
+        "field_title": {
+          "vi": "Miễn phí chờ tại khách sạn (Phút)",
+          "en": "Free waiting time at hotel (Min)",
+          "ko": "호텔 무료 대기 시간(분)"
+        },
+        "type": "int",
+        "required": "optional",
+        "default_value": 15,
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "overtime_fee_per_hour": {
+        "field_title": {
+          "vi": "Phí chờ quá giờ (VND)",
+          "en": "Overtime Wait Fee (VND)",
+          "ko": "초과 대기 요금(VND)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "flight_delay_policy": {
+        "field_title": {
+          "vi": "Chính sách delay chuyến bay",
+          "en": "Flight Delay Policy",
+          "ko": "항공편 지연 정책"
+        },
+        "type": "string",
+        "required": "optional",
+        "multiple_lang": true,
+        "enum": {
+          "Driver monitors flight (Free wait)": {
+            "vi": "Tài xế theo dõi chuyến bay (Chờ miễn phí)",
+            "en": "Driver monitors flight (Free wait)",
+            "ko": "기사가 항공편 추적 (무료 대기)"
+          },
+          "Charge standard waiting fee": {
+            "vi": "Tính phí chờ theo quy định",
+            "en": "Charge standard waiting fee",
+            "ko": "규정된 대기 요금 청구"
+          }
+        }
+      }
+    },
+    "toll_and_parking_policy": {
+      "field_title": {
+        "vi": "Phí cầu đường & Bến bãi",
+        "en": "Toll & Terminal Fees",
+        "ko": "통행료 및 터미널 요금"
+      },
+      "type": "object",
+      "required": "required",
+      "tolls_included": {
+        "field_title": {
+          "vi": "Bao gồm Phí cầu đường",
+          "en": "Toll Fee Included",
+          "ko": "통행료 포함 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "airport_parking_included": {
+        "field_title": {
+          "vi": "Bao gồm Phí bến bãi",
+          "en": "Terminal Fee Included",
+          "ko": "터미널(주차) 요금 포함 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      }
+    },
+    "cancellation_policy": {
+      "field_title": {
+        "vi": "Hủy chuyến & Bồi thường",
+        "en": "Trip Cancellation & Compensation",
+        "ko": "취소 및 위약금 정책"
+      },
+      "type": "object",
+      "required": "required",
+      "status": {
+        "field_title": {
+          "vi": "Áp dụng chính sách",
+          "en": "Apply Policy",
+          "ko": "정책 적용 여부"
+        },
+        "type": "bool",
+        "required": "optional",
+        "enum": [
+          true,
+          false
+        ],
+        "default_value": false
+      },
+      "free_cancellation_hours": {
+        "field_title": {
+          "vi": "Miễn phí hủy trước (Phút)",
+          "en": "Free Cancellation Before (min)",
+          "ko": "무료 취소 기한(분 전)"
+        },
+        "type": "int",
+        "required": "optional",
+        "validate": {
+          "regex": "^\\d+$"
+        }
+      },
+      "no_show_penalty": {
+        "field_title": {
+          "vi": "Phạt No-show",
+          "en": "No-show Penalty",
+          "ko": "노쇼 위약금"
+        },
+        "type": "string",
+        "required": "optional",
+        "multiple_lang": true,
+        "enum": {
+          "Full Charge": {
+            "vi": "Thu 100% phí",
+            "en": "Full Charge",
+            "ko": "이용 요금 100% 청구"
+          },
+          "50% Charge": {
+            "vi": "Thu 50% phí",
+            "en": "50% Charge",
+            "ko": "이용 요금 50% 청구"
+          },
+          "No Penalty": {
+            "vi": "Không phạt",
+            "en": "No Penalty",
+            "ko": "위약금 없음"
+          }
+        }
+      }
+    }
+  }
+}

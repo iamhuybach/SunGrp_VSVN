@@ -1,11 +1,11 @@
 # Resume
 
-Status: ready_to_merge / main. Gates: evidence=pass, architecture=pass, local_verification=pass, specialist_review=pass, risk_gate=not_required, runtime=pass. Open findings: none. Review round 4 PASS.
+Status: ready_to_merge / main. Gates unchanged.
 
-Done this session: User confirmed ready_to_merge. Sandbox notebooks, contract test, naming exception, and runtime evidence are in the task.
+Done this session: Interpreted the 47 subcategory_tags mismatches at pin 1597. 27 are tag order only, 8 are a shorter list, 8 have different tags, 4 have the same parsed list but different stored text. Saved evidence/results/info_cmp_subcategory_tags.json.
 
-Next action: none in the repository. The user pushes and merges.
+Next action: none unless the user asks to keep these poi_ids.
 
-Read next: reviews/round-4.md.
+Read next: evidence/results/info_cmp_subcategory_tags.json.
 
 Waiting on: nothing.

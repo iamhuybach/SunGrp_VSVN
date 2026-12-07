@@ -1,0 +1,3460 @@
+{
+  "_meta": {
+    "task": "20261204-amenity-place-type-design-lock",
+    "decisions": "D-35, D-42, D-52, D-55 to D-62",
+    "input": "business_cate_gg.txt from the user (business_sector, business_category, google type), 2026-12-07",
+    "purpose": "Supplement to the 11 sector JSON files (left unchanged). Read once by the D-23 load script: business_category adds rows to portal table amenity; gg_type_map adds rows to portal table amenity_map_source.",
+    "rules": [
+      "business category groups (enum_group_code): main_category, core_competency, main_cuisine, business_category, business_model, vehicle_types, business_type (guide_languages is an amenity)",
+      "enum_code = business_sector_code + \"-\" + snake(value) (D-28)",
+      "match json_exact: snake(txt business_category) equals an existing JSON enum of the sector group; labels come from the JSON",
+      "match json_alias: approved merge into an existing JSON enum; enum_map_value keeps the google type unchanged",
+      "match new: new business category listed in business_category; label_source other_json | sector_category | translated",
+      "pakistani_restaurant, bangladeshi_restaurant, sri_lankan_restaurant map to international only",
+      "public_poi is a new sector; its group codes and group labels were chosen by Main (facilities / main_category, labels reused from accommodation)"
+    ],
+    "counts": {
+      "sectors": 10,
+      "new_business_category": 64,
+      "gg_type_map": 300
+    }
+  },
+  "sectors": {
+    "accommodation": {
+      "business_sector_code": "accommodation",
+      "business_sector": {
+        "vi": "Lưu trú",
+        "en": "Accomodation",
+        "ko": "숙박"
+      },
+      "category_group_code": "facilities",
+      "category_group": {
+        "vi": "Tiện ích Cơ sở",
+        "en": "Facilities",
+        "ko": "부대시설"
+      },
+      "enum_group_code": "main_category",
+      "amenity_group": {
+        "vi": "Loại hình chính",
+        "en": "Main Category",
+        "ko": "주요 카테고리"
+      }
+    },
+    "attraction": {
+      "business_sector_code": "attraction",
+      "business_sector": {
+        "vi": "Điểm tham quan",
+        "en": "Attraction",
+        "ko": "관광지"
+      },
+      "category_group_code": "facilities",
+      "category_group": {
+        "vi": "Thông tin & Trải nghiệm",
+        "en": "Information & Experience",
+        "ko": "정보 및 체험"
+      },
+      "enum_group_code": "main_category",
+      "amenity_group": {
+        "vi": "Loại hình chính",
+        "en": "Main Category",
+        "ko": "주요 카테고리"
+      }
+    },
+    "event": {
+      "business_sector_code": "event",
+      "business_sector": {
+        "vi": "Sự kiện",
+        "en": "Event",
+        "ko": "이벤트"
+      },
+      "category_group_code": "organizer_profile",
+      "category_group": {
+        "vi": "Năng lực & Hồ sơ",
+        "en": "Capabilities & Profile",
+        "ko": "역량 및 프로필"
+      },
+      "enum_group_code": "core_competency",
+      "amenity_group": {
+        "vi": "Lĩnh vực chính",
+        "en": "Core Competency",
+        "ko": "핵심 분야"
+      }
+    },
+    "f_n_b": {
+      "business_sector_code": "f_n_b",
+      "business_sector": {
+        "vi": "Ẩm thực",
+        "en": "F&B",
+        "ko": "식음료"
+      },
+      "category_group_code": "facilities",
+      "category_group": {
+        "vi": "Phân loại & Tiện ích",
+        "en": "Classification & Amenities",
+        "ko": "분류 및 편의 시설"
+      },
+      "enum_group_code": "main_cuisine",
+      "amenity_group": {
+        "vi": "Loại hình chính",
+        "en": "Main Cuisine",
+        "ko": "주요 요리"
+      }
+    },
+    "shopping_n_retail": {
+      "business_sector_code": "shopping_n_retail",
+      "business_sector": {
+        "vi": "Mua sắm",
+        "en": "Shopping & Retail",
+        "ko": "쇼핑 및 리테일"
+      },
+      "category_group_code": "store_profile",
+      "category_group": {
+        "vi": "Hồ sơ Cửa hàng",
+        "en": "Store Profile",
+        "ko": "매장 프로필"
+      },
+      "enum_group_code": "main_category",
+      "amenity_group": {
+        "vi": "Ngành hàng chính",
+        "en": "Main Category",
+        "ko": "주요 카테고리"
+      }
+    },
+    "spa_n_wellness": {
+      "business_sector_code": "spa_n_wellness",
+      "business_sector": {
+        "vi": "Spa & Wellness",
+        "en": "Spa",
+        "ko": "스파 및 웰니스"
+      },
+      "category_group_code": "center_profile",
+      "category_group": {
+        "vi": "Tiện nghi & Vệ sinh",
+        "en": "Amenities & Hygiene",
+        "ko": "편의 시설 및 위생"
+      },
+      "enum_group_code": "business_category",
+      "amenity_group": {
+        "vi": "Mô hình chính",
+        "en": "Main Category",
+        "ko": "주요 모델"
+      }
+    },
+    "transport_on_demand": {
+      "business_sector_code": "transport_on_demand",
+      "business_sector": {
+        "vi": "Đưa đón",
+        "en": "Transport On-demand",
+        "ko": "이동 수단(온디맨드)"
+      },
+      "category_group_code": "operator_profile",
+      "category_group": {
+        "vi": "Năng lực Đối tác & Tiêu chuẩn An toàn",
+        "en": "Partner Capacity & Safety Standards",
+        "ko": "파트너 역량 및 안전 기준"
+      },
+      "enum_group_code": "business_model",
+      "amenity_group": {
+        "vi": "Mô hình kinh doanh",
+        "en": "Business Model",
+        "ko": "비즈니스 모델"
+      }
+    },
+    "transport_route_base": {
+      "business_sector_code": "transport_route_base",
+      "business_sector": {
+        "vi": "Vận tải",
+        "en": "Transport Route-base",
+        "ko": "운송 (노선 기반)"
+      },
+      "category_group_code": "fleet_profile",
+      "category_group": {
+        "vi": "Năng lực Đội xe & Tiêu chuẩn An toàn",
+        "en": "Fleet Capacity & Safety Standards",
+        "ko": "차량 역량 및 안전 기준"
+      },
+      "enum_group_code": "vehicle_types",
+      "amenity_group": {
+        "vi": "Loại phương tiện",
+        "en": "Vehicle Type",
+        "ko": "차량 유형"
+      }
+    },
+    "vehicle_rental": {
+      "business_sector_code": "vehicle_rental",
+      "business_sector": {
+        "vi": "Thuê phương tiện",
+        "en": "Vehicle Rental",
+        "ko": "차량 대여"
+      },
+      "category_group_code": "logistics",
+      "category_group": {
+        "vi": "Năng lực Vận hành & Phương thức Giao nhận",
+        "en": "Partner Capacity & Safety Standards",
+        "ko": "운영 역량 및 차량 인도 방식"
+      },
+      "enum_group_code": "business_type",
+      "amenity_group": {
+        "vi": "Loại hình kinh doanh",
+        "en": "Business Type",
+        "ko": "비즈니스 유형"
+      }
+    },
+    "public_poi": {
+      "business_sector_code": "public_poi",
+      "business_sector": {
+        "vi": "Địa điểm công cộng",
+        "en": "Public Places",
+        "ko": "공공장소"
+      },
+      "category_group_code": "facilities",
+      "category_group": {
+        "vi": "Tiện ích Cơ sở",
+        "en": "Facilities",
+        "ko": "부대시설"
+      },
+      "enum_group_code": "main_category",
+      "amenity_group": {
+        "vi": "Loại hình chính",
+        "en": "Main Category",
+        "ko": "주요 카테고리"
+      }
+    }
+  },
+  "business_category": [
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-bed_n_breakfast",
+      "txt_business_category": "bed_n_breakfast",
+      "enum_label": {
+        "vi": "Nhà nghỉ kèm bữa sáng (B&B)",
+        "en": "Bed & Breakfast",
+        "ko": "B&B 숙소"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-camping_cabin",
+      "txt_business_category": "camping_cabin",
+      "enum_label": {
+        "vi": "Nhà gỗ cắm trại",
+        "en": "Camping Cabin",
+        "ko": "캠핑 캐빈"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-cottage",
+      "txt_business_category": "cottage",
+      "enum_label": {
+        "vi": "Nhà nghỉ kiểu cottage",
+        "en": "Cottage",
+        "ko": "코티지"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-extended_stay_hotel",
+      "txt_business_category": "extended_stay_hotel",
+      "enum_label": {
+        "vi": "Khách sạn lưu trú dài ngày",
+        "en": "Extended Stay Hotel",
+        "ko": "장기 투숙 호텔"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-farmstay",
+      "txt_business_category": "farmstay",
+      "enum_label": {
+        "vi": "Nông trại lưu trú",
+        "en": "Farmstay",
+        "ko": "팜스테이"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-inn",
+      "txt_business_category": "inn",
+      "enum_label": {
+        "vi": "Nhà trọ",
+        "en": "Inn",
+        "ko": "여관"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-lodging",
+      "txt_business_category": "lodging",
+      "enum_label": {
+        "vi": "Cơ sở lưu trú",
+        "en": "Lodging",
+        "ko": "숙박 시설"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "accommodation",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "accommodation-mobile_home_park",
+      "txt_business_category": "mobile_home_park",
+      "enum_label": {
+        "vi": "Khu nhà di động",
+        "en": "Mobile Home Park",
+        "ko": "이동식 주택 단지"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-attraction",
+      "txt_business_category": "attraction",
+      "enum_label": {
+        "vi": "Điểm tham quan",
+        "en": "Attraction",
+        "ko": "관광지"
+      },
+      "label_source": "sector_category"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-beach",
+      "txt_business_category": "beach",
+      "enum_label": {
+        "vi": "Bãi biển",
+        "en": "Beach",
+        "ko": "해변"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-botanical_garden",
+      "txt_business_category": "botanical_garden",
+      "enum_label": {
+        "vi": "Vườn bách thảo",
+        "en": "Botanical Garden",
+        "ko": "식물원"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-cultural_center",
+      "txt_business_category": "cultural_center",
+      "enum_label": {
+        "vi": "Trung tâm văn hóa",
+        "en": "Cultural Center",
+        "ko": "문화 센터"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-indoor_entertainment",
+      "txt_business_category": "indoor_entertainment",
+      "enum_label": {
+        "vi": "Giải trí trong nhà",
+        "en": "Indoor Entertainment",
+        "ko": "실내 엔터테인먼트"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-natural_feature",
+      "txt_business_category": "natural_feature",
+      "enum_label": {
+        "vi": "Cảnh quan thiên nhiên",
+        "en": "Natural Feature",
+        "ko": "자연 경관"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-observation_deck",
+      "txt_business_category": "observation_deck",
+      "enum_label": {
+        "vi": "Đài quan sát",
+        "en": "Observation Deck",
+        "ko": "전망대"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-park",
+      "txt_business_category": "park",
+      "enum_label": {
+        "vi": "Công viên",
+        "en": "Park",
+        "ko": "공원"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-stadium",
+      "txt_business_category": "stadium",
+      "enum_label": {
+        "vi": "Sân vận động",
+        "en": "Stadium",
+        "ko": "경기장"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-viewpoint",
+      "txt_business_category": "viewpoint",
+      "enum_label": {
+        "vi": "Điểm ngắm cảnh",
+        "en": "Viewpoint",
+        "ko": "전망 명소"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "attraction",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "attraction-waterfall_cave",
+      "txt_business_category": "waterfall / cave",
+      "enum_label": {
+        "vi": "Thác nước / Hang động",
+        "en": "Waterfall / Cave",
+        "ko": "폭포 / 동굴"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-barbecue_n_grill",
+      "txt_business_category": "barbecue_n_grill",
+      "enum_label": {
+        "vi": "Nướng & BBQ",
+        "en": "Barbecue & Grill",
+        "ko": "바비큐 & 그릴"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-british_irish_restaurant",
+      "txt_business_category": "british_irish_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Anh - Ireland",
+        "en": "British & Irish Restaurant",
+        "ko": "영국·아일랜드 식당"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-brunch_n_breakfast",
+      "txt_business_category": "brunch_n_breakfast",
+      "enum_label": {
+        "vi": "Bữa sáng & Brunch",
+        "en": "Brunch & Breakfast",
+        "ko": "브런치 & 조식"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-buffet",
+      "txt_business_category": "buffet",
+      "enum_label": {
+        "vi": "Buffet",
+        "en": "Buffet",
+        "ko": "뷔페"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "enum_label": {
+        "vi": "Quán cà phê",
+        "en": "Cafe",
+        "ko": "카페"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Trung & Bắc Âu",
+        "en": "Central & Northern European Restaurant",
+        "ko": "중북부 유럽 식당"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-eastern_european_restaurant",
+      "txt_business_category": "eastern_european_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Đông Âu",
+        "en": "Eastern European Restaurant",
+        "ko": "동유럽 식당"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-f_n_b",
+      "txt_business_category": "f_n_b",
+      "enum_label": {
+        "vi": "Ẩm thực",
+        "en": "F&B",
+        "ko": "식음료"
+      },
+      "label_source": "sector_category"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-fine_dining",
+      "txt_business_category": "fine_dining",
+      "enum_label": {
+        "vi": "Ẩm thực cao cấp",
+        "en": "Fine Dining",
+        "ko": "파인 다이닝"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-gastropub_n_brewery",
+      "txt_business_category": "gastropub_n_brewery",
+      "enum_label": {
+        "vi": "Gastropub & Nhà máy bia thủ công",
+        "en": "Gastropub & Brewery",
+        "ko": "개스트로펍 & 브루어리"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-halal",
+      "txt_business_category": "halal",
+      "enum_label": {
+        "vi": "Ẩm thực Halal",
+        "en": "Halal",
+        "ko": "할랄"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-hot_pot",
+      "txt_business_category": "hot_pot",
+      "enum_label": {
+        "vi": "Lẩu",
+        "en": "Hot Pot",
+        "ko": "훠궈·전골"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-indian_restaurant",
+      "txt_business_category": "indian_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Ấn Độ",
+        "en": "Indian Restaurant",
+        "ko": "인도 식당"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Mỹ Latinh",
+        "en": "Latin American Restaurant",
+        "ko": "라틴 아메리카 식당"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-mediterranean_restaurant",
+      "txt_business_category": "mediterranean_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Địa Trung Hải",
+        "en": "Mediterranean Restaurant",
+        "ko": "지중해 식당"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Trung Đông",
+        "en": "Middle Eastern Restaurant",
+        "ko": "중동 식당"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-noodle",
+      "txt_business_category": "noodle",
+      "enum_label": {
+        "vi": "Món sợi (bún, phở, mì)",
+        "en": "Noodle",
+        "ko": "면 요리"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-russian_restaurant",
+      "txt_business_category": "russian_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Nga",
+        "en": "Russian Restaurant",
+        "ko": "러시아 식당"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-southeast_asian_restaurant",
+      "txt_business_category": "southeast_asian_restaurant",
+      "enum_label": {
+        "vi": "Nhà hàng Đông Nam Á",
+        "en": "Southeast Asian Restaurant",
+        "ko": "동남아시아 식당"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "f_n_b",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_cuisine",
+      "enum_code": "f_n_b-steak_house",
+      "txt_business_category": "steak_house",
+      "enum_label": {
+        "vi": "Nhà hàng Bít tết",
+        "en": "Steak House",
+        "ko": "스테이크 하우스"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-academic_building",
+      "txt_business_category": "academic_building",
+      "enum_label": {
+        "vi": "Cơ sở giáo dục",
+        "en": "Academic Building",
+        "ko": "교육 시설"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-airport",
+      "txt_business_category": "airport",
+      "enum_label": {
+        "vi": "Sân bay",
+        "en": "Airport",
+        "ko": "공항"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-atm",
+      "txt_business_category": "atm",
+      "enum_label": {
+        "vi": "Cây ATM",
+        "en": "ATM",
+        "ko": "ATM(현금지급기)"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-bus_station",
+      "txt_business_category": "bus_station",
+      "enum_label": {
+        "vi": "Bến xe buýt",
+        "en": "Bus Station",
+        "ko": "버스 정류장"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-drugstore",
+      "txt_business_category": "drugstore",
+      "enum_label": {
+        "vi": "Nhà thuốc",
+        "en": "Drugstore",
+        "ko": "약국"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-embassy",
+      "txt_business_category": "embassy",
+      "enum_label": {
+        "vi": "Đại sứ quán",
+        "en": "Embassy",
+        "ko": "대사관"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-ferry_terminal",
+      "txt_business_category": "ferry_terminal",
+      "enum_label": {
+        "vi": "Bến phà",
+        "en": "Ferry Terminal",
+        "ko": "페리 터미널"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-gas_station",
+      "txt_business_category": "gas_station",
+      "enum_label": {
+        "vi": "Cây xăng",
+        "en": "Gas Station",
+        "ko": "주유소"
+      },
+      "label_source": "other_json"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-government_offices",
+      "txt_business_category": "government_offices",
+      "enum_label": {
+        "vi": "Cơ quan nhà nước",
+        "en": "Government Offices",
+        "ko": "관공서"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-hospital",
+      "txt_business_category": "hospital",
+      "enum_label": {
+        "vi": "Bệnh viện",
+        "en": "Hospital",
+        "ko": "병원"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-metro_station",
+      "txt_business_category": "metro_station",
+      "enum_label": {
+        "vi": "Ga tàu điện ngầm",
+        "en": "Metro Station",
+        "ko": "지하철역"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-police_and_fire_station",
+      "txt_business_category": "police_and_fire_station",
+      "enum_label": {
+        "vi": "Đồn công an và trạm cứu hỏa",
+        "en": "Police & Fire Station",
+        "ko": "경찰서·소방서"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-post_office",
+      "txt_business_category": "post_office",
+      "enum_label": {
+        "vi": "Bưu điện",
+        "en": "Post Office",
+        "ko": "우체국"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-public_library",
+      "txt_business_category": "public_library",
+      "enum_label": {
+        "vi": "Thư viện công cộng",
+        "en": "Public Library",
+        "ko": "공공 도서관"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-tourist_information",
+      "txt_business_category": "tourist_information",
+      "enum_label": {
+        "vi": "Trung tâm thông tin du lịch",
+        "en": "Tourist Information",
+        "ko": "관광 안내소"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-town_square",
+      "txt_business_category": "town_square",
+      "enum_label": {
+        "vi": "Quảng trường",
+        "en": "Town Square",
+        "ko": "광장"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-train_station",
+      "txt_business_category": "train_station",
+      "enum_label": {
+        "vi": "Ga tàu hỏa",
+        "en": "Train Station",
+        "ko": "기차역"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "public_poi",
+      "category_group_code": "facilities",
+      "enum_group_code": "main_category",
+      "enum_code": "public_poi-transit_station",
+      "txt_business_category": "transit_station",
+      "enum_label": {
+        "vi": "Trạm trung chuyển",
+        "en": "Transit Station",
+        "ko": "환승역"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "shopping_n_retail",
+      "category_group_code": "store_profile",
+      "enum_group_code": "main_category",
+      "enum_code": "shopping_n_retail-florist",
+      "txt_business_category": "florist",
+      "enum_label": {
+        "vi": "Cửa hàng hoa",
+        "en": "Florist",
+        "ko": "꽃집"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "shopping_n_retail",
+      "category_group_code": "store_profile",
+      "enum_group_code": "main_category",
+      "enum_code": "shopping_n_retail-shopping_n_retail",
+      "txt_business_category": "shopping_n_retail",
+      "enum_label": {
+        "vi": "Mua sắm",
+        "en": "Shopping & Retail",
+        "ko": "쇼핑 및 리테일"
+      },
+      "label_source": "sector_category"
+    },
+    {
+      "business_sector_code": "shopping_n_retail",
+      "category_group_code": "store_profile",
+      "enum_group_code": "main_category",
+      "enum_code": "shopping_n_retail-toy_store",
+      "txt_business_category": "toy_store",
+      "enum_label": {
+        "vi": "Cửa hàng đồ chơi",
+        "en": "Toy Store",
+        "ko": "장난감 가게"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "spa_n_wellness",
+      "category_group_code": "center_profile",
+      "enum_group_code": "business_category",
+      "enum_code": "spa_n_wellness-beauty_salon",
+      "txt_business_category": "beauty_salon",
+      "enum_label": {
+        "vi": "Thẩm mỹ viện",
+        "en": "Beauty Salon",
+        "ko": "뷰티 살롱"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "spa_n_wellness",
+      "category_group_code": "center_profile",
+      "enum_group_code": "business_category",
+      "enum_code": "spa_n_wellness-swimming_pool",
+      "txt_business_category": "swimming_pool",
+      "enum_label": {
+        "vi": "Hồ bơi",
+        "en": "Swimming Pool",
+        "ko": "수영장"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "spa_n_wellness",
+      "category_group_code": "center_profile",
+      "enum_group_code": "business_category",
+      "enum_code": "spa_n_wellness-tanning_studio",
+      "txt_business_category": "tanning_studio",
+      "enum_label": {
+        "vi": "Phòng tắm nắng",
+        "en": "Tanning Studio",
+        "ko": "태닝 스튜디오"
+      },
+      "label_source": "translated"
+    },
+    {
+      "business_sector_code": "transport_on_demand",
+      "category_group_code": "operator_profile",
+      "enum_group_code": "business_model",
+      "enum_code": "transport_on_demand-transport_on_demand",
+      "txt_business_category": "transport_on_demand",
+      "enum_label": {
+        "vi": "Đưa đón",
+        "en": "Transport On-demand",
+        "ko": "이동 수단(온디맨드)"
+      },
+      "label_source": "sector_category"
+    }
+  ],
+  "gg_type_map": [
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hotel",
+      "enum_code": "accommodation-hotel",
+      "txt_business_category": "hotel",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "resort_hotel",
+      "enum_code": "accommodation-resort",
+      "txt_business_category": "resort",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hostel",
+      "enum_code": "accommodation-hostel",
+      "txt_business_category": "hostel",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "motel",
+      "enum_code": "accommodation-motel",
+      "txt_business_category": "motel",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "inn",
+      "enum_code": "accommodation-inn",
+      "txt_business_category": "inn",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "japanese_inn",
+      "enum_code": "accommodation-inn",
+      "txt_business_category": "inn",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "budget_japanese_inn",
+      "enum_code": "accommodation-inn",
+      "txt_business_category": "inn",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "extended_stay_hotel",
+      "enum_code": "accommodation-extended_stay_hotel",
+      "txt_business_category": "extended_stay_hotel",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "guest_house",
+      "enum_code": "accommodation-homestay",
+      "txt_business_category": "homestay",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "private_guest_room",
+      "enum_code": "accommodation-homestay",
+      "txt_business_category": "homestay",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "farmstay",
+      "enum_code": "accommodation-farmstay",
+      "txt_business_category": "farmstay",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "campground",
+      "enum_code": "accommodation-campground_glamping",
+      "txt_business_category": "campground",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "camping_cabin",
+      "enum_code": "accommodation-camping_cabin",
+      "txt_business_category": "camping_cabin",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bed_and_breakfast",
+      "enum_code": "accommodation-bed_n_breakfast",
+      "txt_business_category": "bed_n_breakfast",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cottage",
+      "enum_code": "accommodation-cottage",
+      "txt_business_category": "cottage",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "mobile_home_park",
+      "enum_code": "accommodation-mobile_home_park",
+      "txt_business_category": "mobile_home_park",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "lodging",
+      "enum_code": "accommodation-lodging",
+      "txt_business_category": "lodging",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "vietnamese_restaurant",
+      "enum_code": "f_n_b-vietnamese",
+      "txt_business_category": "vietnamese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "chinese_restaurant",
+      "enum_code": "f_n_b-chinese",
+      "txt_business_category": "chinese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "dim_sum_restaurant",
+      "enum_code": "f_n_b-chinese",
+      "txt_business_category": "chinese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cantonese_restaurant",
+      "enum_code": "f_n_b-chinese",
+      "txt_business_category": "chinese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "dumpling_restaurant",
+      "enum_code": "f_n_b-chinese",
+      "txt_business_category": "chinese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "japanese_restaurant",
+      "enum_code": "f_n_b-japanese",
+      "txt_business_category": "japanese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "sushi_restaurant",
+      "enum_code": "f_n_b-japanese",
+      "txt_business_category": "japanese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "japanese_izakaya_restaurant",
+      "enum_code": "f_n_b-japanese",
+      "txt_business_category": "japanese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "yakiniku_restaurant",
+      "enum_code": "f_n_b-japanese",
+      "txt_business_category": "japanese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "yakitori_restaurant",
+      "enum_code": "f_n_b-japanese",
+      "txt_business_category": "japanese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tonkatsu_restaurant",
+      "enum_code": "f_n_b-japanese",
+      "txt_business_category": "japanese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "japanese_curry_restaurant",
+      "enum_code": "f_n_b-japanese",
+      "txt_business_category": "japanese_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "korean_restaurant",
+      "enum_code": "f_n_b-korean",
+      "txt_business_category": "korean_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "thai_restaurant",
+      "enum_code": "f_n_b-thai",
+      "txt_business_category": "thai_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "french_restaurant",
+      "enum_code": "f_n_b-french",
+      "txt_business_category": "french_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "italian_restaurant",
+      "enum_code": "f_n_b-italian",
+      "txt_business_category": "italian_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "pizza_restaurant",
+      "enum_code": "f_n_b-italian",
+      "txt_business_category": "italian_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "american_restaurant",
+      "enum_code": "f_n_b-american",
+      "txt_business_category": "american_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "european_restaurant",
+      "enum_code": "f_n_b-western_general",
+      "txt_business_category": "western_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "australian_restaurant",
+      "enum_code": "f_n_b-western_general",
+      "txt_business_category": "western_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "western_restaurant",
+      "enum_code": "f_n_b-western_general",
+      "txt_business_category": "western_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "steak_house",
+      "enum_code": "f_n_b-steak_house",
+      "txt_business_category": "steak_house",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "mediterranean_restaurant",
+      "enum_code": "f_n_b-mediterranean_restaurant",
+      "txt_business_category": "mediterranean_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "spanish_restaurant",
+      "enum_code": "f_n_b-mediterranean_restaurant",
+      "txt_business_category": "mediterranean_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "greek_restaurant",
+      "enum_code": "f_n_b-mediterranean_restaurant",
+      "txt_business_category": "mediterranean_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "portuguese_restaurant",
+      "enum_code": "f_n_b-mediterranean_restaurant",
+      "txt_business_category": "mediterranean_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "basque_restaurant",
+      "enum_code": "f_n_b-mediterranean_restaurant",
+      "txt_business_category": "mediterranean_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tapas_restaurant",
+      "enum_code": "f_n_b-mediterranean_restaurant",
+      "txt_business_category": "mediterranean_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "british_restaurant",
+      "enum_code": "f_n_b-british_irish_restaurant",
+      "txt_business_category": "british_irish_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "irish_restaurant",
+      "enum_code": "f_n_b-british_irish_restaurant",
+      "txt_business_category": "british_irish_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "fish_and_chips_restaurant",
+      "enum_code": "f_n_b-british_irish_restaurant",
+      "txt_business_category": "british_irish_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "german_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bavarian_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "austrian_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "swiss_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "belgian_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "dutch_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "czech_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hungarian_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "scandinavian_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "danish_restaurant",
+      "enum_code": "f_n_b-central_northern_european_restaurant",
+      "txt_business_category": "central_northern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "russian_restaurant",
+      "enum_code": "f_n_b-russian_restaurant",
+      "txt_business_category": "russian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "ukrainian_restaurant",
+      "enum_code": "f_n_b-eastern_european_restaurant",
+      "txt_business_category": "eastern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "polish_restaurant",
+      "enum_code": "f_n_b-eastern_european_restaurant",
+      "txt_business_category": "eastern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "romanian_restaurant",
+      "enum_code": "f_n_b-eastern_european_restaurant",
+      "txt_business_category": "eastern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "croatian_restaurant",
+      "enum_code": "f_n_b-eastern_european_restaurant",
+      "txt_business_category": "eastern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "eastern_european_restaurant",
+      "enum_code": "f_n_b-eastern_european_restaurant",
+      "txt_business_category": "eastern_european_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "californian_restaurant",
+      "enum_code": "f_n_b-american",
+      "txt_business_category": "american_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tex_mex_restaurant",
+      "enum_code": "f_n_b-american",
+      "txt_business_category": "american_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "soul_food_restaurant",
+      "enum_code": "f_n_b-american",
+      "txt_business_category": "american_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "southwestern_us_restaurant",
+      "enum_code": "f_n_b-american",
+      "txt_business_category": "american_restaurant",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "indian_restaurant",
+      "enum_code": "f_n_b-indian_restaurant",
+      "txt_business_category": "indian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "north_indian_restaurant",
+      "enum_code": "f_n_b-indian_restaurant",
+      "txt_business_category": "indian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "south_indian_restaurant",
+      "enum_code": "f_n_b-indian_restaurant",
+      "txt_business_category": "indian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "indonesian_restaurant",
+      "enum_code": "f_n_b-southeast_asian_restaurant",
+      "txt_business_category": "southeast_asian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "malaysian_restaurant",
+      "enum_code": "f_n_b-southeast_asian_restaurant",
+      "txt_business_category": "southeast_asian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "filipino_restaurant",
+      "enum_code": "f_n_b-southeast_asian_restaurant",
+      "txt_business_category": "southeast_asian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cambodian_restaurant",
+      "enum_code": "f_n_b-southeast_asian_restaurant",
+      "txt_business_category": "southeast_asian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "burmese_restaurant",
+      "enum_code": "f_n_b-southeast_asian_restaurant",
+      "txt_business_category": "southeast_asian_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "middle_eastern_restaurant",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "lebanese_restaurant",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "israeli_restaurant",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "persian_restaurant",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "turkish_restaurant",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "afghani_restaurant",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "moroccan_restaurant",
+      "enum_code": "f_n_b-middle_eastern_restaurant",
+      "txt_business_category": "middle_eastern_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "mexican_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "latin_american_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "south_american_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "brazilian_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "argentinian_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "colombian_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "chilean_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "peruvian_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cuban_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "caribbean_restaurant",
+      "enum_code": "f_n_b-latin_american_restaurant",
+      "txt_business_category": "latin_american_restaurant",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hawaiian_restaurant",
+      "enum_code": "f_n_b-international",
+      "txt_business_category": "international",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "asian_restaurant",
+      "enum_code": "f_n_b-international",
+      "txt_business_category": "international",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "asian_fusion_restaurant",
+      "enum_code": "f_n_b-international",
+      "txt_business_category": "international",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "mongolian_barbecue_restaurant",
+      "enum_code": "f_n_b-international",
+      "txt_business_category": "international",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "pakistani_restaurant",
+      "enum_code": "f_n_b-international",
+      "txt_business_category": "international",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bangladeshi_restaurant",
+      "enum_code": "f_n_b-international",
+      "txt_business_category": "international",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "sri_lankan_restaurant",
+      "enum_code": "f_n_b-international",
+      "txt_business_category": "international",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "fusion_restaurant",
+      "enum_code": "f_n_b-fusion",
+      "txt_business_category": "fusion",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bistro",
+      "enum_code": "f_n_b-fusion",
+      "txt_business_category": "fusion",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bakery",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cake_shop",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "pastry_shop",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "dessert_restaurant",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "dessert_shop",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "donut_shop",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "ice_cream_shop",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "confectionery",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "chocolate_shop",
+      "enum_code": "f_n_b-bakery_n_dessert",
+      "txt_business_category": "bakery_n_dessert",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bar",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "pub",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "night_club",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cocktail_bar",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "wine_bar",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "lounge_bar",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "sports_bar",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hookah_bar",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "irish_pub",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "beer_garden",
+      "enum_code": "f_n_b-bar_n_pub_nightlife",
+      "txt_business_category": "bar_n_pub_or_nightlife",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "fast_food_restaurant",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "meal_takeaway",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "sandwich_shop",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "deli",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "snack_bar",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "burrito_restaurant",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "taco_restaurant",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "chicken_restaurant",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "kebab_shop",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "gyro_restaurant",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "shawarma_restaurant",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hamburger_restaurant",
+      "enum_code": "f_n_b-fast_food",
+      "txt_business_category": "fast_food",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "vegan_restaurant",
+      "enum_code": "f_n_b-vegan_restaurant",
+      "txt_business_category": "vegan_restaurant",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "vegetarian_restaurant",
+      "enum_code": "f_n_b-vegan_restaurant",
+      "txt_business_category": "vegan_restaurant",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "seafood_restaurant",
+      "enum_code": "f_n_b-seafood_restaurant",
+      "txt_business_category": "seafood_restaurant",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "oyster_bar_restaurant",
+      "enum_code": "f_n_b-seafood_restaurant",
+      "txt_business_category": "seafood_restaurant",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "coffee_shop",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cafe",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "coffee_roastery",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "coffee_stand",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tea_house",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "juice_shop",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cat_cafe",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "dog_cafe",
+      "enum_code": "f_n_b-cafe",
+      "txt_business_category": "cafe",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hot_pot_restaurant",
+      "enum_code": "f_n_b-hot_pot",
+      "txt_business_category": "hot_pot",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "barbecue_restaurant",
+      "enum_code": "f_n_b-barbecue_n_grill",
+      "txt_business_category": "barbecue_n_grill",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bar_and_grill",
+      "enum_code": "f_n_b-barbecue_n_grill",
+      "txt_business_category": "barbecue_n_grill",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "korean_barbecue_restaurant",
+      "enum_code": "f_n_b-barbecue_n_grill",
+      "txt_business_category": "barbecue_n_grill",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "noodle_shop",
+      "enum_code": "f_n_b-noodle",
+      "txt_business_category": "noodle",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "ramen_restaurant",
+      "enum_code": "f_n_b-noodle",
+      "txt_business_category": "noodle",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "chinese_noodle_restaurant",
+      "enum_code": "f_n_b-noodle",
+      "txt_business_category": "noodle",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "fine_dining_restaurant",
+      "enum_code": "f_n_b-fine_dining",
+      "txt_business_category": "fine_dining",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "buffet_restaurant",
+      "enum_code": "f_n_b-buffet",
+      "txt_business_category": "buffet",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "brunch_restaurant",
+      "enum_code": "f_n_b-brunch_n_breakfast",
+      "txt_business_category": "brunch_n_breakfast",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "breakfast_restaurant",
+      "enum_code": "f_n_b-brunch_n_breakfast",
+      "txt_business_category": "brunch_n_breakfast",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "halal_restaurant",
+      "enum_code": "f_n_b-halal",
+      "txt_business_category": "halal",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "gastropub",
+      "enum_code": "f_n_b-gastropub_n_brewery",
+      "txt_business_category": "gastropub_n_brewery",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "brewpub",
+      "enum_code": "f_n_b-gastropub_n_brewery",
+      "txt_business_category": "gastropub_n_brewery",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "brewery",
+      "enum_code": "f_n_b-gastropub_n_brewery",
+      "txt_business_category": "gastropub_n_brewery",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "winery",
+      "enum_code": "f_n_b-gastropub_n_brewery",
+      "txt_business_category": "gastropub_n_brewery",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "restaurant",
+      "enum_code": "f_n_b-f_n_b",
+      "txt_business_category": "f_n_b",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "food_court",
+      "enum_code": "f_n_b-f_n_b",
+      "txt_business_category": "f_n_b",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cafeteria",
+      "enum_code": "f_n_b-f_n_b",
+      "txt_business_category": "f_n_b",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "diner",
+      "enum_code": "f_n_b-f_n_b",
+      "txt_business_category": "f_n_b",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "family_restaurant",
+      "enum_code": "f_n_b-f_n_b",
+      "txt_business_category": "f_n_b",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "soup_restaurant",
+      "enum_code": "f_n_b-f_n_b",
+      "txt_business_category": "f_n_b",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "spa",
+      "enum_code": "spa_n_wellness-day_spa",
+      "txt_business_category": "spa",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "wellness_center",
+      "enum_code": "spa_n_wellness-day_spa",
+      "txt_business_category": "spa",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "day_spa",
+      "enum_code": "spa_n_wellness-day_spa",
+      "txt_business_category": "spa",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "massage",
+      "enum_code": "spa_n_wellness-therapeutic_massage",
+      "txt_business_category": "therapeutic_massage",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "massage_spa",
+      "enum_code": "spa_n_wellness-therapeutic_massage",
+      "txt_business_category": "therapeutic_massage",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "skin_care_clinic",
+      "enum_code": "spa_n_wellness-clinic_aesthetic_spa",
+      "txt_business_category": "clinic_aesthetic_spa",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "acupuncture_clinic",
+      "enum_code": "spa_n_wellness-clinic_aesthetic_spa",
+      "txt_business_category": "clinic_aesthetic_spa",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "ayurvedic_clinic",
+      "enum_code": "spa_n_wellness-clinic_aesthetic_spa",
+      "txt_business_category": "clinic_aesthetic_spa",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "sauna",
+      "enum_code": "spa_n_wellness-onsen_jjimjilbang",
+      "txt_business_category": "onsen_jjimjilbang",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hot_spring",
+      "enum_code": "spa_n_wellness-onsen_jjimjilbang",
+      "txt_business_category": "onsen_jjimjilbang",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hair_salon",
+      "enum_code": "spa_n_wellness-hair_salon",
+      "txt_business_category": "hair_salon",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hair_care",
+      "enum_code": "spa_n_wellness-hair_salon",
+      "txt_business_category": "hair_salon",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "nail_salon",
+      "enum_code": "spa_n_wellness-nail_lash_salon",
+      "txt_business_category": "nail_lash_salon",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "beauty_salon",
+      "enum_code": "spa_n_wellness-beauty_salon",
+      "txt_business_category": "beauty_salon",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tanning_studio",
+      "enum_code": "spa_n_wellness-tanning_studio",
+      "txt_business_category": "tanning_studio",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "swimming_pool",
+      "enum_code": "spa_n_wellness-swimming_pool",
+      "txt_business_category": "swimming_pool",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "gift_shop",
+      "enum_code": "shopping_n_retail-souvenirs_n_handicrafts",
+      "txt_business_category": "souvenirs_n_handicrafts",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "clothing_store",
+      "enum_code": "shopping_n_retail-fashion_n_accessories",
+      "txt_business_category": "fashion_n_accessories",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "shoe_store",
+      "enum_code": "shopping_n_retail-fashion_n_accessories",
+      "txt_business_category": "fashion_n_accessories",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "jewelry_store",
+      "enum_code": "shopping_n_retail-jewelry_n_gems",
+      "txt_business_category": "jewelry_n_gems",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cosmetics_store",
+      "enum_code": "shopping_n_retail-cosmetics_n_beauty",
+      "txt_business_category": "cosmetics_n_beauty",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "book_store",
+      "enum_code": "shopping_n_retail-books_n_stationery",
+      "txt_business_category": "books_n_stationery",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "shopping_mall",
+      "enum_code": "shopping_n_retail-mall_supermarket",
+      "txt_business_category": "mall_supermarket",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "supermarket",
+      "enum_code": "shopping_n_retail-mall_supermarket",
+      "txt_business_category": "mall_supermarket",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "department_store",
+      "enum_code": "shopping_n_retail-mall_supermarket",
+      "txt_business_category": "mall_supermarket",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "discount_store",
+      "enum_code": "shopping_n_retail-mall_supermarket",
+      "txt_business_category": "mall_supermarket",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "wholesaler",
+      "enum_code": "shopping_n_retail-mall_supermarket",
+      "txt_business_category": "mall_supermarket",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "convenience_store",
+      "enum_code": "shopping_n_retail-convenience_store",
+      "txt_business_category": "convenience_store",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "market",
+      "enum_code": "shopping_n_retail-local_night_market",
+      "txt_business_category": "local_or_night_market",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "farmers_market",
+      "enum_code": "shopping_n_retail-local_night_market",
+      "txt_business_category": "local_or_night_market",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "flea_market",
+      "enum_code": "shopping_n_retail-local_night_market",
+      "txt_business_category": "local_or_night_market",
+      "match": "json_alias"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tea_store",
+      "enum_code": "shopping_n_retail-local_specialty",
+      "txt_business_category": "local_specialty",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "toy_store",
+      "enum_code": "shopping_n_retail-toy_store",
+      "txt_business_category": "toy_store",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "florist",
+      "enum_code": "shopping_n_retail-florist",
+      "txt_business_category": "florist",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "grocery_store",
+      "enum_code": "shopping_n_retail-shopping_n_retail",
+      "txt_business_category": "shopping_n_retail",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "food_store",
+      "enum_code": "shopping_n_retail-shopping_n_retail",
+      "txt_business_category": "shopping_n_retail",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "liquor_store",
+      "enum_code": "shopping_n_retail-shopping_n_retail",
+      "txt_business_category": "shopping_n_retail",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "home_goods_store",
+      "enum_code": "shopping_n_retail-shopping_n_retail",
+      "txt_business_category": "shopping_n_retail",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "store",
+      "enum_code": "shopping_n_retail-shopping_n_retail",
+      "txt_business_category": "shopping_n_retail",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "thrift_store",
+      "enum_code": "shopping_n_retail-shopping_n_retail",
+      "txt_business_category": "shopping_n_retail",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "amusement_park",
+      "enum_code": "attraction-theme_park",
+      "txt_business_category": "theme_park",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "amusement_center",
+      "enum_code": "attraction-theme_park",
+      "txt_business_category": "theme_park",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "ferris_wheel",
+      "enum_code": "attraction-theme_park",
+      "txt_business_category": "theme_park",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "roller_coaster",
+      "enum_code": "attraction-theme_park",
+      "txt_business_category": "theme_park",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "water_park",
+      "enum_code": "attraction-water_park",
+      "txt_business_category": "water_park",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "museum",
+      "enum_code": "attraction-museum",
+      "txt_business_category": "museum",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "planetarium",
+      "enum_code": "attraction-museum",
+      "txt_business_category": "museum",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "art_museum",
+      "enum_code": "attraction-museum",
+      "txt_business_category": "museum",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "history_museum",
+      "enum_code": "attraction-museum",
+      "txt_business_category": "museum",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "historical_landmark",
+      "enum_code": "attraction-historical_site",
+      "txt_business_category": "historical_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "castle",
+      "enum_code": "attraction-historical_site",
+      "txt_business_category": "historical_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "monument",
+      "enum_code": "attraction-historical_site",
+      "txt_business_category": "historical_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "sculpture",
+      "enum_code": "attraction-historical_site",
+      "txt_business_category": "historical_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "historical_place",
+      "enum_code": "attraction-historical_site",
+      "txt_business_category": "historical_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "zoo",
+      "enum_code": "attraction-zoo_aquarium",
+      "txt_business_category": "zoo_aquarium",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "aquarium",
+      "enum_code": "attraction-zoo_aquarium",
+      "txt_business_category": "zoo_aquarium",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "wildlife_park",
+      "enum_code": "attraction-zoo_aquarium",
+      "txt_business_category": "zoo_aquarium",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "national_park",
+      "enum_code": "attraction-nature_reserve",
+      "txt_business_category": "nature_reserve",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hiking_area",
+      "enum_code": "attraction-nature_reserve",
+      "txt_business_category": "nature_reserve",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "wildlife_refuge",
+      "enum_code": "attraction-nature_reserve",
+      "txt_business_category": "nature_reserve",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "nature_reserve -> nature_preserve",
+      "enum_code": "attraction-nature_reserve",
+      "txt_business_category": "nature_reserve",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cultural_landmark",
+      "enum_code": "attraction-architecture_landmark",
+      "txt_business_category": "architecture_landmark",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "concert_hall",
+      "enum_code": "attraction-art_show_performance",
+      "txt_business_category": "art_show_performance",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "performing_arts_theater",
+      "enum_code": "attraction-art_show_performance",
+      "txt_business_category": "art_show_performance",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "opera_house",
+      "enum_code": "attraction-art_show_performance",
+      "txt_business_category": "art_show_performance",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "comedy_club",
+      "enum_code": "attraction-art_show_performance",
+      "txt_business_category": "art_show_performance",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "amphitheatre",
+      "enum_code": "attraction-art_show_performance",
+      "txt_business_category": "art_show_performance",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "live_music_venue",
+      "enum_code": "attraction-art_show_performance",
+      "txt_business_category": "art_show_performance",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "church",
+      "enum_code": "attraction-religious_site",
+      "txt_business_category": "religious_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hindu_temple",
+      "enum_code": "attraction-religious_site",
+      "txt_business_category": "religious_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "mosque",
+      "enum_code": "attraction-religious_site",
+      "txt_business_category": "religious_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "synagogue",
+      "enum_code": "attraction-religious_site",
+      "txt_business_category": "religious_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "buddhist_temple",
+      "enum_code": "attraction-religious_site",
+      "txt_business_category": "religious_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "place_of_worship",
+      "enum_code": "attraction-religious_site",
+      "txt_business_category": "religious_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "shinto_shrine",
+      "enum_code": "attraction-religious_site",
+      "txt_business_category": "religious_site",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "casino",
+      "enum_code": "attraction-casino",
+      "txt_business_category": "casino",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "art_gallery",
+      "enum_code": "attraction-art_gallery",
+      "txt_business_category": "art_gallery",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cultural_center",
+      "enum_code": "attraction-cultural_center",
+      "txt_business_category": "cultural_center",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "community_center",
+      "enum_code": "attraction-cultural_center",
+      "txt_business_category": "cultural_center",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "video_arcade",
+      "enum_code": "attraction-indoor_entertainment",
+      "txt_business_category": "indoor_entertainment",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bowling_alley",
+      "enum_code": "attraction-indoor_entertainment",
+      "txt_business_category": "indoor_entertainment",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "miniature_golf_course",
+      "enum_code": "attraction-indoor_entertainment",
+      "txt_business_category": "indoor_entertainment",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "go_kart_track -> go_karting_venue",
+      "enum_code": "attraction-indoor_entertainment",
+      "txt_business_category": "indoor_entertainment",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "movie_theater",
+      "enum_code": "attraction-indoor_entertainment",
+      "txt_business_category": "indoor_entertainment",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tourist_attraction",
+      "enum_code": "attraction-attraction",
+      "txt_business_category": "attraction",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "beach",
+      "enum_code": "attraction-beach",
+      "txt_business_category": "beach",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "park",
+      "enum_code": "attraction-park",
+      "txt_business_category": "park",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "city_park",
+      "enum_code": "attraction-park",
+      "txt_business_category": "park",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "state_park",
+      "enum_code": "attraction-park",
+      "txt_business_category": "park",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "garden",
+      "enum_code": "attraction-park",
+      "txt_business_category": "park",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "botanical_garden",
+      "enum_code": "attraction-botanical_garden",
+      "txt_business_category": "botanical_garden",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "observation_deck",
+      "enum_code": "attraction-observation_deck",
+      "txt_business_category": "observation_deck",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "stadium",
+      "enum_code": "attraction-stadium",
+      "txt_business_category": "stadium",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "viewpoint",
+      "enum_code": "attraction-viewpoint",
+      "txt_business_category": "viewpoint",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "waterfall",
+      "enum_code": "attraction-waterfall_cave",
+      "txt_business_category": "waterfall / cave",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "cave",
+      "enum_code": "attraction-waterfall_cave",
+      "txt_business_category": "waterfall / cave",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "mountain_peak",
+      "enum_code": "attraction-natural_feature",
+      "txt_business_category": "natural_feature",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "island",
+      "enum_code": "attraction-natural_feature",
+      "txt_business_category": "natural_feature",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "lake",
+      "enum_code": "attraction-natural_feature",
+      "txt_business_category": "natural_feature",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "river",
+      "enum_code": "attraction-natural_feature",
+      "txt_business_category": "natural_feature",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "woods",
+      "enum_code": "attraction-natural_feature",
+      "txt_business_category": "natural_feature",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "airport",
+      "enum_code": "public_poi-airport",
+      "txt_business_category": "airport",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "international_airport",
+      "enum_code": "public_poi-airport",
+      "txt_business_category": "airport",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "bus_station",
+      "enum_code": "public_poi-bus_station",
+      "txt_business_category": "bus_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "train_station",
+      "enum_code": "public_poi-train_station",
+      "txt_business_category": "train_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "subway_station",
+      "enum_code": "public_poi-metro_station",
+      "txt_business_category": "metro_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "light_rail_station",
+      "enum_code": "public_poi-metro_station",
+      "txt_business_category": "metro_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "ferry_terminal",
+      "enum_code": "public_poi-ferry_terminal",
+      "txt_business_category": "ferry_terminal",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "transit_station",
+      "enum_code": "public_poi-transit_station",
+      "txt_business_category": "transit_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "town_square",
+      "enum_code": "public_poi-town_square",
+      "txt_business_category": "town_square",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "plaza",
+      "enum_code": "public_poi-town_square",
+      "txt_business_category": "town_square",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "city_hall",
+      "enum_code": "public_poi-government_offices",
+      "txt_business_category": "government_offices",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "local_government_office",
+      "enum_code": "public_poi-government_offices",
+      "txt_business_category": "government_offices",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "embassy",
+      "enum_code": "public_poi-embassy",
+      "txt_business_category": "embassy",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "police",
+      "enum_code": "public_poi-police_and_fire_station",
+      "txt_business_category": "police_and_fire_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "fire_station",
+      "enum_code": "public_poi-police_and_fire_station",
+      "txt_business_category": "police_and_fire_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "post_office",
+      "enum_code": "public_poi-post_office",
+      "txt_business_category": "post_office",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "library",
+      "enum_code": "public_poi-public_library",
+      "txt_business_category": "public_library",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "hospital",
+      "enum_code": "public_poi-hospital",
+      "txt_business_category": "hospital",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "general_hospital",
+      "enum_code": "public_poi-hospital",
+      "txt_business_category": "hospital",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "medical_center",
+      "enum_code": "public_poi-hospital",
+      "txt_business_category": "hospital",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "drugstore",
+      "enum_code": "public_poi-drugstore",
+      "txt_business_category": "drugstore",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "pharmacy",
+      "enum_code": "public_poi-drugstore",
+      "txt_business_category": "drugstore",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "university",
+      "enum_code": "public_poi-academic_building",
+      "txt_business_category": "academic_building",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "school",
+      "enum_code": "public_poi-academic_building",
+      "txt_business_category": "academic_building",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "visitor_center",
+      "enum_code": "public_poi-tourist_information",
+      "txt_business_category": "tourist_information",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "tourist_information_center",
+      "enum_code": "public_poi-tourist_information",
+      "txt_business_category": "tourist_information",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "atm",
+      "enum_code": "public_poi-atm",
+      "txt_business_category": "atm",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "gas_station",
+      "enum_code": "public_poi-gas_station",
+      "txt_business_category": "gas_station",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "car_rental",
+      "enum_code": "vehicle_rental-self_drive_car_rental",
+      "txt_business_category": "self_drive_car_rental",
+      "match": "json_exact"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "taxi_service",
+      "enum_code": "transport_on_demand-transport_on_demand",
+      "txt_business_category": "transport_on_demand",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "chauffeur_service",
+      "enum_code": "transport_on_demand-transport_on_demand",
+      "txt_business_category": "transport_on_demand",
+      "match": "new"
+    },
+    {
+      "source": "google",
+      "map_type": "gg_type",
+      "enum_map_value": "ferry_service",
+      "enum_code": "transport_on_demand-transport_on_demand",
+      "txt_business_category": "transport_on_demand",
+      "match": "new"
+    }
+  ]
+}
