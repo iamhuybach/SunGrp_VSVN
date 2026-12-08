@@ -3,8 +3,8 @@ task:
   id: 20261204-amenity-place-type-design-lock
   title: Lock amenity and place type master data design and update the two draft design
     documents
-  status: implementing
-  owner: main
+  status: user_decision
+  owner: user
   created_at: '2026-12-04'
   updated_at: '2026-12-08'
 classification:
@@ -28,7 +28,7 @@ scope:
 review_plan:
   required_reviewers:
   - sql-data-reviewer
-  round: 0
+  round: 2
 models:
   main:
     expected: grok-4.7
@@ -41,7 +41,7 @@ models:
   review:
     expected: gpt-5.6-sol
     effort: medium
-    actual: ''
+    actual: claude-fable-5-2
   author:
     expected: claude-opus-5-5
     effort: medium
@@ -53,14 +53,14 @@ models:
 gates:
   evidence: pass
   architecture: pass
-  local_verification: pending
-  specialist_review: pending
+  local_verification: pass
+  specialist_review: pass
   risk_gate: not_required
   runtime: not_required
 rounds:
   verification: 0
-  review: 0
-  architecture: 1
+  review: 2
+  architecture: 2
   runtime_failure: 0
 open_findings: []
 exceptions:

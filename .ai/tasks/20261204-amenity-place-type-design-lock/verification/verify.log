@@ -1,0 +1,102 @@
+# Verification 2026-12-08 09:41:09 — PASS
+Files (2): docs/context/master-data-amentity/amenity_design.md, docs/context/master-data-amentity/policy_design.md
+
+## ruff: SKIP
+no relevant files
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: SKIP
+no relevant files
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 41%]
+........................................................................ [ 55%]
+........................................................................ [ 68%]
+........................................................................ [ 82%]
+........................................................................ [ 96%]
+..................                                                       [100%]
+522 passed in 11.91s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+
+# Verification 2026-12-08 10:37:50 — PASS
+Files (2): docs/context/master-data-amentity/amenity_design.md, docs/context/master-data-amentity/policy_design.md
+
+## ruff: SKIP
+no relevant files
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: SKIP
+no relevant files
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 41%]
+........................................................................ [ 55%]
+........................................................................ [ 68%]
+........................................................................ [ 82%]
+........................................................................ [ 96%]
+..................                                                       [100%]
+522 passed in 7.23s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+
+# Verification 2026-12-08 10:52:33 — PASS
+Files (2): docs/context/master-data-amentity/amenity_design.md, docs/context/master-data-amentity/policy_design.md
+
+## ruff: SKIP
+no relevant files
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: SKIP
+no relevant files
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 41%]
+........................................................................ [ 55%]
+........................................................................ [ 68%]
+........................................................................ [ 82%]
+........................................................................ [ 96%]
+..................                                                       [100%]
+522 passed in 7.38s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+

@@ -4,117 +4,121 @@ RESULT: PASS
 
 ### Decision
 
-- PASS. One no-Spark master pipeline: Copy portal → `brz_pm_*` (append, `updated_at >= max − 10 min`) → `slv_pm_*` (full overwrite from bronze). Watermark is derived from `slv_pm_<t>`, not stored in ctrl.
-- The two dictionaries are `RECOMPUTE` nodes inside `PL_VV_TRANS_SLV_TO_ENR_15M`; they own latest-version selection, `is_active` filter, the (`enum_group_code`, `enum_code`) join, the D-35 split, and quarantine of bad map rows.
-- Deactivation propagates by the existing soft-delete chain; no DROP.
-- Six user questions (full document §18) gate specific paragraphs only. `business_category_gg.json` needs no further edit.
-- Recomputed totals: `amenity` 336 values / 1,008 rows; `amenity_map_source` 812 (254 + 300 + 216 + 42); `policy` 168 / 504; dictionaries 1,134 and 1,302 rows.
+- PASS, round 2. `model-design.md` matches the ledger D-01..D-97; no open question, no probe.
+- One dictionary `slv_ref_dictionary_amenities`, one node `NB_SLV_REF_DICTIONARY_AMENITIES`, one MERGE, four edges; `is_category` computed in the node only (D-96).
+- Sector label for the D-92 fallback is reduced in `NB_SLV_POI_ENTITY_NON_ENRICH` to one row per (`business_sector_code`, `lang`) by `min(business_sector)`; node metric named `sector_label_conflicts` (D-97).
+- SQL-002 text is now in the architecture (§6.1, §17 V2); design file §6 steps 1, 3 and §11 V2 stay as they are.
+- Round 2 edits touch only `amenity_design.md`. `policy_design.md` and `business_category_gg.json`: no change.
 
 ### Invariants Main must preserve
 
-- Fabric generates no master key or hash; IDs and hashes are carried as read (D-08, D-83).
-- `brz_pm_*` append-only; `slv_pm_*` = same rows and columns as bronze, all versions, no business rule (D-38, D-74).
-- Latest version, `is_active`, and the join on (`enum_group_code`, `enum_code`) appear only in the dictionary build (D-66). No text says "map by `enum_code`" alone.
-- Downstream amenity key written everywhere as (`poi_id`, `enum_group_code`, `enum_code`, `lang`); `amenity_raw` and `service_flags` absent (D-70, D-65).
-- Sector filter: partner lookups and google amenity lookups; NULL-sector POI matches nothing; google place type lookup unfiltered (D-64, D-69).
-- Unmatched raw value writes no row and is logged (D-48, D-87).
-- No rejected option appears as a parallel design: no `amenity_i18n`, no four policy tables, no `deleted_at` / `row_hash` / `ingestion_ts` / `enum` on portal `amenity`, no Copy Job, no `brz_portal_*`, no old dictionary names as targets.
-- Sector code spelled `accommodation`; the file name `accomodation.json` and folder `amentity` stay as spelled (D-18).
-- Points pending §18 answers are not written as locked.
-- Only the two design files and task artifacts change.
+- No table, node, edge, consumer or cutover step names `slv_ref_dictionary_place_type` or `NB_SLV_REF_DICTIONARY_PLACE_TYPE`.
+- Dictionary grain: one active map row × one `lang`; key (`source_name`, `map_type`, `enum_map_value`, `enum_group_code`, `enum_code`, `lang`); `is_category` is not a key column.
+- The dictionary has no `place_type` and no `business_category` column; raw column is `enum_map_value`, label column is `enum_label`.
+- The D-35 set is written only for the dictionary node; every consumer text filters `is_category` (`true` place type, `false` amenity and legacy init).
+- The only read across both `is_category` values is the sector label: `min(business_sector)` per (`business_sector_code`, `lang`), exactly one row per pair, aggregated before the join to POIs.
+- The two single-place-type quarantine rules apply to `is_category = true` rows only; the map-row-joins-several-values rule applies to all rows.
+- Join `amenity` ⋈ `amenity_map_source` on (`enum_group_code`, `enum_code`), latest version and `is_active` filter appear only in the one dictionary node.
+- Edges: exactly four (`slv_pm_amenity` → dictionary, `slv_pm_amenity_map_source` → dictionary, dictionary → `slv_poi_entity_non_enrich`, dictionary → `slv_poi_amenity`).
+- `lower` is a `timestamptz` literal with microseconds and explicit `+00:00`; V2 must pass before the first incremental run.
+- Only `amenity_design.md` and task artifacts change; rejected two-table design is not kept as a parallel text.
 
 ### Edit list
 
-| # | file | anchor | change | done-when |
+All rows: `docs/context/master-data-amentity/amenity_design.md`.
+
+| # | file | anchor (cell id, function, or heading) | change | done-when |
 |---|---|---|---|---|
-| A1 | `docs/context/master-data-amentity/amenity_design.md` | title + intro (L1–L4) | Retitle to amenity and place type master data; fix JSON path to `docs/context/master-data-amentity/amentity/`; add `business_category_gg.json` as second seed input | No `amentity 2/`; both inputs named |
-| A2 | same | `## 1. Mô hình` | Replace with boundary table: portal tables → `brz_pm_*` → `slv_pm_*` → two dictionaries → consumers, with owner and writer per layer (full doc §4) | Each layer has table names, owner, writer |
-| A3 | same | `## 2. Phạm vi lấy từ file` | Keep key rules; exclusions per D-67 (`other.json`, `supported_languages` not loaded), D-29, D-33, D-32; counts from full doc §5; D-35 place type groups; `public_poi` (D-61) | Totals 336 / 1,008; no 412, 416, 1236 |
-| A4 | same | `## 3. Bảng amenity` | One table, grain value × `lang`; columns per `model-design.md` §Columns/Portal with D-34, D-57, D-75; key (`amenity_id`, `lang`), `amenity_hash` (D-03) | Column list matches; types `text` / `timestamptz` |
-| A5 | same | `## 4. Bảng amenity_i18n` | Replace with `amenity_map_source`: columns, UNIQUE (`source`, `map_type`, `enum_map_value`, `enum_group_code`, `enum_code`), three `map_type`, storage of leaf key / google type / JSON enum (D-04, D-43, D-44, D-66) | No `amenity_i18n` in file |
-| A6 | same | `## 5. Quy tắc amenity_code` | Rename to `enum_code`; rule = `business_sector_code` + `-` + snake(enum) (D-28); note the two codes shared by `specialty_tags` and `main_cuisine` and why the join uses the group | Examples carry sector prefix |
-| A7 | same | new `## 6` Luồng nạp Fabric | Master pipeline steps, derived watermark, overlap, technical columns, reset by `p_full_reload`, commit boundaries (full doc §6.1, §8, §11). Guard paragraph only after Q1; name/schedule after Q2 | Steps 1–4 present; no ctrl watermark row |
-| A8 | same | new `## 7` Hai bảng từ điển | Names (D-40), grain, columns from `model-design.md` §Dictionaries, build steps 1–5, gates and quarantine, edges in the 15M flow (full doc §6.2, §12). Key and `category_group_code` after Q4 | Old → new column table present |
-| A9 | same | new `## 8` Rule tra cứu | Google place type (`primary_type`, then `types_json`), partner place type path and `vehicle_types` first element (D-80, D-84, D-85), google amenity `gg_bool` / `gg_type`, partner amenity, normalization (D-44), sector filter, dedupe to key. Unmatched fallback after Q5 | Four branches described |
-| A10 | same | new `## 9` Bảng hạ nguồn và consumer | Downstream columns and consumer list from `model-design.md` §Downstream tables, §Consumer impact, with D-50, D-54, D-70, D-71, D-77, D-78, D-82 | Every consumer of D-54 listed |
-| A11 | same | new `## 10` Vận hành | Deactivation chain (D-45), partial-failure table, observability metrics (full doc §12, §13), security (§14) | Table present |
-| A12 | same | new `## 11` Cutover và rollback | Eight-step order, API dependency, rollback, `[VERIFY]` list V1–V7 (full doc §15, §17) marked as implementation-task work | Steps and list present |
-| A13 | same | `## 6`–`## 8` samples (old) | Renumber; rename columns; merge code and label samples into one-table samples; add D-81 values, one `amenity_map_source` sample per `map_type`, google crosswalk reference (D-68, D-79, D-86) | Samples use new column names only |
-| A14 | same | `## 9. Lưu ý` (old) | Keep still-true notes; add seed assertions (full doc §17), Portal backlog lists of D-87 (18 leaf keys from F-03; 196 types from the P-01 raw output), items left to later tasks (API D-17, `gld_srv_poi_policy` D-26, hash owner D-83) | Both backlog lists complete |
-| P1 | `docs/context/master-data-amentity/policy_design.md` | intro + `## 1. Mô hình` | One table `policy`, grain `policy_code` × `lang`, key (`policy_id`, `lang`), `policy_hash` (D-47, D-72); fix JSON path | No `policy_field`, `policy_enum` table names |
-| P2 | same | `## 2. Phạm vi lấy từ file` | Keep scope; state `operating_hours`, `holiday_exceptions`, `f_n_b.menu` are out (D-15); 168 values / 504 rows | Counts 168 / 504 |
-| P3 | same | `## 3`–`## 6` (four tables) | Replace with one column table: `model-design.md` §Columns/Portal `policy` rows + D-55 (`enum`, `sort_order`), D-57, D-72, D-75; dropped columns of D-15 not listed | No `data_type`, `item_type`, `is_required`, `is_repeated`, `has_enum`, `default_value`, `format`, `validate_regex` |
-| P4 | same | `## 7. Quy tắc policy_code` | D-24 (field without enum: `group_policy_code` = `policy_code`), D-31 (enum field) | Both cases with example |
-| P5 | same | `## 8`–`## 10` samples | Rewrite to the single table; fix the three stale section references (D-22) | No reference to removed sections |
-| P6 | same | new section Luồng nạp Fabric | `brz_pm_policy` → `slv_pm_policy`, same pipeline; stops at L1; `gld_srv_poi_policy` is a future consumer (D-26); refer to `amenity_design.md` §6 | No dictionary or map table for policy |
-| P7 | same | `## 11. Lưu ý` | Keep accepted losses (D-15), NULL labels, unit note (D-24) | Notes match ledger |
-| J1 | `docs/context/master-data-amentity/amentity/business_category_gg.json` | whole file | No change; verify only | 300 `gg_type_map` rows; no ` -> ` |
+| B1 | `amenity_design.md` | `## 1. Mô hình`, table row `Silver` | One table `slv_ref_dictionary_amenities`; grain "một dòng map active × một `lang`, place type và amenity chung bảng, phân biệt bằng `is_category`"; writer: one node `NB_SLV_REF_DICTIONARY_AMENITIES` | Row names one table and one node |
+| B2 | same | `## 1. Mô hình`, `Quy tắc chung` bullet 3 | "hai node từ điển" → the one dictionary node; add that the D-35 set is written only there (D-96) | No "hai node từ điển" |
+| B3 | same | `## 6. Luồng nạp Fabric`, `Ranh giới commit`, row `Node từ điển` | "Một MERGE mỗi từ điển" → one MERGE for the whole dictionary | Row says one MERGE |
+| B4 | same | `## 7. Hai bảng từ điển` heading + intro + grain/key table | Retitle `## 7. Bảng từ điển`; one new table replaces the two old ones (D-40, D-96); one-row grain/key table; note `is_category` = `enum_group_code` in the D-35 set, non-key | Heading and single key row present |
+| B5 | same | `## 7`, `**Cột:**` table | Replace with the column table of `model-design.md` §Columns → Dictionary (all rows on the one table; add `is_category BOOLEAN`; `category_group_code`, `category_group`, `amenity_group`, `enum_label` on every row; state `place_type`, `business_category`, `is_active` are not created) | No "cả hai" row label; `is_category` listed |
+| B6 | same | `## 7`, `**Cột cũ → cột mới**` table | Replace with the old → new table of `model-design.md` §Columns → Dictionary (old place type table → `is_category = true` rows; `place_type` → `enum_map_value` + `map_type`; `business_category` / `_vi` → `enum_label` at `lang` `en` / `vi`; old amenities table → `is_category = false` rows) | Every new column is in `slv_ref_dictionary_amenities` |
+| B7 | same | `## 7`, `**Các bước dựng**` | Steps per full doc §6.2 (1–8): no split; compute `is_category`; quarantine scope; metrics; one MERGE; `is_category` inside the hashed content | Step 5 has no "Tách" |
+| B8 | same | `## 7`, `**Edge …**` list + order paragraph | Four edges per the invariant; old `ref_dictionary_*` edges inactive at cutover; order dictionary → entity → amenity → `gld_enr_poi_info`; add the trade-off sentence (a place-type-only change also wakes `slv_poi_amenity`, result 0 / 0 / 0) | Four edges, no "(4 edge)" + extra edge text |
+| B9 | same | `## 8. Rule tra cứu`, intro + branch table | "hai bảng từ điển" → the dictionary; column "Từ điển, điều kiện": `is_category = true` for the two place type branches, `is_category = false` for the two amenity branches | Four rows carry an `is_category` condition |
+| B10 | same | `## 8`, bullet `Đường dẫn place type partner` | Codes come from `is_category = true` rows of the POI's sector in `slv_ref_dictionary_amenities` | No `slv_ref_dictionary_place_type` |
+| B11 | same | `## 8`, bullet `Không khớp` | Sector label rule: `min(business_sector)` per (`business_sector_code`, `lang`) over all live dictionary rows, both `is_category` values; one row per pair, aggregated before the join; same data → same label (D-97). Other-language lookup for a matched POI: `business_category_code` + `lang` with `is_category = true`, distinct (`enum_code`, `lang`, `enum_label`). Keep the D-92 text, `other` fallback, NULL-sector consequence | "trong hai từ điển" gone; `min(business_sector)` present |
+| B12 | same | `## 9`, table `Bảng entity và gold info`, row `slv_poi_entity_non_enrich` | `business_category` = `enum_label` (`lang = 'en'`) of the matched `is_category = true` row; unmatched → sector code and D-97 label | Row cites D-96, D-97 |
+| B13 | same | `## 9`, `Consumer phải sửa`, row `NB_SLV_POI_ENTITY_NON_ENRICH` | `SPEC.inputs["dict"]` → `slv_ref_dictionary_amenities`, `is_category = true`; match on `source_name` + `map_type` + `enum_map_value`; read `enum_label`; remove "thêm input … chỉ để tra nhãn ngành" (same input serves the D-97 reduction) | One dictionary input |
+| B14 | same | `## 9`, rows `NB_SLV_POI_AMENITY`, legacy init notebooks, DDL notebooks | Add `is_category = false` to the dictionary read of `NB_SLV_POI_AMENITY` and the two legacy notebooks; DDL row: "hai từ điển mới" → one dictionary; add a first row for the new node `NB_SLV_REF_DICTIONARY_AMENITIES` (only place of the D-35 set, writes `sector_label_conflicts`) | Filters present; new node row present |
+| B15 | same | `## 9`, `Lineage:` paragraph | Per `model-design.md` §Lineage: dictionary ← two L1 tables; entity ← current inputs + dictionary (`is_category = true` for matching, all rows for the sector label); amenity ← … + dictionary (`is_category = false`) | No place type dictionary in lineage |
+| B16 | same | `## 10. Vận hành`, `Lỗi từng phần` table | Scope the two single-place-type rows to `is_category = true` rows; add row "một ngành có hơn một nhãn `business_sector` ở một `lang`": not quarantined, `min` picks, counted `sector_label_conflicts` (full doc §12) | New row present |
+| B17 | same | `## 10`, `Quan sát`, bullet node từ điển | Add `category_rows`, `amenity_rows`, `sector_label_conflicts` (definition from full doc §13); consumer bullet: add POIs on the D-92 fallback | Metric named |
+| B18 | same | `## 11. Cutover và rollback`, steps 3, 4, 6; `V6` | Step 3: DDL of the one dictionary. Step 4: build the dictionary with its two consumer edges inactive; reconcile `is_category = true` vs old place type, `false` vs old amenities. Step 6: add `gld_srv_poi_info`, `apps.srv_poi_info` to column changes. V6: "dòng live của từ điển" (one table). V2: leave as is | No "hai từ điển" in §11 |
+| B19 | same | `## 13. Lưu ý`, seed checks, last bullet (totals) | `slv_ref_dictionary_amenities` 2,436 dòng = (378 `is_category = true` + 434 `is_category = false`) × 3; add assertion: one (`category_group_code`, `enum_group_code`) place type pair per sector | "2,436" present; no `slv_ref_dictionary_place_type` |
+| B20 | same | `## 13`, `Để lại cho task sau` | Add: behaviour when a sector has more than one place type path pair (not locked; today one per sector); adding a new place type group needs an edit of the dictionary node (D-35 set) | Two bullets present |
 
 ### Order and stop points
 
-1. STOP (user decision): present full document §18 Q1–Q6; record answers in `decision.md`.
-2. STOP (user decision, Q4): if the user agrees, run `python scripts/vv.py run-author 20261204-amenity-place-type-design-lock --kind model` before A8; otherwise record the two model points as decisions.
-3. A1–A6, then P1–P5 (no dependency on open answers).
-4. A7–A12, P6 using the recorded answers; leave out any paragraph whose question is unanswered and list it under A14 as left to a later task.
-5. A13, A14, P7.
-6. Run the checks below; then `python scripts/vv.py run-gate 20261204-amenity-place-type-design-lock` for review. STOP if the reviewer lane is not `claude-fable-5-2` effort `medium`.
+1. B1–B3, then B4–B8 (§7 as one block), B9–B11, B12–B15, B16–B17, B18, B19–B20.
+2. In `decision.md` → `Sai lệch so với kiến trúc`, remove the SQL-002 entry (architecture §6.1 and §17 V2 now match the design file). Keep the D-92 entry. In `Xử lý findings`, update the SQL-001 evidence text to "applied".
+3. Run the checks below.
+4. `python scripts/vv.py verify 20261204-amenity-place-type-design-lock`, then review round 2. STOP (user decision) if the review lane is not `claude-fable-5-2` effort `medium`; do not switch model, do not edit `scripts/`.
+5. STOP (user decision) only if a reviewer raises the deferred item of B20 as blocking; it is not locked and must not be written as a rule without the user.
 
 ### Tests and verification
 
-No executable tests (documents only). Commands, run from the repository root:
+No executable tests (documents only). From the repository root:
 
 - `python scripts/vv.py validate 20261204-amenity-place-type-design-lock` → PASS.
-- `rg -n "amenity_i18n|policy_field|policy_enum|amentity 2/|ingestion_ts|validate_regex|item_type|data_type|brz_portal_|Copy Job" docs/context/master-data-amentity/amenity_design.md docs/context/master-data-amentity/policy_design.md` → no match (a "Copy Job is not used" sentence is not needed).
-- `rg -n "\b(412|416|1236|783|954)\b" docs/context/master-data-amentity/amenity_design.md` → no match.
-- `rg -n "accomodation" docs/context/master-data-amentity/*.md` → only as the file name `accomodation.json`.
-- `rg -n "slv_ref_dictionary_amenities|slv_ref_dictionary_place_type|brz_pm_|slv_pm_|enum_group_code|business_category_code" docs/context/master-data-amentity/amenity_design.md` → present.
-- `rg -c "\"map_type\": \"gg_type\"" docs/context/master-data-amentity/amentity/business_category_gg.json` → 300; `rg -n " -> " ` on the same file → no match.
-- `git status --short` → only the two design files, the JSON already modified, and `.ai/tasks/20261204-amenity-place-type-design-lock/`.
+- `rg -n "slv_ref_dictionary_place_type|NB_SLV_REF_DICTIONARY_PLACE_TYPE|hai node từ điển|mỗi từ điển|trong hai từ điển|hai từ điển mới|Dựng hai từ điển|DDL .*hai từ điển" docs/context/master-data-amentity/amenity_design.md` → no match.
+- `rg -n "is_category|sector_label_conflicts|min\(business_sector\)|2,436" docs/context/master-data-amentity/amenity_design.md` → each present.
+- `rg -c "is_category = true" docs/context/master-data-amentity/amenity_design.md` and the same for `is_category = false` → both greater than 0; §8 table has two rows of each.
+- `rg -n "\+00:00" docs/context/master-data-amentity/amenity_design.md` → present in §6 step 1 (unchanged).
+- `rg -n "amenity_i18n|policy_field|policy_enum|amentity 2/|ingestion_ts|validate_regex|item_type|data_type|brz_portal_|Copy Job" docs/context/master-data-amentity/amenity_design.md docs/context/master-data-amentity/policy_design.md` → no match.
+- `rg -c "\"map_type\": \"gg_type\"" docs/context/master-data-amentity/amentity/business_category_gg.json` → 300.
+- `git status --short` → only the two design files and `.ai/tasks/20261204-amenity-place-type-design-lock/` (plus the JSON already added by D-59 if untracked).
 
 ### Read only if needed
 
-- §3 Invariants → all rows.
-- §4 State ownership → A2.
-- §5 Grain and keys (recomputed totals) → A3, A13, P2.
-- §6.1 Master pipeline, alternatives → A7, P6.
-- §6.2 Dictionary nodes → A8.
-- §6.3 Consumers → A9, A10.
-- §7–§11 Ordering, commit boundaries, idempotency, concurrency, recovery → A7, A11.
-- §12 Partial failure, §13 Observability, §14 Security → A11.
-- §15 Rollout and rollback → A12.
-- §17 Verification (`[VERIFY]` V1–V7, seed assertions) → A12, A14.
-- §18 Open questions → stop points 1–2.
+- §3 Invariants (I4, I8, I11–I13) → all rows.
+- §4 State ownership → B1, B2.
+- §5 Grain and keys → B4, B19.
+- §6.1 Master pipeline → B3 (no other change; SQL-002 already applied).
+- §6.2 Dictionary node (steps 1–8, edges, alternatives table) → B4–B8.
+- §6.3 Consumers → B9–B15, B20.
+- §8 Commit boundaries → B3.
+- §12 Partial failure → B16.
+- §13 Observability → B17.
+- §15 Rollout → B18.
+- §17 Verification (seed assertions, V2, V6) → B18, B19.
+- `model-design.md` §Columns → Dictionary, §Sector label, §Downstream tables, §Consumer impact, §Lineage → B5, B6, B11–B15.
 
-# Architecture — 20261204-amenity-place-type-design-lock
+# Architecture — 20261204-amenity-place-type-design-lock (round 2)
 
-Documents-only task (D-02). This file fixes the architecture that `amenity_design.md` and `policy_design.md` must describe. It does not write model design: grain, keys and columns are cited from `model-design.md` as amended by the ledger (D-66 to D-87). Six points need a user answer before Main writes the affected paragraphs (§18). None blocks the rest of the rewrite.
+Documents-only task (D-02). This file fixes the architecture that `amenity_design.md` and `policy_design.md` must describe. Round 2 applies review round 1: one merged dictionary (D-96), the single-valued sector-label rule (D-97), and the corrected watermark and V2 text (SQL-002). The round 1 questions are closed by D-88 to D-95. Grain, keys and columns are cited from `model-design.md` (amended to D-01..D-97); nothing here extends the model. No open question remains.
 
 ## 1. Scope
 
-- Flow: Portal PostgreSQL (`amenity`, `amenity_map_source`, `policy`) → Copy Data Activity → `lh_vv_bronze.dbo.brz_pm_*` → `lh_vv_silver.dbo.slv_pm_*` → `slv_ref_dictionary_amenities`, `slv_ref_dictionary_place_type` → existing consumers.
-- Decided here: pipeline shape, watermark owner and storage, commit boundaries, ordering against `PL_VV_TRANS_SLV_TO_ENR_15M`, version tie-break, where bad map data is stopped, deactivation propagation, cutover order, rollback.
-- Output of this task: the two design files rewritten in place.
+- Flow: Portal PostgreSQL (`amenity`, `amenity_map_source`, `policy`) → Copy Data Activity → `lh_vv_bronze.dbo.brz_pm_*` → `lh_vv_silver.dbo.slv_pm_*` → `lh_vv_silver.dbo.slv_ref_dictionary_amenities` → existing consumers.
+- Decided here: pipeline shape, watermark owner and literal form, commit boundaries, ordering against `PL_VV_TRANS_SLV_TO_ENR_15M`, version tie-break, where bad map data is stopped, where the sector label is reduced, deactivation propagation, cutover order, rollback.
+- Output of this task: the two design files rewritten in place. Round 2 changes only `amenity_design.md`.
 
 ## 2. Non-goals
 
 - No notebook, DDL, pipeline JSON, SQL, test, portal schema, or Fabric object (D-02).
 - `gld_srv_poi_policy` (D-26), API output shape (D-17), Portal UI, Portal hash implementation (D-83).
-- No new model design. No change to `scripts/` or agent configuration.
+- No model design. No change to `scripts/` or agent configuration.
 
 ## 3. Invariants
 
 | # | Invariant | Source |
 |---|---|---|
 | I1 | Fabric never generates or rewrites a master key or hash; `amenity_id`, `enum_map_id`, `policy_id`, `*_hash` are carried as read. | D-08, D-83 |
-| I2 | `brz_pm_*` is append-only; no update, delete, or dedupe. | D-63, `02_NAMING_CONVENTION.md` §1 |
+| I2 | `brz_pm_*` is append-only; no update, delete, or dedupe. | D-63 |
 | I3 | `slv_pm_*` holds exactly the rows of `brz_pm_*` (same columns, all versions). No business rule. | D-38, D-74 |
-| I4 | Latest-version selection, `is_active` filter, and the `amenity` ⋈ `amenity_map_source` join exist only in the two dictionary nodes. Join key is (`enum_group_code`, `enum_code`). | D-38, D-66 |
-| I5 | A raw value without a live dictionary row writes no downstream row; it is counted in the node log. | D-48, D-87 |
-| I6 | Lookups for partner values and google amenities are filtered by the POI's `business_sector_code`; a NULL-sector POI matches nothing. Google place type lookup is not sector-filtered (it determines the sector). | D-64, D-69, D-42 |
-| I7 | Downstream amenity key is (`poi_id`, `enum_group_code`, `enum_code`, `lang`); `poi_id` never contains language. Two raw values that map to one value produce one row per `lang`. | D-70, `AGENTS.md` §7 |
-| I8 | Adding or changing a value, label, or map row in the portal requires no notebook edit and no DROP in Fabric. | request, D-43, D-45 |
-| I9 | A dictionary node never soft-deletes a row whose portal key is absent from L1 (portal has no hard delete). Absence means incomplete L1; the node fails and keeps the previous state. | D-27 |
-| I10 | Gold reads silver only; the two dictionaries are silver nodes; the old `ref_dictionary_*` and the new dictionaries never feed the same consumer at the same time. | `AGENTS.md` §7, D-52 |
+| I4 | Latest-version selection, the `is_active` filter, the `amenity` ⋈ `amenity_map_source` join, and the D-35 set exist only in the one node `NB_SLV_REF_DICTIONARY_AMENITIES`. The join key is (`enum_group_code`, `enum_code`). | D-38, D-66, D-96 |
+| I5 | A raw amenity value without a live dictionary row writes no downstream row; it is counted in the node log. An unmatched place type takes the D-92 fallback and is counted. | D-48, D-87, D-92 |
+| I6 | Partner lookups and google amenity lookups are filtered by the POI's `business_sector_code`; a NULL-sector POI matches nothing there. The google place type lookup is not sector-filtered. | D-64, D-69, D-42 |
+| I7 | Downstream amenity key is (`poi_id`, `enum_group_code`, `enum_code`, `lang`); `poi_id` never contains language. Two raw values that map to one value give one row per `lang`. | D-70, `AGENTS.md` §7 |
+| I8 | Adding or changing a value, label, or map row in the portal needs no notebook edit and no DROP in Fabric. Limit: a new place type group (`enum_group_code` outside the D-35 set) needs an edit of the dictionary node, the single place where the set is written. | request, D-43, D-45, D-96 |
+| I9 | The dictionary node never soft-deletes a row whose portal key is absent from L1. Absence means incomplete L1; the node fails and keeps the previous state. | D-27 |
+| I10 | Gold reads silver only; the dictionary is a silver node; the old `ref_dictionary_*` tables and the new dictionary never feed the same consumer at the same time. | `AGENTS.md` §7, D-52 |
+| I11 | Every read of the dictionary filters `is_category` (`true` for place type, `false` for amenity) before matching. The only read across both values is the sector-label reduction of I12. | D-96; `model-design.md` §Keys |
+| I12 | The sector label of (`business_sector_code`, `lang`) is `min(business_sector)` over all live dictionary rows of that pair; the reduction yields exactly one row per pair before any join to POI rows. | D-92, D-97 |
+| I13 | `lower` reaches the portal as a `timestamptz` literal with microseconds and an explicit `+00:00` offset; no zone-less literal is used. | SQL-002 |
 
 ## 4. State ownership
 
@@ -122,9 +126,11 @@ Documents-only task (D-02). This file fixes the architecture that `amenity_desig
 |---|---|---|---|
 | Master values, labels, map rows, `is_active`, `updated_at`, hashes | Portal | Portal FE/BE; one-time seed script D-23 | Copy Data Activity (read-only role) |
 | `brz_pm_*` | Data platform | Master pipeline, Copy activity, append | L1 copy only |
-| `slv_pm_*` | Data platform | Master pipeline, Copy activity, full overwrite from bronze | Dictionary nodes; pipeline Lookups; later `gld_srv_poi_policy` task (`slv_pm_policy`) |
+| `slv_pm_*` | Data platform | Master pipeline, Copy activity, full overwrite from bronze | Dictionary node; pipeline Lookups; later `gld_srv_poi_policy` task (`slv_pm_policy`) |
 | Read watermark | Derived, not stored: `max(updated_at)` of `slv_pm_<t>` | — | Master pipeline Lookup |
-| `slv_ref_dictionary_*` | Data platform | Nodes `NB_SLV_REF_DICTIONARY_AMENITIES`, `NB_SLV_REF_DICTIONARY_PLACE_TYPE` in `PL_VV_TRANS_SLV_TO_ENR_15M` | `NB_SLV_POI_ENTITY_NON_ENRICH`, `NB_SLV_POI_AMENITY`, two legacy init notebooks (D-77) |
+| `slv_ref_dictionary_amenities` (incl. `is_category`) | Data platform | Node `NB_SLV_REF_DICTIONARY_AMENITIES` in `PL_VV_TRANS_SLV_TO_ENR_15M` | `NB_SLV_POI_ENTITY_NON_ENRICH`, `NB_SLV_POI_AMENITY`, two legacy init notebooks (D-77) |
+| D-35 set | Dictionary node code | Implementation task | Nobody else; consumers read `is_category` |
+| Sector label per (`business_sector_code`, `lang`) | Derived, not stored | — | `NB_SLV_POI_ENTITY_NON_ENRICH` (computes it from its dictionary input) |
 | Edge mailboxes `wm_e__*`, flow lock `wm_flow__PL_VV_TRANS_SLV_TO_ENR_15M` | NB_00 (`CTRL_TABLES_CONTEXT.md` §4) | NB_00 | NB_00, nodes |
 | Unmapped google keys and types (D-87) | Portal configuration backlog | Portal users | — |
 
@@ -132,75 +138,73 @@ No new `ctrl_*` table, column, or row type. New rows are only `RECOMPUTE` edges 
 
 ## 5. Grain and keys
 
-Cited, not redefined:
+Cited, not redefined: `model-design.md` §Entities and grain, §Keys, §Columns (Portal; Bronze and silver L1; Dictionary; Sector label; Downstream tables), §Row counts, §Lineage.
 
-- Portal, bronze, L1, downstream: `model-design.md` §Entities and grain, §Keys, §Columns, with these ledger amendments: map business key and join (D-66); downstream key (D-70); `business_category_code`, `business_category` = `en` label, `business_category_vi` dropped (D-71, D-82); `policy_group_code` and `policy_hash` inputs (D-72); explicit shared IDs in the seed (D-73); technical columns (D-74); physical types (D-75).
-- Dictionary key: `model-design.md` §Keys lists the pre-D-66 key. Applying D-66 mechanically gives map business key × `lang`: (`source_name`, `map_type`, `enum_map_value` | `place_type`, `enum_group_code`, `enum_code`, `lang`). This is a model amendment and is user question Q4; it is not written into the design files until answered.
-- Each sector has exactly one place type `enum_group_code` (`business_category_gg.json` → `sectors`, 10 sectors read). `gg_type_map` rows carry no `enum_group_code`; the seed script takes it from `sectors[<business_sector_code>].enum_group_code`.
-
-Recomputed first-load totals (D-67 case A + D-68 + D-79 + D-86):
-
-| Table | Slice | Rows |
-|---|---|---|
-| `amenity` | values: 254 JSON + 64 new business categories + 18 new amenities = 336 (142 business category, 194 amenity) | 1,008 (× 3 `lang`) |
-| `amenity_map_source` | `partner` / `enum` | 254 |
-| | `google` / `gg_type`, place type | 300 |
-| | `google` / `gg_type`, amenity: 14 `TYPE_MATCH` + 201 `JSON_MATCH` tokens + 1 (D-86) | 216 |
-| | `google` / `gg_bool`: 14 pinned with target + 13 (D-68a) + 10 (D-68c: T07, T08, S01, S02, S03 ×2, F29, F33 ×2, A14) + 5 (D-79) | 42 |
-| | total | 812 |
-| `policy` | 168 values (87 fields without enum + 81 enum values) | 504 |
-| `slv_ref_dictionary_place_type` | (78 partner + 300 google) map rows × 3 | 1,134 |
-| `slv_ref_dictionary_amenities` | (176 partner + 216 + 42) map rows × 3 | 1,302 |
-
-The A14 row is counted as `gg_bool` (Q6). Dictionary totals assume every seed row is active and every map row joins one value per `lang`; the seed script asserts both.
+- Dictionary: grain one active map row × one `lang`; key (`source_name`, `map_type`, `enum_map_value`, `enum_group_code`, `enum_code`, `lang`); `is_category` is a non-key computed column (`model-design.md` §Keys, §Columns → Dictionary).
+- First-load totals (`model-design.md` §Row counts): `amenity` 336 values / 1,008 rows; `amenity_map_source` 812 (254 + 300 + 216 + 42); `policy` 168 / 504; `slv_ref_dictionary_amenities` 2,436 = (378 `is_category = true` + 434 `is_category = false`) map rows × 3 `lang`. The dictionary total assumes every seed row is active, every map row joins one value per `lang`, and nothing is quarantined; the seed script asserts the first two.
 
 ## 6. Selected design and alternatives
 
 ### 6.1 Master pipeline
 
-One Data Pipeline, `[PROPOSED]` name `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00` (Q2), concurrency 1, own schedule, parameters `p_full_reload` (bool, default false) and `p_tables` (default all three). It contains no notebook. For each table, sequentially:
+`PL_VV_TRANSFORM_PM_TO_SILVER_FL_00` (D-89): concurrency 1, every 30 minutes plus manual trigger, parameters `p_full_reload` (bool, default false) and `p_tables` (default all three). No notebook. For each table, sequentially:
 
-1. `Lookup_WM`: SQL analytics endpoint of `lh_vv_silver`: `SELECT MAX(updated_at) FROM dbo.slv_pm_<t>`. `lower` = that value − 10 minutes; NULL when the table is empty or `p_full_reload` is true (D-63).
-2. Idle-skip guard (Q1): `Lookup_SRC_FP` on the portal and `Lookup_L1_FP` on the endpoint compute (`count(*)`, `max(updated_at)`, sum of `updated_at` in epoch microseconds) over `updated_at >= lower`; the L1 side is restricted to the batch with the greatest `_loaded_at`. Equal → skip steps 3–4 for this table.
-3. `Copy_BRZ`: portal query `SELECT <explicit columns> FROM <t> WHERE updated_at >= lower` (no filter when `lower` is NULL); sink `brz_pm_<t>`, append; additional columns `_loaded_at` = pipeline trigger time, `_pipeline_run_id` = `@pipeline().RunId`, `_watermark_from` = `lower` (D-74). Explicit column mapping (D-53).
+1. `Lookup_WM`: SQL analytics endpoint of `lh_vv_silver`: `SELECT MAX(updated_at) FROM dbo.slv_pm_<t>`. `lower` = that value − 10 minutes; NULL when the table is empty or `p_full_reload` is true (D-63). The pipeline treats the endpoint value as UTC and formats `lower` for the portal as a `timestamptz` literal with microseconds and explicit offset, for example `'2026-12-08T09:30:00.123456+00:00'::timestamptz` (I13). A zone-less literal would be read in the session `TimeZone`.
+2. Idle-skip guard (D-88): `Lookup_SRC_FP` on the portal and `Lookup_L1_FP` on the endpoint compute (`count(*)`, `max(updated_at)`, sum of `updated_at` in epoch microseconds) over `updated_at >= lower`; the L1 side reads only the batch with the greatest `_loaded_at`. Equal → skip steps 3–4 for this table.
+3. `Copy_BRZ`: `SELECT <explicit columns> FROM <t> WHERE updated_at >= '<lower>'::timestamptz` with the literal of step 1 (no filter when `lower` is NULL); sink `brz_pm_<t>`, append; additional columns `_loaded_at`, `_pipeline_run_id`, `_watermark_from` (D-74). Explicit column mapping (D-53).
 4. `Copy_L1`: source Lakehouse table `brz_pm_<t>` (whole table, not the SQL endpoint), sink `slv_pm_<t>`, overwrite.
 
 | Decision | Selected | Alternative | Why |
 |---|---|---|---|
-| Watermark storage | Derived from `slv_pm_<t>` | Row in `ctrl_mng_watermark` | A pipeline cannot write a Delta ctrl table without a Spark notebook; a new row type would give `watermark_value` a filtering role that `CTRL_TABLES_CONTEXT.md` §4 denies. Derived state commits atomically with the data and heals itself. Reset = `p_full_reload`. A stale endpoint returns an older maximum, which only widens the read. |
-| Watermark source table | L1 | Bronze | If `Copy_L1` fails after `Copy_BRZ`, L1 still shows the old maximum and old batch, so the next run copies again. With bronze as source, L1 would stay stale until the next portal edit. |
-| L1 load | Full overwrite from the bronze Lakehouse table | Append of the new batch through the SQL endpoint | The endpoint can lag a fresh append; overwrite is idempotent and matches D-38 ("as Full Load"). Cost grows with bronze size, which the guard bounds. |
-| Dictionary build | Two `RECOMPUTE` nodes in `PL_VV_TRANS_SLV_TO_ENR_15M` | Notebook activity in the master pipeline; separate recompute flow | `build_dag` forbids a fast flow reading a node of a slower flow (`CTRL_TABLES_CONTEXT.md` §3). Inside the 15M flow the nodes get the flow lock, edge mailboxes (they run only when an L1 version changes), `row_hash` MERGE, soft delete, `ctrl_log_table_run`, and `ctx.input` live-only reads. The master pipeline needs no Spark session. |
-| Bad map data | Quarantine the offending rows in the dictionary node, write the rest, log counts | Fail the node | A portal typo must not stop POI processing for every sector. Structural faults still fail (§12). |
+| Watermark storage | Derived from `slv_pm_<t>` | Row in `ctrl_mng_watermark` | A pipeline cannot write a Delta ctrl table without Spark; derived state commits with the data and heals itself. Reset = `p_full_reload`. A stale endpoint returns an older maximum, which only widens the read. |
+| Watermark source | L1 | Bronze | If `Copy_L1` fails after `Copy_BRZ`, L1 still shows the old maximum, so the next run copies again. |
+| L1 load | Full overwrite from the bronze Lakehouse table | Append through the SQL endpoint | The endpoint can lag a fresh append; overwrite is idempotent and matches D-38. The guard bounds growth. |
+| Literal form of `lower` | Explicit UTC offset, microseconds | Zone-less literal | A zone-less or shifted value can put `lower` after the true portal maximum; every Copy then reads 0 rows and edits never arrive until `p_full_reload`. |
 
-Without the guard, D-63 re-reads on every run all rows within 10 minutes of the maximum. After the seed all rows of a table share that window, so each run appends the whole table (1,008 + 812 + 504 rows) until the first later edit of that table; `policy` may never be edited. The guard removes idle appends and keeps the overlap on every real load.
+Consequences are separate: lost microseconds make the guard never match (growth only); a UTC shift breaks the filter (data stops arriving). See V2 in §17.
 
-### 6.2 Dictionary nodes
+### 6.2 Dictionary node
 
-Inputs by role: `slv_pm_amenity`, `slv_pm_amenity_map_source` (non-node tables, read as-is by `ctx.input`, so portal `updated_at` is available). Build:
+One `RECOMPUTE` node, `NB_SLV_REF_DICTIONARY_AMENITIES`, target `slv_ref_dictionary_amenities`. Inputs `slv_pm_amenity`, `slv_pm_amenity_map_source` through `ctx.input`. Build:
 
-1. Latest version per portal key ((`amenity_id`, `lang`); `enum_map_id`): order `updated_at` DESC, `_loaded_at` DESC, `_pipeline_run_id` DESC. Rows equal on key and `updated_at` with different content are counted as `version_conflict` (portal invariant D-27 broken); the later load wins.
-2. Completeness gate (I9), before any filter.
+1. Latest version per portal key ((`amenity_id`, `lang`); `enum_map_id`): order `updated_at` DESC, `_loaded_at` DESC, `_pipeline_run_id` DESC. Rows equal on key and `updated_at` with different content are counted `version_conflict`; the later load wins.
+2. Completeness gate (I9), before any filter: every `enum_map_id` and (`amenity_id`, `lang`) of a live dictionary row must exist in L1.
 3. Keep `is_active = true` on both sides (D-45).
 4. Inner join on (`enum_group_code`, `enum_code`); one row per `lang`.
-5. Split by the D-35 set (D-42). Quarantine, then write by `row_hash` MERGE.
+5. Compute `is_category` = `enum_group_code` in the D-35 set. No split.
+6. Quarantine (§12): the map-row-joins-several-values rule on all rows; the two single-place-type rules on `is_category = true` rows only (`model-design.md` §Keys).
+7. Compute the metrics of §13 on the rows to be written, including `sector_label_conflicts`.
+8. One `row_hash` MERGE; rows no longer in the result are soft-deleted. `is_category` is part of the hashed content, so a change of the D-35 set updates rows on the next run.
 
-Edges added on `PL_VV_TRANS_SLV_TO_ENR_15M`: each of the two L1 tables → each dictionary (4 edges); `slv_ref_dictionary_place_type` → `slv_poi_entity_non_enrich`; `slv_ref_dictionary_amenities` → `slv_poi_amenity`. The two old `ref_dictionary_*` edges are set inactive at cutover. Resulting order: dictionaries → `slv_poi_entity_non_enrich` → `slv_poi_amenity` → `gld_enr_poi_info`.
+Edges on `PL_VV_TRANS_SLV_TO_ENR_15M` (four): `slv_pm_amenity` → dictionary; `slv_pm_amenity_map_source` → dictionary; dictionary → `slv_poi_entity_non_enrich`; dictionary → `slv_poi_amenity`. The edges of the two old `ref_dictionary_*` tables go inactive at cutover. Resulting order: dictionary → `slv_poi_entity_non_enrich` → `slv_poi_amenity` → `gld_enr_poi_info`.
+
+| Decision | Selected | Alternative | Why |
+|---|---|---|---|
+| Number of dictionaries | One table, `is_category` flag (D-96) | Two tables split by the D-35 set (round 1) | One MERGE commits place type and amenity rows together, so consumers never see one half updated; the sector label has one source; four edges instead of six. Cost: every consumer must filter `is_category` (I11), and a place-type-only change also wakes `slv_poi_amenity` (and the reverse); that recompute ends 0 / 0 / 0. |
+| Where the D-35 set lives | Dictionary node only | Portal column; repeated in consumers | Locked by D-96. One code location; consumers cannot drift. Limit stated in I8. |
+| Where the node runs | `RECOMPUTE` node in the 15M flow | Notebook in the master pipeline; separate flow | `build_dag` forbids a fast flow reading a node of a slower flow (`CTRL_TABLES_CONTEXT.md` §3); in the flow the node gets the lock, mailboxes, MERGE, soft delete and `ctrl_log_table_run`. |
+| Bad map data | Quarantine offending rows, write the rest, log counts | Fail the node | A portal typo must not stop POI processing for every sector. Structural faults still fail (I9). |
+| Sector label | Reduction in the consumer: `min(business_sector)` per (`business_sector_code`, `lang`) over all live rows (D-97) | Separate sector table; label taken from any matching row | Locked by D-97. No new table or key; one row per pair, so the join cannot fan out; same dictionary state gives the same label. `min` is the Spark binary string order, not a locale collation. |
 
 ### 6.3 Consumers
 
-Change list: `model-design.md` §Consumer impact at column level, D-50, D-54, D-70, D-71, D-77, D-78, D-80, D-85. Architectural rules on top:
+Change list at column level: `model-design.md` §Downstream tables (lookup inputs) and §Consumer impact at column level. Architectural rules on top:
 
-- Normalization stays in the consumer (D-44). The google source value `sgm` is mapped to `google` before the lookup (D-12).
-- `NB_SLV_POI_AMENITY` deduplicates to the I7 key after the lookup (two parking keys map to one value).
-- `NB_ENR_POI_INFO` keeps `slv_poi_amenity` as an input only if it still reads a column other than `poi_id`; otherwise the edge is removed in the implementation task.
-- Consumers keep their own duplicate-key `QualityGateError` as defence; with quarantine upstream it should not fire.
+- All four lookup branches read `slv_ref_dictionary_amenities` with the `is_category` filter of I11; none reads `slv_pm_*`.
+- `NB_SLV_POI_ENTITY_NON_ENRICH`: one dictionary input. From it the node derives (a) the place type rows (`is_category = true`), and (b) the sector-label relation of I12, aggregated before it is joined to POIs. Unmatched POI: `business_category_code` = POI `business_sector_code`; `business_category` = sector label at `lang = 'en'`; sector without a label: the branch's current fallback (`other` / `other`) (D-92). The partner path codes come from the `is_category = true` rows of the POI's sector (D-80, D-91 b, D-94).
+- A lookup of another language by `business_category_code` + `lang` (D-82) filters `is_category = true` and takes distinct (`enum_code`, `lang`, `enum_label`); for a fallback code it uses the sector label of I12.
+- Normalization stays in the consumer (D-44). Source `sgm` is mapped to `google` before the lookup (D-12).
+- `NB_SLV_POI_AMENITY` deduplicates to the I7 key after the lookup.
+- `NB_ENR_POI_INFO` keeps `slv_poi_amenity` as input only if it still reads a column other than `poi_id`.
+- Consumers keep their own duplicate-key `QualityGateError` as defence.
+- Not locked, left to the implementation task: behaviour when a sector has more than one distinct (`category_group_code`, `enum_group_code`) pair among its partner `is_category = true` rows. Today each sector has one (`business_category_gg.json` → `sectors`; seed assertion).
 
 ## 7. Ordering
 
-- Inside one table: bronze before L1. Tables are independent; a map row may arrive before its value (logged as orphan, resolves on the next load).
-- Master pipeline and the 15M flow are not coordinated. A node reads pinned Delta versions (`read_at`), so an L1 overwrite during a flow run is seen on the next run.
-- Worst-case portal → `apps` latency = master interval + 15 min + gold interval (`PL_VV_TRANS_SLV_TO_GLD_1H`) + gold → `apps` transfer.
+- Inside one table: bronze before L1. Tables are independent; a map row may arrive before its value (counted as orphan, resolves on the next load).
+- Master pipeline and the 15M flow are not coordinated. A node reads pinned Delta versions, so an L1 overwrite during a flow run is seen on the next run.
+- Inside one flow run the dictionary commits before both consumers read it; both consumers read the same dictionary version.
+- Worst-case portal → gold latency about 30 + 15 + 60 minutes, plus the gold → `apps` transfer (D-89).
 - Version order is portal `updated_at` (UTC, D-46), never Fabric time.
 
 ## 8. Transaction and commit boundaries
@@ -208,55 +212,59 @@ Change list: `model-design.md` §Consumer impact at column level, D-50, D-54, D-
 | Boundary | Atomic unit | Failure in between |
 |---|---|---|
 | Portal seed (D-23) | One transaction for the whole `.sql` file | Nothing visible to Fabric |
-| Portal edit | One row (D-46); a new value is three `lang` rows plus map rows | A load may see part of a value; the next load completes it |
+| Portal edit | One row (D-46); a new value is three `lang` rows plus map rows; a sector-label edit is one row at a time | A load may see part of a value or two labels for one sector; the next load completes it; I12 keeps the label single-valued meanwhile |
 | `Copy_BRZ` | One Delta append | No commit, or the batch is in bronze only |
-| `Copy_L1` | One Delta overwrite `[VERIFY single commit]` | L1 keeps its previous version; watermark and guard still point at the old batch |
-| Dictionary node | One MERGE per dictionary | Previous dictionary stays; edge not advanced; node reruns |
+| `Copy_L1` | One Delta overwrite (V1) | L1 keeps its previous version; watermark and guard still point at the old batch |
+| Dictionary node | One MERGE for the whole dictionary | Previous dictionary stays; edges not advanced; node reruns |
 | Consumers | Existing node MERGE | Unchanged |
 
-There is no cross-table transaction. Every boundary is safe to repeat.
+No cross-table transaction. Every boundary is safe to repeat.
 
 ## 9. Idempotency
 
-- Bronze: repeating a load adds duplicate versions; effect is nil after step 1 of §6.2.
-- L1 overwrite and dictionary MERGE: same input → same table; node reports 0 / 0 / 0 and no new target version, so consumers do not recompute.
-- Seed script: guarded by business-key uniqueness (`amenity_hash`, `policy_hash`, D-66 key); a second run fails on the constraints and changes nothing.
+- Bronze: a repeated load adds duplicate versions; nil effect after step 1 of §6.2.
+- L1 overwrite and dictionary MERGE: same input → same table; the node reports 0 / 0 / 0 and no new target version, so consumers do not recompute.
+- Sector label: a pure function of the live dictionary rows.
+- Seed script: guarded by `amenity_hash`, `policy_hash` and the D-66 key; a second run fails on the constraints and changes nothing.
 
 ## 10. Concurrency
 
 - Master pipeline concurrency 1; no ctrl lock needed because it writes no node table.
-- Dictionary nodes and consumers run under `wm_flow__PL_VV_TRANS_SLV_TO_ENR_15M`.
-- Portal writers during a Copy: PostgreSQL gives one statement snapshot per table; a transaction still open with an older `updated_at` is covered by the 10-minute overlap.
-- The two legacy init notebooks are hand-run and read the dictionary live rows only.
+- Dictionary node and consumers run under `wm_flow__PL_VV_TRANS_SLV_TO_ENR_15M`.
+- Portal writers during a Copy: one statement snapshot per table; a transaction committing late with an older `updated_at` is covered by the 10-minute overlap.
+- The two legacy init notebooks are hand-run and read live dictionary rows with `is_category = false`.
 
 ## 11. Retry and recovery
 
-- Copy activities: activity retry (2, 60 s). The scheduled next run repeats the same window because the watermark did not move.
-- Row missed outside the overlap (commit more than 10 minutes late): not detected; recovered by the next edit of that row or by `p_full_reload = true` (accepted by D-63).
-- Bronze or L1 dropped: `p_full_reload = true` reloads current portal state; version history is lost, dictionaries are unaffected.
-- Dictionary node failed on I9: fix L1 (rerun the master pipeline), then the node reruns on the next flow or with `p_force_nodes`.
+- Copy activities: retry 2, 60 s. The next scheduled run repeats the same window because the watermark did not move.
+- Row committed more than 10 minutes after its `updated_at`: not detected; recovered by the next edit of that row or `p_full_reload = true` (accepted, D-63).
+- Shifted or zone-less `lower` (I13 broken): Copy reads 0 rows on every run; recovery is to fix the expression and run `p_full_reload = true`. Prevented by V2 before the first incremental run.
+- Bronze or L1 dropped: `p_full_reload = true` reloads the current portal state; version history is lost, the dictionary is unaffected.
+- Dictionary node failed on I9: rerun the master pipeline, then the node reruns on the next flow or with `p_force_nodes`.
 
 ## 12. Partial failure
 
 | Case | Behaviour |
 |---|---|
-| Portal or connection down | Master pipeline fails; L1 and dictionaries keep last state; POI flows continue |
+| Portal or connection down | Master pipeline fails; L1 and dictionary keep last state; POI flows continue |
 | Bronze written, L1 not | Self-heals on the next run (§6.1) |
-| L1 empty or missing known keys | I9 gate: `QualityGateError`, no soft delete. Whether NB_00 skips descendants of a failed node is `[VERIFY]` (`NB_00_ORCHES_SLV_TO_GLD.md`); if it does, POI nodes pause until L1 is repaired |
+| L1 empty or missing keys of live dictionary rows | I9 gate: `QualityGateError`, no soft delete. NB_00 handling of descendants: V5 |
 | Map row whose (`enum_group_code`, `enum_code`) has no active value in a `lang` | Dropped by the inner join; counted `orphan_map_rows` |
-| Map row joining more than one value row for a `lang` | Quarantined; counted |
-| Google `gg_type` value resolving to more than one place type | All rows of that value quarantined; counted; affected POIs fall to the unmatched behaviour (Q5) |
-| Partner value resolving to more than one `enum_code` within (sector, `enum_group_code`) | Same |
-| Value deactivated | Dictionary rows soft-deleted → `slv_poi_amenity` → `gld_srv_poi_amenity` → `apps.srv_poi_amenity` rows get `deleted_at` on their next recompute and transfer; the API already filters `deleted_at` (D-45). No DROP |
-| Place type deactivated | POIs of that type become unmatched on the next recompute |
+| Map row joining more than one value row for a `lang` (any `is_category`) | Quarantined; counted |
+| Google `gg_type` value resolving to more than one place type among `is_category = true` rows | All `is_category = true` rows of that value quarantined; counted; affected POIs take the D-92 fallback. An `is_category = false` row with the same `enum_map_value` is neither counted nor quarantined |
+| Partner value resolving to more than one `enum_code` within (`business_sector_code`, `enum_group_code`) among `is_category = true` rows | Same |
+| One sector has more than one `business_sector` label in a `lang` | Not quarantined; I12 picks `min`; counted `sector_label_conflicts` |
+| Consumer omits the `is_category` filter | Design fault, not a data fault: caught by the consumer's duplicate-key `QualityGateError` or by the reconciliation of cutover step 4 |
+| Value deactivated | Dictionary rows soft-deleted → `slv_poi_amenity` → `gld_srv_poi_amenity` → `apps.srv_poi_amenity` get `deleted_at` on their next recompute and transfer (D-45). No DROP |
+| Place type deactivated | POIs of that type take the D-92 fallback on the next recompute |
 
-Accepted residual: a legitimate mass deactivation and an operator mistake look the same; no percentage threshold is set because no evidence supports a number. `deactivated_rows` exposes it.
+Accepted residual: a legitimate mass deactivation and an operator mistake look the same; no threshold is set because no evidence supports a number. `deactivated_rows` exposes it.
 
 ## 13. Observability
 
-- Master pipeline: Fabric run history and failure alert; per row `_loaded_at`, `_pipeline_run_id`, `_watermark_from`. It writes no `ctrl_log_*` row (no Spark). Idle runs leave no data trace, so freshness is judged from run status.
-- Dictionary nodes: `ctrl_log_table_run` (`inserted_rows`, `updated_rows`, `deactivated_rows`, `qg_json`). `qg_json` metrics: `l1_rows`, `l1_duplicate_versions`, `version_conflict`, `orphan_map_rows`, `inactive_rows`, `quarantined_rows` by rule, `l1_max_updated_at`.
-- Consumers: unmatched raw values by source and sector (D-48), NULL-sector POIs, `vehicle_types` arrays longer than one (D-85), keys outside the POI's sector (D-84).
+- Master pipeline: Fabric run history and failure alert; per row `_loaded_at`, `_pipeline_run_id`, `_watermark_from`. No `ctrl_log_*` row. Idle runs leave no data trace; freshness is judged from run status.
+- Dictionary node: `ctrl_log_table_run` (`inserted_rows`, `updated_rows`, `deactivated_rows`, `qg_json`). `qg_json` metrics: `l1_rows`, `l1_duplicate_versions`, `version_conflict`, `orphan_map_rows`, `inactive_rows`, `quarantined_rows` by rule, `l1_max_updated_at`, `category_rows`, `amenity_rows`, and `sector_label_conflicts` = number of (`business_sector_code`, `lang`) pairs with more than one distinct `business_sector` among the rows written (D-97; name fixed here).
+- Consumers: unmatched raw values by source and sector (D-48), POIs on the D-92 fallback, NULL-sector POIs, `vehicle_types` arrays longer than one (D-85), keys outside the POI's sector (D-84).
 
 ## 14. Security
 
@@ -265,43 +273,47 @@ Accepted residual: a legitimate mass deactivation and an operator mistake look t
 
 ## 15. Rollout, rollback, forward recovery
 
-This task: Main rewrites two files. Rollback = restore the two files from Git.
+This task: Main edits `amenity_design.md`. Rollback = restore the file from Git.
 
-Implementation task (the design files state this order; `runtime-runbook.md` there carries the steps, `AGENTS.md` §8):
+Implementation task (the design file states this order; its `runtime-runbook.md` carries the steps, `AGENTS.md` §8):
 
 1. Portal DDL and seed (D-23) with the assertions of §17.
-2. One DEV copy to record lakehouse types (D-74); resolve the `[VERIFY]` list.
-3. DDL for `brz_pm_*`, `slv_pm_*`, dictionaries; deploy the master pipeline; first run reads everything.
-4. Build both dictionaries with their consumer edges inactive; reconcile against the old dictionaries (place type per POI, amenity rows per POI). Stop for user review.
+2. One DEV copy to record lakehouse types (D-74); resolve the `[VERIFY]` list; V2 must pass before the first incremental run.
+3. DDL for `brz_pm_*`, `slv_pm_*`, `slv_ref_dictionary_amenities`; deploy the master pipeline; first run reads everything.
+4. Build the dictionary with its two consumer edges inactive; reconcile against the old dictionaries (`is_category = true` rows against place type per POI, `is_category = false` rows against amenity rows per POI). Stop for user review.
 5. Stop the schedules of the 15M and gold flows; wait until `wm_flow__*` locks are free.
-6. Deploy consumer notebooks; switch edges; recreate the tables whose key or columns shrink (`slv_poi_amenity`, `gld_srv_poi_amenity`, `apps.srv_poi_amenity`; column drops on `slv_poi_entity_non_enrich`, `gld_enr_poi_info`) and delete their `wm_e__` rows. `apps.srv_poi_amenity` changes together with the API release (D-17); this is a hard dependency.
+6. Deploy consumer notebooks; switch edges; recreate the tables whose key or columns change (`slv_poi_amenity`, `gld_srv_poi_amenity`, `apps.srv_poi_amenity`; column changes on `slv_poi_entity_non_enrich`, `gld_enr_poi_info`, `gld_srv_poi_info`, `apps.srv_poi_info`) and delete their `wm_e__` rows. `apps.srv_poi_amenity` changes together with the API release (D-17): hard dependency.
 7. Run the flows; verify; rerun the two legacy init notebooks (D-19).
-8. Retire `ref_dictionary_*` only after verification.
+8. Retire `ref_dictionary_amenities` and `ref_dictionary_place_type` only after verification.
 
-Rollback before step 8: redeploy the previous notebooks, reactivate the old edges, recreate the old-shape tables, let `RECOMPUTE` rebuild from silver L1. Forward recovery: fix the map or value in the portal, or the node, and rerun; no table is hand-edited.
+Rollback before step 8: redeploy the previous notebooks, reactivate the old edges, recreate the old-shape tables, let `RECOMPUTE` rebuild from silver. Forward recovery: fix the map or value in the portal, or the node, and rerun; no table is hand-edited.
 
 ## 16. Implementation plan (this task)
 
-1. Main records the answers to §18 in `decision.md`.
-2. Main rewrites `amenity_design.md` to the outline of the Main brief (boundary, portal tables, code rule, load flow, dictionaries, lookup rules, downstream and consumers, operations, cutover, seed and counts, Portal backlog).
-3. Main rewrites `policy_design.md` to one table `policy` (D-13, D-15, D-24, D-31, D-47, D-55, D-57, D-72) and refers to `amenity_design.md` for the load flow.
-4. Review gate (`sql-data-reviewer`, EX-REVIEW).
+1. Main applies the round 2 edit list of the Main brief to `amenity_design.md` (§1, §6 commit table, §7 to §11, §13).
+2. Main removes the SQL-002 entry from `decision.md` → `Sai lệch so với kiến trúc`, because §6.1 and §17 here now carry the same text as the design file.
+3. Document checks of the Main brief; `vv.py verify`; review round 2 (`sql-data-reviewer`, EX-REVIEW).
 
-`business_category_gg.json` needs no further edit (D-76 done).
+`policy_design.md` and `business_category_gg.json` need no change in round 2.
 
 ## 17. Verification
 
 Tests: Not applicable: no executable code changes in this task.
 
-Document checks: listed in the Main brief. Seed assertions the design files must require from the D-23 script: zero duplicate `amenity_hash`, `policy_hash`, and D-66 key; one `amenity_id` per value across three `lang`; every map row joins exactly one value per `lang`; each google place type value and each partner (sector, group, value) resolves to one `enum_code`; totals of §5.
+Document checks: listed in the Main brief.
 
-`[VERIFY]` list for the implementation task (recorded in the design, not needed for this task): V1 Copy overwrite to a Lakehouse table is one Delta commit and keeps the table id; V2 `timestamptz` keeps microseconds and UTC through Copy and the SQL endpoint (otherwise the guard never matches and only growth is affected); V3 Lakehouse-table Copy source reads the Delta table directly; V4 additional columns on a Lakehouse sink; V5 NB_00 handling of descendants of a failed node; V6 library hook for the I9 gate (it compares L1 keys with live target rows); V7 the gold → `apps` transfer carries `deleted_at` and supports the new key (mechanism not found in the files read).
+Seed assertions the design file must require from the D-23 script: zero duplicate `amenity_hash`, `policy_hash`, and D-66 key; one `amenity_id` / `policy_id` per value across three `lang`; every map row joins exactly one value per `lang`; each google place type value and each partner (sector, group, value) resolves to one `enum_code`; one (`category_group_code`, `enum_group_code`) place type pair per sector; totals of §5.
+
+`[VERIFY]` list for the implementation task (recorded in the design, not needed for this task):
+
+- V1: Copy overwrite to a Lakehouse table is one Delta commit and keeps the table id.
+- V2: `timestamptz` keeps microseconds and UTC through Copy and the SQL endpoint. Lost microseconds: the guard never matches, only bronze growth. UTC shift: `lower` is wrong and may sit after the true portal maximum, Copy reads 0 rows on every run, and portal edits do not reach bronze or L1 until `p_full_reload = true`. V2 must pass before the first incremental run. Pass criterion: after one load, `MAX(updated_at)` of `slv_pm_<t>` read through the SQL endpoint equals `max(updated_at)` of the portal table, both compared in UTC.
+- V3: Lakehouse-table Copy source reads the Delta table directly.
+- V4: additional columns on a Lakehouse sink.
+- V5: NB_00 handling of descendants of a failed node.
+- V6: library hook for the I9 gate (compares L1 keys with the live rows of the one dictionary).
+- V7: the gold → `apps` transfer carries `deleted_at` and supports the new key.
 
 ## 18. Open questions for the user
 
-1. Idle-skip guard. D-63 makes every run re-read the last 10 minutes; after the seed that is the whole table on every run. Example: hourly schedule, no portal edit → about 55,000 duplicate rows per day in bronze and L1. Recommendation: accept the guard of §6.1 (skip the copy when the portal window is identical to the last loaded batch). Alternative: no guard, accept the growth.
-2. Master pipeline name and schedule. Example: `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00`, every 30 minutes → worst case about 30 + 15 + 60 minutes plus the `apps` transfer. Recommendation: that name, 30 minutes, plus manual trigger.
-3. Source code `pm`. `02_NAMING_CONVENTION.md` §1 reserves `slv_pm_` `[PROPOSED]` for "POI management"; D-39 and D-56 use it for portal master. Recommendation: `pm` means portal master; the implementation task updates the convention and the POI-management proposal takes another code.
-4. `model-design.md` is older than D-66 to D-87, while the acceptance criteria require it to match. Two model points are not in the ledger: (a) dictionary key = D-66 key × `lang` (§5); (b) `slv_ref_dictionary_place_type` has no `category_group_code`, which the D-80 path `<category_group_code>.[classification.]<enum_group_code>` needs unless nine paths are pinned in the notebook. Recommendation: accept (a); add `category_group_code` for (b); rerun `python scripts/vv.py run-author 20261204-amenity-place-type-design-lock --kind model` so the file matches the ledger.
-5. Unmatched POI. D-87 says such a POI "has no place type"; today the google branch writes `other` / `other` / `Other`. Recommendation: keep each branch's current fallback and set `business_category_code` NULL.
-6. A14 (`serves_meals`): `map_type` is not stated. F-02 lists it as a leaf key with zero POIs at `true`. Recommendation: `gg_bool`.
+None. Round 1 Q1–Q6 are closed by D-88 to D-93; review round 1 by D-96, D-97 and the SQL-002 disposition.

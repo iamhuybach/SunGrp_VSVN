@@ -1,134 +1,112 @@
-# Thiết kế bảng policy
+# Thiết kế master data policy
 
-Nguồn: 11 file JSON schema trong `amentity 2/amentity/`. Đây là **từ điển** chính sách khai báo trong schema, chưa gắn với POI nào. Cách đặt mã giống tài liệu `amenity_design.md`.
+Tài liệu chuẩn cho master data policy. Đầu vào của task implement sau. Quyết định và lịch sử nằm ở `.ai/tasks/20261204-amenity-place-type-design-lock/decision.md`.
+
+Nguồn seed: key `policies` của 10 file JSON và key `destination_regulations` của `other.json` trong `docs/context/master-data-amentity/amentity/` (giữ nguyên, kể cả tên file `accomodation.json`). Đây là **từ điển** chính sách khai báo trong schema, chưa gắn với POI nào. Giá trị policy theo từng POI xử lý trên Fabric ở task khác (D-15, D-26).
+
+Policy dùng chung quy ước với `amenity_design.md` (portal sinh khóa, `updated_at` UTC, không xóa cứng, `is_active`) và chung pipeline nạp (mục 6).
 
 ## 1. Mô hình
 
-Policy khác amenity ở chỗ phần lớn field không có enum: là bool (`pet_allowed`), số (`table_hold_time_minutes`), giờ (`check_in_time`) hoặc chuỗi. Vì vậy tách hai cấp: **field** và **giá trị enum của field**. Mỗi cấp có một bảng mã và một bảng nhãn đa ngôn ngữ.
+Một bảng PostgreSQL của Web Portal, gộp mã và nhãn (D-13, D-47):
 
 | Bảng | Giữ gì | Grain | PK |
 |---|---|---|---|
-| `policy_field` | Mã field và quy tắc nhập | Một field policy | `policy_field_id` |
-| `policy_field_i18n` | Nhãn ngành, nhóm, field | Một field × một `lang` | (`policy_field_id`, `lang`) |
-| `policy_enum` | Mã giá trị enum | Một giá trị enum của một field | `policy_enum_id` |
-| `policy_enum_i18n` | Nhãn giá trị enum | Một giá trị × một `lang` | (`policy_enum_id`, `lang`) |
+| `policy` | Mã và nhãn của field policy và của giá trị enum | Một `policy_code` × một `lang` | (`policy_id`, `lang`) |
 
-Quan hệ:
+- `policy_id` là UUID ngẫu nhiên, dùng chung cho mọi `lang` của cùng giá trị; script seed sinh và ghi tường minh cho cả 3 dòng `lang` (D-73).
+- `policy_hash` là băm khóa nghiệp vụ, UNIQUE (D-72).
+- Policy không có bảng map và không có bảng từ điển; bảng dừng ở silver L1 trên Fabric (mục 6).
 
-```text
-policy_field 1 ── n policy_field_i18n
-policy_field 1 ── n policy_enum 1 ── n policy_enum_i18n   (chỉ field có has_enum = true)
-```
-
-Số dòng: `policy_field` **108**, `policy_field_i18n` **324**, `policy_enum` **81**, `policy_enum_i18n` **243**.
+Phần lớn field policy không có enum: là bool (`pet_allowed`), số (`table_hold_time_minutes`), giờ (`check_in_time`) hoặc chuỗi. Bảng không lưu kiểu, quy tắc nhập hay giá trị mặc định của field (D-15) và không lưu giá trị true/false của field boolean: mỗi field boolean là một `policy_code` (D-24).
 
 ```sql
--- Danh sách field policy của F&B kèm giá trị enum, tiếng Việt
-SELECT f.policy_group_code, f.policy_field_code, f.data_type, fi.policy_field,
-       e.policy_code, e.enum, ei.policy
-FROM policy_field f
-JOIN policy_field_i18n fi ON fi.policy_field_id = f.policy_field_id AND fi.lang = 'vi'
-LEFT JOIN policy_enum e ON e.policy_field_id = f.policy_field_id
-LEFT JOIN policy_enum_i18n ei ON ei.policy_enum_id = e.policy_enum_id AND ei.lang = 'vi'
-WHERE f.business_sector = 'f_n_b'
-ORDER BY f.policy_group_code, f.policy_field_code, e.sort_order;
+-- Danh sách policy của F&B, tiếng Việt, theo thứ tự hiển thị
+SELECT policy_group_code, group_policy_code, policy_code, enum, policy
+FROM policy
+WHERE business_sector_code = 'f_n_b' AND lang = 'vi' AND is_active
+ORDER BY policy_group_code, group_policy_code, sort_order NULLS FIRST, policy_code;
 ```
 
 ## 2. Phạm vi lấy từ file
 
 Bảng lấy **key thứ 3** (`policies`) của 10 file. `other.json` không có key `policies`; chỉ lấy key `destination_regulations`. Key `category` (key 1) chỉ cho nhãn ngành.
 
-**Bỏ khỏi bảng:**
+**Không nạp (D-15):**
 
 - `operating_hours` và `holiday_exceptions` của `attraction`, `f_n_b`, `shopping_n_retail`, `spa_n_wellness`, `vehicle_rental`, `other` (151 field). Giờ mở cửa và ngày đặc biệt của partner đã được lấy vào `slv_poi_entity_non_enrich`.
 - `f_n_b.menu` (key 4).
 
-**Quy tắc cấp key:** chỉ giữ 2 cấp dưới `category_group_code`:
+**Quy tắc cấp key:** chỉ giữ 3 cấp mã dưới `category_group_code`:
 
 - `policy_group_code` = key ngay dưới `policies`.
-- `policy_field_code` = key cuối chứa giá trị.
-- Các cấp ở giữa (`penalty`, `rules`, `item`, `items`) bị bỏ. Field nằm trong mảng object được đánh dấu `is_repeated = true`.
+- `group_policy_code` = key cuối chứa giá trị (field).
+- `policy_code` = field (field không có enum) hoặc giá trị enum của field (mục 4).
+- Các cấp ở giữa (`penalty`, `rules`, `item`, `items`) bị bỏ. Chấp nhận mất nhãn cấp giữa (D-15, D-22).
 - Field nằm ngay dưới `policies` (không có nhóm) dùng chính tên field làm `policy_group_code`. `other.destination_regulations` cũng vậy.
 
-| File | Key trong file | `policy_group_code` | `policy_field_code` |
+| File | Key trong file | `policy_group_code` | `group_policy_code` |
 |---|---|---|---|
-| `f_n_b` | `policies.house_rules.smoking_policy` | `house_rules` | `smoking_policy` |
-| `accomodation` | `policies.cancellation_policy.penalty.item.penalty_type` | `cancellation_policy` | `penalty_type` |
-| `tour_n_activities` | `policies.cancellation_policy.rules.items.penalty_percentage` | `cancellation_policy` | `penalty_percentage` |
-| `accomodation` | `policies.breakfast_policy` | `breakfast_policy` | `breakfast_policy` |
-| `other` | `destination_regulations` | `destination_regulations` | `destination_regulations` |
+| `f_n_b.json` | `policies.house_rules.smoking_policy` | `house_rules` | `smoking_policy` |
+| `accomodation.json` | `policies.cancellation_policy.penalty.item.penalty_type` | `cancellation_policy` | `penalty_type` |
+| `tour_n_activities.json` | `policies.cancellation_policy.rules.items.penalty_percentage` | `cancellation_policy` | `penalty_percentage` |
+| `accomodation.json` | `policies.breakfast_policy` | `breakfast_policy` | `breakfast_policy` |
+| `other.json` | `destination_regulations` | `destination_regulations` | `destination_regulations` |
 
-Đã kiểm tra: (`business_sector`, `category_group_code`, `policy_group_code`, `policy_field_code`) không trùng trên 108 field.
+Cùng một field key có thể nằm ở nhiều `policy_group_code` của một ngành (ví dụ `status` dưới 3 nhóm của `accommodation`), nên `policy_group_code` nằm trong khóa nghiệp vụ (D-72). Đã kiểm tra: (`business_sector_code`, `category_group_code`, `policy_group_code`, `group_policy_code`) không trùng trên 108 field.
 
-| File (`business_sector`) | `category_group_code` | Số field | Số field có enum | Số giá trị enum |
-|---|---|---|---|---|
-| `accomodation` | `policies` | 17 | 2 | 8 |
-| `attraction` | `policies` | 9 | 1 | 4 |
-| `event` | `policies` | 11 | 1 | 5 |
-| `f_n_b` | `policies` | 13 | 3 | 10 |
-| `other` | `destination_regulations` | 1 | 0 | 0 |
-| `shopping_n_retail` | `policies` | 9 | 3 | 15 |
-| `spa_n_wellness` | `policies` | 10 | 4 | 15 |
-| `tour_n_activities` | `policies` | 10 | 2 | 5 |
-| `transport_on_demand` | `policies` | 9 | 2 | 5 |
-| `transport_route_base` | `policies` | 9 | 0 | 0 |
-| `vehicle_rental` | `policies` | 10 | 3 | 14 |
-| **Tổng** | | **108** | **21** | **81** |
+| `business_sector_code` | `category_group_code` | Số field | Field không có enum | Field có enum | Giá trị enum | Giá trị (`policy_code`) |
+|---|---|---:|---:|---:|---:|---:|
+| `accommodation` | `policies` | 17 | 15 | 2 | 8 | 23 |
+| `attraction` | `policies` | 9 | 8 | 1 | 4 | 12 |
+| `event` | `policies` | 11 | 10 | 1 | 5 | 15 |
+| `f_n_b` | `policies` | 13 | 10 | 3 | 10 | 20 |
+| `other` | `destination_regulations` | 1 | 1 | 0 | 0 | 1 |
+| `shopping_n_retail` | `policies` | 9 | 6 | 3 | 15 | 21 |
+| `spa_n_wellness` | `policies` | 10 | 6 | 4 | 15 | 21 |
+| `tour_n_activities` | `policies` | 10 | 8 | 2 | 5 | 13 |
+| `transport_on_demand` | `policies` | 9 | 7 | 2 | 5 | 12 |
+| `transport_route_base` | `policies` | 9 | 9 | 0 | 0 | 9 |
+| `vehicle_rental` | `policies` | 10 | 7 | 3 | 14 | 21 |
+| **Tổng** | | **108** | **87** | **21** | **81** | **168** |
 
-## 3. Bảng `policy_field`
+Bảng `policy` lần đầu: 168 giá trị × 3 `lang` = **504** dòng.
 
-| # | Cột | Kiểu | NULL | Mô tả | Lấy từ key trong file |
-|---|---|---|---|---|---|
-| 1 | `policy_field_id` | STRING (UUID) | Không | Định danh field | `uuid_format(md5(concat_ws('\|', business_sector, category_group_code, policy_group_code, policy_field_code)))` |
-| 2 | `business_sector` | STRING | Không | Ngành | Tên file, bỏ `.json` |
-| 3 | `category_group_code` | STRING | Không | Mã nhóm lớn | Tên key 3 (`policies`); `other`: `destination_regulations` |
-| 4 | `policy_group_code` | STRING | Không | Mã nhóm chính sách | Key ngay dưới `policies`; field không có nhóm thì bằng `policy_field_code` |
-| 5 | `policy_field_code` | STRING | Không | Mã field | Key cuối chứa giá trị |
-| 6 | `data_type` | STRING | Không | Kiểu giá trị: `bool`, `int`, `string`, `datetime`, `array` | `type` (`boolean` ghi thành `bool`) |
-| 7 | `item_type` | STRING | Có | Kiểu phần tử khi `data_type = array` | `item_type` |
-| 8 | `is_required` | BOOLEAN | Không | Bắt buộc nhập | `required` = `required` |
-| 9 | `is_repeated` | BOOLEAN | Không | Field nằm trong mảng object, một POI có thể có nhiều bộ giá trị (ví dụ các bậc phạt hủy) | Có `item` / `items` trên đường dẫn |
-| 10 | `has_enum` | BOOLEAN | Không | Field có danh sách giá trị trong `policy_enum`. Field bool luôn `false` | Có `enum` và không phải bool |
-| 11 | `default_value` | STRING | Có | Giá trị mặc định, lưu dạng chuỗi (bool ghi `true` / `false`) | `default_value`; `tour_n_activities` dùng `default` |
-| 12 | `format` | STRING | Có | Định dạng hiển thị | `format` |
-| 13 | `validate_regex` | STRING | Có | Regex kiểm tra giá trị | `validate.regex` |
-| 14–18 | `row_hash`, `created_at`, `updated_at`, `deleted_at`, `ingestion_ts` | | | Cột kỹ thuật theo chuẩn repo | |
-
-## 4. Bảng `policy_field_i18n`
+## 3. Bảng `policy`
 
 | # | Cột | Kiểu | NULL | Mô tả | Lấy từ key trong file |
 |---|---|---|---|---|---|
-| 1 | `policy_field_id` | STRING (UUID) | Không | FK tới `policy_field` | |
-| 2 | `lang` | STRING | Không | Ngôn ngữ | Key `vi` / `en` / `ko` |
-| 3 | `business_category` | STRING | Không | Tên ngành | `category.<lang>` |
-| 4 | `category_group` | STRING | Có | Tên nhóm lớn. NULL ở `attraction` (file thiếu nhãn) | `policies.field_title.<lang>` |
-| 5 | `policy_group` | STRING | Không | Tên nhóm chính sách | `<policy_group_code>.field_title.<lang>` |
-| 6 | `policy_field` | STRING | Có | Tên field. NULL ở 4 field file thiếu nhãn (mục 10) | `<field>.field_title.<lang>` |
-| 7–11 | Cột kỹ thuật | | | | |
+| 1 | `policy_id` | `text` (UUID) | Không | Định danh giá trị, PK cùng `lang`; dùng chung cho 3 `lang` (D-47, D-73) | |
+| 2 | `lang` | `text` | Không | Ngôn ngữ, PK cùng `policy_id` | Key `vi` / `en` / `ko` |
+| 3 | `business_sector_code` | `text` | Không | Mã ngành, viết `accommodation` (D-18, D-57) | Tên file, bỏ `.json` |
+| 4 | `business_sector` | `text` | Không | Nhãn ngành (D-57) | `category.<lang>` |
+| 5 | `category_group_code` | `text` | Không | Mã nhóm lớn | `policies`; `other`: `destination_regulations` |
+| 6 | `category_group` | `text` | Có | Nhãn nhóm lớn; NULL ở `attraction` (file thiếu nhãn) | `policies.field_title.<lang>` |
+| 7 | `policy_group_code` | `text` | Không | Mã nhóm chính sách (D-72) | Key ngay dưới `policies`; field không có nhóm thì bằng tên field |
+| 8 | `policy_group` | `text` | Không | Nhãn nhóm chính sách (D-72) | `<policy_group_code>.field_title.<lang>` |
+| 9 | `group_policy_code` | `text` | Không | Mã field (D-31); bằng `policy_code` khi field không có enum (D-55) | Key cuối chứa giá trị |
+| 10 | `group_policy` | `text` | Có | Nhãn field; NULL khi file thiếu `field_title` (mục 7) | `<field>.field_title.<lang>` |
+| 11 | `policy_code` | `text` | Không | Mã giá trị (mục 4) | Field key, hoặc snake(enum) |
+| 12 | `policy` | `text` | Có | Nhãn hiển thị: nhãn của giá trị enum; với field không có enum là `field_title.<lang>` của field (D-24). Enum dạng mảng không có nhãn dịch dùng chính giá trị gốc cho cả 3 ngôn ngữ | `<field>.enum.<enum>.<lang>` hoặc `<field>.field_title.<lang>` |
+| 13 | `enum` | `text` | Có | Giá trị enum gốc, giữ nguyên chữ; đây là giá trị payload lưu. NULL với field không có enum (D-55) | Tên key trong `<field>.enum`, hoặc phần tử nếu `enum` là mảng |
+| 14 | `sort_order` | `integer` | Có | Thứ tự trong file, bắt đầu từ 1, dùng để hiển thị. NULL với field không có enum (D-55) | Vị trí trong `enum` |
+| 15 | `policy_hash` | `text` | Không | Băm khóa nghiệp vụ, UNIQUE (D-72) | `uuid_format(md5(concat_ws('\|', business_sector_code, category_group_code, policy_group_code, group_policy_code, policy_code, lang)))` |
+| 16 | `is_active` | `boolean` | Không, mặc định `true` | Tín hiệu ngừng dùng duy nhất | Portal |
+| 17 | `created_at` | `timestamptz` | Không | UTC | Portal |
+| 18 | `updated_at` | `timestamptz` | Không | Gán khi update thành công, UTC; cột watermark (D-63) | Portal |
 
-## 5. Bảng `policy_enum`
+- PK (`policy_id`, `lang`); UNIQUE `policy_hash`.
+- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). Cách tính `policy_hash` (cột generated hay backend) do team Portal quyết; Fabric chỉ đọc (D-83).
+- Người dùng kiểm tra lại cột `enum` và `sort_order` khi tạo bảng (D-55).
 
-| # | Cột | Kiểu | NULL | Mô tả | Lấy từ key trong file |
-|---|---|---|---|---|---|
-| 1 | `policy_enum_id` | STRING (UUID) | Không | Định danh giá trị | `uuid_format(md5(concat_ws('\|', business_sector, category_group_code, policy_group_code, policy_field_code, policy_code)))` |
-| 2 | `policy_field_id` | STRING (UUID) | Không | FK tới `policy_field` | |
-| 3 | `policy_code` | STRING | Không | Mã giá trị dạng snake_case (mục 7) | snake_case(`enum`) |
-| 4 | `enum` | STRING | Không | Giá trị enum gốc. Đây là giá trị payload lưu | Tên key trong `<field>.enum`, hoặc phần tử nếu `enum` là mảng |
-| 5 | `sort_order` | INT | Không | Thứ tự trong file, dùng để hiển thị | Vị trí trong `enum`, bắt đầu từ 1 |
-| 6–10 | Cột kỹ thuật | | | | |
+## 4. Quy tắc `policy_code`
 
-## 6. Bảng `policy_enum_i18n`
+Hai trường hợp:
 
-| # | Cột | Kiểu | NULL | Mô tả | Lấy từ key trong file |
-|---|---|---|---|---|---|
-| 1 | `policy_enum_id` | STRING (UUID) | Không | FK tới `policy_enum` | |
-| 2 | `lang` | STRING | Không | Ngôn ngữ | Key `vi` / `en` / `ko` |
-| 3 | `policy` | STRING | Không | Tên hiển thị của giá trị | `<field>.enum.<enum>.<lang>`; `enum` dạng mảng không có nhãn thì lấy chính `enum` cho cả 3 ngôn ngữ |
-| 4–8 | Cột kỹ thuật | | | | |
+1. **Field không có enum** (bool, số, giờ, chuỗi tự do): một dòng mỗi `lang`. `policy_code` = `group_policy_code` = field key (D-24, D-55). Nhãn `policy` = `field_title.<lang>` của field. Ví dụ `f_n_b` `house_rules.pet_allowed`: `group_policy_code` = `policy_code` = `pet_allowed`. Đơn vị của field (ví dụ `free_cancellation_hours`) không chốt trong master: nhãn giữ đúng `field_title` (D-24).
+2. **Field có enum thật**: `group_policy_code` = field key, nhãn `group_policy` = `field_title.<lang>` của field; mỗi giá trị enum là một `policy_code` = snake(enum), nhãn `policy` = nhãn của giá trị (D-31). Ví dụ `f_n_b` `house_rules.smoking_policy`: `group_policy_code` = `smoking_policy`, `policy_code` = `non_smoking`, `designated_areas`, `allowed`.
 
-## 7. Quy tắc `policy_code`
-
-Giống `amenity_code`: thay `&` bằng ` n `, mọi chuỗi ký tự không phải chữ hoặc số thay bằng `_`, bỏ `_` ở hai đầu, chuyển chữ thường. Không có hai giá trị nào trong cùng field ra cùng mã.
+snake(enum) giống `amenity_design.md` mục 5 nhưng không có tiền tố ngành: thay `&` bằng ` n `, mọi chuỗi ký tự không phải chữ hoặc số thay bằng `_`, bỏ `_` ở hai đầu, chuyển chữ thường. Không có hai giá trị nào trong cùng field ra cùng mã.
 
 | `enum` | `policy_code` |
 |---|---|
@@ -141,147 +119,56 @@ Giống `amenity_code`: thay `&` bằng ` n `, mọi chuỗi ký tự không ph�
 | `Non-Smoking` | `non_smoking` |
 | `In-store Pickup Only` | `in_store_pickup_only` |
 
-## 8. Sample bảng mã
+## 5. Sample bảng `policy`
 
-### `policy_field`: toàn bộ 108 field
+### Field theo nhóm: toàn bộ 108 field
 
-Đủ các cột mã của mọi file. Cột `validate_regex` chỉ ghi có / không để bảng gọn; regex đầy đủ ở ví dụ mục 9.
+Field có enum (in đậm) sinh một dòng mỗi giá trị enum; field còn lại sinh một dòng.
 
-| `business_sector` | `category_group_code` | `policy_group_code` | `policy_field_code` | `data_type` | `item_type` | `is_required` | `is_repeated` | `has_enum` | `default_value` | `format` | regex |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `accomodation` | `policies` | `check_in_out` | `check_in_time` | `datetime` | NULL | true | false | false | `15:00` | `HH:mm` | có |
-| `accomodation` | `policies` | `check_in_out` | `check_out_time` | `datetime` | NULL | true | false | false | `12:00` | `HH:mm` | có |
-| `accomodation` | `policies` | `check_in_out` | `check_in_instruction` | `string` | NULL | false | false | false | NULL | NULL | có |
-| `accomodation` | `policies` | `cancellation_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `accomodation` | `policies` | `cancellation_policy` | `policy` | `string` | NULL | false | false | true | `Standard Flexible` | NULL | — |
-| `accomodation` | `policies` | `cancellation_policy` | `description` | `string` | NULL | false | false | false | NULL | NULL | có |
-| `accomodation` | `policies` | `cancellation_policy` | `before_days` | `int` | NULL | true | true | false | NULL | NULL | — |
-| `accomodation` | `policies` | `cancellation_policy` | `after_days` | `int` | NULL | true | true | false | NULL | NULL | — |
-| `accomodation` | `policies` | `cancellation_policy` | `penalty_type` | `string` | NULL | true | true | true | NULL | NULL | — |
-| `accomodation` | `policies` | `cancellation_policy` | `penalty_value` | `int` | NULL | true | true | false | NULL | NULL | — |
-| `accomodation` | `policies` | `child_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `accomodation` | `policies` | `child_policy` | `free_under_age` | `int` | NULL | false | false | false | `6` | NULL | — |
-| `accomodation` | `policies` | `extra_bed_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `accomodation` | `policies` | `extra_bed_policy` | `price_per_night` | `int` | NULL | false | false | false | NULL | NULL | — |
-| `accomodation` | `policies` | `breakfast_policy` | `breakfast_policy` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `accomodation` | `policies` | `pet_policy` | `pet_policy` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `accomodation` | `policies` | `terms_and_conditions` | `terms_and_conditions` | `string` | NULL | true | false | false | NULL | NULL | có |
-| `attraction` | `policies` | `gate_and_entry_rules` | `e_ticket_accepted` | `bool` | NULL | true | false | false | `false` | NULL | — |
-| `attraction` | `policies` | `gate_and_entry_rules` | `re_entry_allowed` | `bool` | NULL | true | false | false | `false` | NULL | — |
-| `attraction` | `policies` | `gate_and_entry_rules` | `id_verification_required` | `bool` | NULL | true | false | false | `false` | NULL | — |
-| `attraction` | `policies` | `park_regulations` | `minimum_height_cm_for_rides` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `attraction` | `policies` | `park_regulations` | `prohibited_items` | `array` | `tag` | false | false | true | NULL | NULL | — |
-| `attraction` | `policies` | `refund_and_change_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `attraction` | `policies` | `refund_and_change_policy` | `cancellation_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `attraction` | `policies` | `refund_and_change_policy` | `date_change_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `attraction` | `policies` | `refund_and_change_policy` | `refund_policy_description` | `string` | NULL | false | false | false | NULL | NULL | có |
-| `event` | `policies` | `gate_and_entry_rules` | `open_time` | `datetime` | NULL | true | false | false | NULL | `HH:mm` | có |
-| `event` | `policies` | `gate_and_entry_rules` | `re_entry_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `event` | `policies` | `gate_and_entry_rules` | `id_verification_required` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `event` | `policies` | `gate_and_entry_rules` | `re_verification_id_when_re_entry` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `event` | `policies` | `venue_regulations` | `age_restriction` | `string` | NULL | false | false | false | NULL | NULL | — |
-| `event` | `policies` | `venue_regulations` | `dress_code` | `string` | NULL | false | false | false | NULL | NULL | — |
-| `event` | `policies` | `venue_regulations` | `prohibited_items` | `array` | `tag` | false | false | true | NULL | NULL | — |
-| `event` | `policies` | `refund_and_postponement` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `event` | `policies` | `refund_and_postponement` | `refund_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `event` | `policies` | `refund_and_postponement` | `postponement_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `event` | `policies` | `refund_and_postponement` | `policy_description` | `string` | NULL | false | false | false | NULL | NULL | có |
-| `f_n_b` | `policies` | `hold_time` | `table_hold_time_minutes` | `int` | NULL | true | false | false | `15` | NULL | có |
-| `f_n_b` | `policies` | `hold_time` | `avg_dining_duration_minutes` | `int` | NULL | false | false | false | `90` | NULL | có |
-| `f_n_b` | `policies` | `deposit_and_cancellation` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `f_n_b` | `policies` | `deposit_and_cancellation` | `deposit_amount` | `int` | NULL | false | false | false | `0` | NULL | có |
-| `f_n_b` | `policies` | `deposit_and_cancellation` | `no_show_penalty` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `f_n_b` | `policies` | `deposit_and_cancellation` | `cancellation_window_hours` | `int` | NULL | false | false | false | `24` | NULL | có |
-| `f_n_b` | `policies` | `child_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `f_n_b` | `policies` | `child_policy` | `high_chairs_available` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `f_n_b` | `policies` | `child_policy` | `child_menu_available` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `f_n_b` | `policies` | `house_rules` | `dress_code` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `f_n_b` | `policies` | `house_rules` | `pet_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `f_n_b` | `policies` | `house_rules` | `smoking_policy` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `f_n_b` | `policies` | `house_rules` | `external_food_corkage_fee` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `other` | `destination_regulations` | `destination_regulations` | `destination_regulations` | `array` | `string` | false | false | false | NULL | NULL | có |
-| `shopping_n_retail` | `policies` | `fulfillment_and_payment` | `shipping_coverage` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `shopping_n_retail` | `policies` | `fulfillment_and_payment` | `standard_shipping_fee` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `shopping_n_retail` | `policies` | `fulfillment_and_payment` | `free_shipping_threshold` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `shopping_n_retail` | `policies` | `fulfillment_and_payment` | `vat_invoice_available` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `shopping_n_retail` | `policies` | `fulfillment_and_payment` | `supported_payments` | `array` | `tag` | false | false | true | NULL | NULL | — |
-| `shopping_n_retail` | `policies` | `return_and_exchange` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `shopping_n_retail` | `policies` | `return_and_exchange` | `return_window_days` | `int` | NULL | true | false | false | NULL | NULL | có |
-| `shopping_n_retail` | `policies` | `return_and_exchange` | `return_condition` | `string` | NULL | true | false | true | NULL | NULL | — |
-| `shopping_n_retail` | `policies` | `return_and_exchange` | `exchange_policy` | `bool` | NULL | true | false | false | `false` | NULL | — |
-| `spa_n_wellness` | `policies` | `health_restrictions` | `pregnant_friendly` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `spa_n_wellness` | `policies` | `health_restrictions` | `min_age` | `int` | NULL | false | false | false | `0` | NULL | có |
-| `spa_n_wellness` | `policies` | `health_restrictions` | `contraindications` | `array` | `tag` | false | false | true | NULL | NULL | — |
-| `spa_n_wellness` | `policies` | `late_arrival_and_cancellation` | `grace_period_minutes` | `int` | NULL | false | false | false | `15` | NULL | có |
-| `spa_n_wellness` | `policies` | `late_arrival_and_cancellation` | `free_cancellation_hours` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `spa_n_wellness` | `policies` | `late_arrival_and_cancellation` | `consequence` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `spa_n_wellness` | `policies` | `financial_transparency` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `spa_n_wellness` | `policies` | `financial_transparency` | `native_booking` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `spa_n_wellness` | `policies` | `financial_transparency` | `tipping_policy` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `spa_n_wellness` | `policies` | `financial_transparency` | `no_show_penalty` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `tour_n_activities` | `policies` | `weather_and_force_majeure` | `cancellation_criteria` | `string` | NULL | true | false | false | NULL | NULL | — |
-| `tour_n_activities` | `policies` | `weather_and_force_majeure` | `resolution_options` | `array` | `tag` | true | false | true | NULL | NULL | — |
-| `tour_n_activities` | `policies` | `safety_and_late_policy` | `health_restrictions` | `string` | NULL | false | false | false | NULL | NULL | — |
-| `tour_n_activities` | `policies` | `safety_and_late_policy` | `min_age` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `tour_n_activities` | `policies` | `safety_and_late_policy` | `late_arrival_grace_period_minutes` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `tour_n_activities` | `policies` | `safety_and_late_policy` | `late_arrival_consequence` | `string` | `string` | false | false | true | NULL | NULL | — |
-| `tour_n_activities` | `policies` | `cancellation_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `tour_n_activities` | `policies` | `cancellation_policy` | `hours_before_departure_from` | `int` | NULL | true | true | false | NULL | NULL | có |
-| `tour_n_activities` | `policies` | `cancellation_policy` | `hours_before_departure_to` | `int` | NULL | true | true | false | NULL | NULL | có |
-| `tour_n_activities` | `policies` | `cancellation_policy` | `penalty_percentage` | `int` | NULL | true | true | false | NULL | NULL | có |
-| `transport_on_demand` | `policies` | `waiting_time_policy` | `free_waiting_minutes_airport` | `int` | NULL | false | false | false | `60` | NULL | có |
-| `transport_on_demand` | `policies` | `waiting_time_policy` | `free_waiting_minutes_hotel` | `int` | NULL | false | false | false | `15` | NULL | có |
-| `transport_on_demand` | `policies` | `waiting_time_policy` | `overtime_fee_per_hour` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `transport_on_demand` | `policies` | `waiting_time_policy` | `flight_delay_policy` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `transport_on_demand` | `policies` | `toll_and_parking_policy` | `tolls_included` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `transport_on_demand` | `policies` | `toll_and_parking_policy` | `airport_parking_included` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `transport_on_demand` | `policies` | `cancellation_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `transport_on_demand` | `policies` | `cancellation_policy` | `free_cancellation_hours` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `transport_on_demand` | `policies` | `cancellation_policy` | `no_show_penalty` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `transport_route_base` | `policies` | `luggage_and_child_policy` | `free_luggage_weight_kg` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `transport_route_base` | `policies` | `luggage_and_child_policy` | `excess_luggage_fee_per_kg` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `transport_route_base` | `policies` | `luggage_and_child_policy` | `free_infant_height_cm` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `transport_route_base` | `policies` | `boarding_rules` | `check_in_closure_minutes` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `transport_route_base` | `policies` | `boarding_rules` | `id_required` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `transport_route_base` | `policies` | `cancellation_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `transport_route_base` | `policies` | `cancellation_policy` | `cancellation_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `transport_route_base` | `policies` | `cancellation_policy` | `amendment_allowed` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `transport_route_base` | `policies` | `cancellation_policy` | `hours_before_departure_for_free_change` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `vehicle_rental` | `policies` | `rental_requirements` | `required_documents` | `array` | `tag` | false | false | true | NULL | NULL | — |
-| `vehicle_rental` | `policies` | `rental_requirements` | `deposit_amount` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `vehicle_rental` | `policies` | `rental_requirements` | `deposit_currency` | `string` | NULL | false | false | true | `VND` | NULL | — |
-| `vehicle_rental` | `policies` | `rental_requirements` | `non_monetary_deposit` | `string` | NULL | false | false | false | NULL | NULL | — |
-| `vehicle_rental` | `policies` | `overtime_and_penalty` | `overtime_penalty_per_hour` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `vehicle_rental` | `policies` | `overtime_and_penalty` | `fuel_shortage_penalty` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `vehicle_rental` | `policies` | `cancellation_policy` | `status` | `bool` | NULL | false | false | false | `false` | NULL | — |
-| `vehicle_rental` | `policies` | `cancellation_policy` | `free_cancellation_hours` | `int` | NULL | false | false | false | NULL | NULL | có |
-| `vehicle_rental` | `policies` | `cancellation_policy` | `penalty_type` | `string` | NULL | false | false | true | NULL | NULL | — |
-| `vehicle_rental` | `policies` | `cancellation_policy` | `penalty_value` | `int` | NULL | false | false | false | NULL | NULL | có |
+| `business_sector_code` | `category_group_code` | `policy_group_code` | `group_policy_code` (field có enum in đậm) |
+|---|---|---|---|
+| `accommodation` | `policies` | `check_in_out` | `check_in_time`, `check_out_time`, `check_in_instruction` |
+| `accommodation` | `policies` | `cancellation_policy` | `status`, **`policy`**, `description`, `before_days`, `after_days`, **`penalty_type`**, `penalty_value` |
+| `accommodation` | `policies` | `child_policy` | `status`, `free_under_age` |
+| `accommodation` | `policies` | `extra_bed_policy` | `status`, `price_per_night` |
+| `accommodation` | `policies` | `breakfast_policy` | `breakfast_policy` |
+| `accommodation` | `policies` | `pet_policy` | `pet_policy` |
+| `accommodation` | `policies` | `terms_and_conditions` | `terms_and_conditions` |
+| `attraction` | `policies` | `gate_and_entry_rules` | `e_ticket_accepted`, `re_entry_allowed`, `id_verification_required` |
+| `attraction` | `policies` | `park_regulations` | `minimum_height_cm_for_rides`, **`prohibited_items`** |
+| `attraction` | `policies` | `refund_and_change_policy` | `status`, `cancellation_allowed`, `date_change_allowed`, `refund_policy_description` |
+| `event` | `policies` | `gate_and_entry_rules` | `open_time`, `re_entry_allowed`, `id_verification_required`, `re_verification_id_when_re_entry` |
+| `event` | `policies` | `venue_regulations` | `age_restriction`, `dress_code`, **`prohibited_items`** |
+| `event` | `policies` | `refund_and_postponement` | `status`, `refund_allowed`, `postponement_allowed`, `policy_description` |
+| `f_n_b` | `policies` | `hold_time` | `table_hold_time_minutes`, `avg_dining_duration_minutes` |
+| `f_n_b` | `policies` | `deposit_and_cancellation` | `status`, `deposit_amount`, **`no_show_penalty`**, `cancellation_window_hours` |
+| `f_n_b` | `policies` | `child_policy` | `status`, `high_chairs_available`, `child_menu_available` |
+| `f_n_b` | `policies` | `house_rules` | **`dress_code`**, `pet_allowed`, **`smoking_policy`**, `external_food_corkage_fee` |
+| `other.json` | `destination_regulations` | `destination_regulations` | `destination_regulations` |
+| `shopping_n_retail` | `policies` | `fulfillment_and_payment` | **`shipping_coverage`**, `standard_shipping_fee`, `free_shipping_threshold`, `vat_invoice_available`, **`supported_payments`** |
+| `shopping_n_retail` | `policies` | `return_and_exchange` | `status`, `return_window_days`, **`return_condition`**, `exchange_policy` |
+| `spa_n_wellness` | `policies` | `health_restrictions` | `pregnant_friendly`, `min_age`, **`contraindications`** |
+| `spa_n_wellness` | `policies` | `late_arrival_and_cancellation` | `grace_period_minutes`, `free_cancellation_hours`, **`consequence`** |
+| `spa_n_wellness` | `policies` | `financial_transparency` | `status`, `native_booking`, **`tipping_policy`**, **`no_show_penalty`** |
+| `tour_n_activities` | `policies` | `weather_and_force_majeure` | `cancellation_criteria`, **`resolution_options`** |
+| `tour_n_activities` | `policies` | `safety_and_late_policy` | `health_restrictions`, `min_age`, `late_arrival_grace_period_minutes`, **`late_arrival_consequence`** |
+| `tour_n_activities` | `policies` | `cancellation_policy` | `status`, `hours_before_departure_from`, `hours_before_departure_to`, `penalty_percentage` |
+| `transport_on_demand` | `policies` | `waiting_time_policy` | `free_waiting_minutes_airport`, `free_waiting_minutes_hotel`, `overtime_fee_per_hour`, **`flight_delay_policy`** |
+| `transport_on_demand` | `policies` | `toll_and_parking_policy` | `tolls_included`, `airport_parking_included` |
+| `transport_on_demand` | `policies` | `cancellation_policy` | `status`, `free_cancellation_hours`, **`no_show_penalty`** |
+| `transport_route_base` | `policies` | `luggage_and_child_policy` | `free_luggage_weight_kg`, `excess_luggage_fee_per_kg`, `free_infant_height_cm` |
+| `transport_route_base` | `policies` | `boarding_rules` | `check_in_closure_minutes`, `id_required` |
+| `transport_route_base` | `policies` | `cancellation_policy` | `status`, `cancellation_allowed`, `amendment_allowed`, `hours_before_departure_for_free_change` |
+| `vehicle_rental` | `policies` | `rental_requirements` | **`required_documents`**, `deposit_amount`, **`deposit_currency`**, `non_monetary_deposit` |
+| `vehicle_rental` | `policies` | `overtime_and_penalty` | `overtime_penalty_per_hour`, `fuel_shortage_penalty` |
+| `vehicle_rental` | `policies` | `cancellation_policy` | `status`, `free_cancellation_hours`, **`penalty_type`**, `penalty_value` |
 
-### `policy_field_id`
+### Field có enum: toàn bộ 21 field
 
-Mỗi file một ví dụ.
-
-| File | `policy_field_id` | Của field |
+| `business_sector_code` | `policy_group_code.group_policy_code` | `policy_code` (theo `sort_order`) |
 |---|---|---|
-| `accomodation` | `4af22ab5-77a6-316f-d72e-2814d3f1247b` | `check_in_out.check_in_time` |
-| `attraction` | `bd4d3316-b2e2-de08-7955-b235f2d6b60b` | `gate_and_entry_rules.e_ticket_accepted` |
-| `event` | `a93b0c22-7741-e6b6-4ef4-b80ba49d1c1f` | `gate_and_entry_rules.open_time` |
-| `f_n_b` | `82211296-24ab-8daf-ab57-bc9500c71e20` | `hold_time.table_hold_time_minutes` |
-| `other` | `6db33f01-711a-e700-a40c-12fff7199a22` | `destination_regulations.destination_regulations` |
-| `shopping_n_retail` | `75b33a68-16f6-189e-f034-1253f286164f` | `fulfillment_and_payment.shipping_coverage` |
-| `spa_n_wellness` | `a0b4cdba-522f-bc61-af90-94be20461e9e` | `health_restrictions.pregnant_friendly` |
-| `tour_n_activities` | `69ef3b2d-7111-7248-b096-e11a9ae62524` | `weather_and_force_majeure.cancellation_criteria` |
-| `transport_on_demand` | `55069f72-1e31-e2de-9f8c-211e3b374231` | `waiting_time_policy.free_waiting_minutes_airport` |
-| `transport_route_base` | `1b3bb4fc-71e3-716a-e5a6-2b61da7efc4f` | `luggage_and_child_policy.free_luggage_weight_kg` |
-| `vehicle_rental` | `b494ca77-7cfb-bced-2b32-c5e8dc3bb4d7` | `rental_requirements.required_documents` |
-
-### `policy_enum`: toàn bộ 21 field có enum
-
-| `business_sector` | `policy_group_code.policy_field_code` | `policy_code` (theo `sort_order`) |
-|---|---|---|
-| `accomodation` | `cancellation_policy.policy` | `standard_flexible`, `non_refundable`, `moderate`, `strict`, `super_strict` |
-| `accomodation` | `cancellation_policy.penalty_type` | `percentage`, `fixed_amount`, `first_night` |
+| `accommodation` | `cancellation_policy.policy` | `standard_flexible`, `non_refundable`, `moderate`, `strict`, `super_strict` |
+| `accommodation` | `cancellation_policy.penalty_type` | `percentage`, `fixed_amount`, `first_night` |
 | `attraction` | `park_regulations.prohibited_items` | `outside_food`, `pets`, `drones`, `large_luggage` |
 | `event` | `venue_regulations.prohibited_items` | `outside_food_n_drink`, `professional_cameras`, `weapons`, `pets`, `banners_flags` |
 | `f_n_b` | `deposit_and_cancellation.no_show_penalty` | `loss_of_deposit`, `no_penalty`, `banned_from_platform` |
@@ -302,29 +189,13 @@ Mỗi file một ví dụ.
 | `vehicle_rental` | `rental_requirements.deposit_currency` | `vnd`, `usd`, `eur`, `gbp`, `jpy` |
 | `vehicle_rental` | `cancellation_policy.penalty_type` | `percentage`, `fixed_amount`, `first_day` |
 
-### `policy_enum_id`, `enum`
-
-| File | `policy_enum_id` | `policy_code` | `enum` | `sort_order` |
-|---|---|---|---|---|
-| `accomodation` | `34a39a0f-4f1a-3cb7-c863-bdef2df5720b` | `standard_flexible` | `Standard Flexible` | 1 |
-| `attraction` | `7f164fa1-4952-c54b-0c97-f62b4b09c56d` | `outside_food` | `Outside Food` | 1 |
-| `event` | `646fd601-8590-dcb5-fc10-8fde77513ff7` | `outside_food_n_drink` | `Outside Food & Drink` | 1 |
-| `f_n_b` | `8d9a78e4-0b08-3031-c782-f16d667d18bd` | `loss_of_deposit` | `Loss of Deposit` | 1 |
-| `shopping_n_retail` | `9c200016-1ac7-0b1b-4a53-d1223a58ce4a` | `in_store_pickup_only` | `In-store Pickup Only` | 1 |
-| `spa_n_wellness` | `a02615b1-77b5-6d90-bc93-64fd0dfb034f` | `heart_conditions` | `Heart Conditions` | 1 |
-| `tour_n_activities` | `01e63e0b-e7f5-a87a-db33-ac9cdf6e393b` | `full_refund` | `Full Refund` | 1 |
-| `transport_on_demand` | `df43c1eb-062b-9239-04d5-066f93f47c96` | `driver_monitors_flight_free_wait` | `Driver monitors flight (Free wait)` | 1 |
-| `vehicle_rental` | `eda302f4-8e60-ef5a-a14d-508a2cbf787e` | `passport_original` | `Passport (Original)` | 1 |
-
 `attraction` có enum ở `park_regulations.prohibited_items`; `other` không có field enum.
 
-## 9. Sample bảng nhãn
+### Nhãn `business_sector`
 
-### `business_category`
-
-| `business_sector` | `vi` | `en` | `ko` |
+| `business_sector_code` | `vi` | `en` | `ko` |
 |---|---|---|---|
-| `accomodation` | Lưu trú | Accomodation | 숙박 |
+| `accommodation` | Lưu trú | Accomodation | 숙박 |
 | `attraction` | Điểm tham quan | Attraction | 관광지 |
 | `event` | Sự kiện | Event | 이벤트 |
 | `f_n_b` | Ẩm thực | F&B | 식음료 |
@@ -336,11 +207,11 @@ Mỗi file một ví dụ.
 | `transport_route_base` | Vận tải | Transport Route-base | 운송 (노선 기반) |
 | `vehicle_rental` | Thuê phương tiện | Vehicle Rental | 차량 대여 |
 
-### `category_group`
+### Nhãn `category_group`
 
-| `business_sector` | `category_group_code` | `vi` | `en` | `ko` |
+| `business_sector_code` | `category_group_code` | `vi` | `en` | `ko` |
 |---|---|---|---|---|
-| `accomodation` | `policies` | Vận hành | Policies | 운영 정책 |
+| `accommodation` | `policies` | Vận hành | Policies | 운영 정책 |
 | `attraction` | `policies` | NULL | NULL | NULL |
 | `event` | `policies` | Chính sách Vé & Vận hành | Ticketing & Operation Policies | 티켓 및 운영 정책 |
 | `f_n_b` | `policies` | Vận hành | Operations | 운영 |
@@ -352,17 +223,17 @@ Mỗi file một ví dụ.
 | `transport_route_base` | `policies` | Chính sách Tuyến vận tải | Route Policy | 운행 노선 정책 |
 | `vehicle_rental` | `policies` | Chính sách & Điều kiện | Policy & Conditions | 정책 및 조건 |
 
-### `policy_group`
+### Nhãn `policy_group`
 
-| `business_sector` | `policy_group_code` | `vi` | `en` | `ko` |
+| `business_sector_code` | `policy_group_code` | `vi` | `en` | `ko` |
 |---|---|---|---|---|
-| `accomodation` | `check_in_out` | Thời gian nhận và trả phòng | Check-in & Check-out | 체크인 및 체크아웃 |
-| `accomodation` | `cancellation_policy` | Chính sách hủy phòng | Cancellation policy | 취소 정책 |
-| `accomodation` | `child_policy` | Chính sách trẻ em | Children Policy | 아동 정책 |
-| `accomodation` | `extra_bed_policy` | Phụ thu | Extra Bed Policy | 엑스트라 베드 정책 |
-| `accomodation` | `breakfast_policy` | Phục vụ bữa sáng | Breakfast Served | 조식 제공 |
-| `accomodation` | `pet_policy` | Cho phép thú cưng | Pets Allowed | 반려동물 동반 가능 |
-| `accomodation` | `terms_and_conditions` | Điều khoản và điều kiện | Terms And Conditions | 이용 약관 |
+| `accommodation` | `check_in_out` | Thời gian nhận và trả phòng | Check-in & Check-out | 체크인 및 체크아웃 |
+| `accommodation` | `cancellation_policy` | Chính sách hủy phòng | Cancellation policy | 취소 정책 |
+| `accommodation` | `child_policy` | Chính sách trẻ em | Children Policy | 아동 정책 |
+| `accommodation` | `extra_bed_policy` | Phụ thu | Extra Bed Policy | 엑스트라 베드 정책 |
+| `accommodation` | `breakfast_policy` | Phục vụ bữa sáng | Breakfast Served | 조식 제공 |
+| `accommodation` | `pet_policy` | Cho phép thú cưng | Pets Allowed | 반려동물 동반 가능 |
+| `accommodation` | `terms_and_conditions` | Điều khoản và điều kiện | Terms And Conditions | 이용 약관 |
 | `attraction` | `gate_and_entry_rules` | Quy định Soát vé & Vào cổng | Admission & Entry | 입장 및 검표 규정 |
 | `attraction` | `park_regulations` | Nội quy & Hạn chế | General Regulations | 일반 규정 및 제한 |
 | `attraction` | `refund_and_change_policy` | Chính sách Đổi/Huỷ vé | Cancellation & Change Policy | 교환 및 취소 정책 |
@@ -392,14 +263,14 @@ Mỗi file một ví dụ.
 | `vehicle_rental` | `overtime_and_penalty` | Chính sách phạt trả muộn | Late Return Policy | 지연 반납 및 위약금 정책 |
 | `vehicle_rental` | `cancellation_policy` | Chính sách hủy | Cancellation Policy | 취소 정책 |
 
-### `policy_field`
+### Nhãn `group_policy`
 
-Mỗi file hai field.
+Mỗi file hai field. Với field không có enum, `policy` mang cùng nhãn.
 
-| `business_sector` | `policy_field_code` | `vi` | `en` | `ko` |
+| `business_sector_code` | `group_policy_code` | `vi` | `en` | `ko` |
 |---|---|---|---|---|
-| `accomodation` | `check_in_time` | Thời gian nhận phòng | Check-in | 체크인 |
-| `accomodation` | `check_out_time` | Thời gian trả phòng | Check-out | 체크아웃 |
+| `accommodation` | `check_in_time` | Thời gian nhận phòng | Check-in | 체크인 |
+| `accommodation` | `check_out_time` | Thời gian trả phòng | Check-out | 체크아웃 |
 | `attraction` | `e_ticket_accepted` | Chấp nhận E-Ticket (QR Code) | E-Ticket accepted (QR Code) | 전자 티켓(QR 코드) 허용 |
 | `attraction` | `re_entry_allowed` | Cho phép vào lại (Re-entry) | Re-entry Allowed | 재입장 가능 |
 | `event` | `open_time` | Giờ mở cửa | Opening Time | 오픈 시간 |
@@ -420,14 +291,14 @@ Mỗi file hai field.
 | `vehicle_rental` | `required_documents` | Giấy tờ yêu cầu | Required Documents | 필요 서류 |
 | `vehicle_rental` | `deposit_amount` | Tiền cọc | Deposit | 보증금(디포짓) |
 
-### `policy`
+### Nhãn `policy` của giá trị enum
 
 Một giá trị của mỗi field có enum.
 
-| `business_sector` | `policy_field_code` | `enum` | `vi` | `en` | `ko` |
+| `business_sector_code` | `group_policy_code` | `enum` | `vi` | `en` | `ko` |
 |---|---|---|---|---|---|
-| `accomodation` | `policy` | `Standard Flexible` | Linh hoạt | Standard Flexible | 표준 유연 |
-| `accomodation` | `penalty_type` | `PERCENTAGE` | PERCENTAGE | PERCENTAGE | PERCENTAGE |
+| `accommodation` | `policy` | `Standard Flexible` | Linh hoạt | Standard Flexible | 표준 유연 |
+| `accommodation` | `penalty_type` | `PERCENTAGE` | PERCENTAGE | PERCENTAGE | PERCENTAGE |
 | `attraction` | `prohibited_items` | `Outside Food` | Đồ ăn bên ngoài | Outside Food | 외부 음식 |
 | `event` | `prohibited_items` | `Outside Food & Drink` | Đồ ăn & Thức uống bên ngoài | Outside Food & Drink | 외부 식음료 |
 | `f_n_b` | `no_show_penalty` | `Loss of Deposit` | Mất tiền cọc | Loss of Deposit | 예약금 환불 불가 |
@@ -448,55 +319,48 @@ Một giá trị của mỗi field có enum.
 | `vehicle_rental` | `deposit_currency` | `VND` | VND | VND | VND |
 | `vehicle_rental` | `penalty_type` | `PERCENTAGE` | Phần trăm (%) | PERCENTAGE | 비율 (%) |
 
-## 10. Ví dụ dòng đầy đủ: `f_n_b` và `accomodation`
+### Ví dụ dòng đầy đủ: `f_n_b` và `accommodation`
 
-### `policy_field`
+`policy_id` minh họa bằng `<id-n>` (UUID ngẫu nhiên do script seed sinh). Cột `business_sector`, `category_group`, `policy_group`, `policy_hash`, `is_active`, `created_at`, `updated_at` không in để bảng gọn.
 
-| `policy_field_id` | `business_sector` | `category_group_code` | `policy_group_code` | `policy_field_code` | `data_type` | `item_type` | `is_required` | `is_repeated` | `has_enum` | `default_value` | `format` | `validate_regex` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `cb5e5213…` | `f_n_b` | `policies` | `house_rules` | `smoking_policy` | `string` | NULL | false | false | true | NULL | NULL | NULL |
-| `34ce1bdb…` | `f_n_b` | `policies` | `house_rules` | `pet_allowed` | `bool` | NULL | false | false | false | `false` | NULL | NULL |
-| `82211296…` | `f_n_b` | `policies` | `hold_time` | `table_hold_time_minutes` | `int` | NULL | true | false | false | `15` | NULL | `^([5-9]\|[1-9][0-9]+)$` |
-| `4af22ab5…` | `accomodation` | `policies` | `check_in_out` | `check_in_time` | `datetime` | NULL | true | false | false | `15:00` | `HH:mm` | `^([01]\d\|2[0-3]):([0-5]\d)$` |
-| `b167118e…` | `accomodation` | `policies` | `cancellation_policy` | `penalty_type` | `string` | NULL | true | true | true | NULL | NULL | NULL |
-| `9602c9dc…` | `accomodation` | `policies` | `breakfast_policy` | `breakfast_policy` | `bool` | NULL | false | false | false | `false` | NULL | NULL |
+| `policy_id` | `lang` | `business_sector_code` | `policy_group_code` | `group_policy_code` | `group_policy` | `policy_code` | `policy` | `enum` | `sort_order` |
+|---|---|---|---|---|---|---|---|---|---|
+| `<id-1>` | `vi` | `f_n_b` | `house_rules` | `smoking_policy` | Hút thuốc | `non_smoking` | Không hút thuốc | `Non-Smoking` | 1 |
+| `<id-1>` | `en` | `f_n_b` | `house_rules` | `smoking_policy` | Smoking Policy | `non_smoking` | Non-Smoking | `Non-Smoking` | 1 |
+| `<id-1>` | `ko` | `f_n_b` | `house_rules` | `smoking_policy` | 흡연 규정 | `non_smoking` | 금연 | `Non-Smoking` | 1 |
+| `<id-2>` | `vi` | `f_n_b` | `house_rules` | `smoking_policy` | Hút thuốc | `designated_areas` | Khu vực riêng | `Designated Areas` | 2 |
+| `<id-3>` | `vi` | `f_n_b` | `house_rules` | `smoking_policy` | Hút thuốc | `allowed` | Cho phép | `Allowed` | 3 |
+| `<id-4>` | `vi` | `f_n_b` | `house_rules` | `pet_allowed` | Chính sách Thú cưng | `pet_allowed` | Chính sách Thú cưng | NULL | NULL |
+| `<id-4>` | `en` | `f_n_b` | `house_rules` | `pet_allowed` | Pet Policy | `pet_allowed` | Pet Policy | NULL | NULL |
+| `<id-5>` | `vi` | `accommodation` | `check_in_out` | `check_in_time` | Thời gian nhận phòng | `check_in_time` | Thời gian nhận phòng | NULL | NULL |
+| `<id-6>` | `vi` | `accommodation` | `cancellation_policy` | `penalty_type` | NULL | `percentage` | PERCENTAGE | `PERCENTAGE` | 1 |
+| `<id-7>` | `vi` | `accommodation` | `cancellation_policy` | `penalty_type` | NULL | `fixed_amount` | FIXED_AMOUNT | `FIXED_AMOUNT` | 2 |
+| `<id-8>` | `vi` | `accommodation` | `cancellation_policy` | `penalty_type` | NULL | `first_night` | FIRST_NIGHT | `FIRST_NIGHT` | 3 |
 
-### `policy_field_i18n`
+`pet_allowed` và `check_in_time` là field không có enum: `group_policy_code` = `policy_code`, `enum` và `sort_order` NULL. `penalty_type` của `accommodation` thiếu `field_title` nên `group_policy` NULL; enum dạng mảng không có nhãn dịch nên `policy` = giá trị gốc.
 
-| `policy_field_id` | `lang` | `business_category` | `category_group` | `policy_group` | `policy_field` |
-|---|---|---|---|---|---|
-| `cb5e5213…` | `vi` | Ẩm thực | Vận hành | Nội quy | Hút thuốc |
-| `cb5e5213…` | `en` | F&B | Operations | House Rules | Smoking Policy |
-| `cb5e5213…` | `ko` | 식음료 | 운영 | 이용 규정 | 흡연 규정 |
-| `4af22ab5…` | `vi` | Lưu trú | Vận hành | Thời gian nhận và trả phòng | Thời gian nhận phòng |
-| `4af22ab5…` | `en` | Accomodation | Policies | Check-in & Check-out | Check-in |
-| `4af22ab5…` | `ko` | 숙박 | 운영 정책 | 체크인 및 체크아웃 | 체크인 |
-| `b167118e…` | `vi` | Lưu trú | Vận hành | Chính sách hủy phòng | NULL |
-| `b167118e…` | `en` | Accomodation | Policies | Cancellation policy | NULL |
-| `b167118e…` | `ko` | 숙박 | 운영 정책 | 취소 정책 | NULL |
+## 6. Luồng nạp Fabric
 
-### `policy_enum` và `policy_enum_i18n`
+Policy đi cùng pipeline master với amenity (`amenity_design.md` mục 6): `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00`, Copy Data Activity, watermark suy từ `max(updated_at)` của L1, khoảng chồng lấn 10 phút, idle-skip guard, `p_full_reload` (D-36, D-63, D-88, D-89).
 
-| `policy_enum_id` | `policy_field_id` | `policy_code` | `enum` | `sort_order` | `policy` (vi) | (en) | (ko) |
-|---|---|---|---|---|---|---|---|
-| `f05c3fd3…` | `cb5e5213…` | `non_smoking` | `Non-Smoking` | 1 | Không hút thuốc | Non-Smoking | 금연 |
-| `4c1e43ab…` | `cb5e5213…` | `designated_areas` | `Designated Areas` | 2 | Khu vực riêng | Designated Areas | 지정된 흡연 구역 |
-| `b15ded9c…` | `cb5e5213…` | `allowed` | `Allowed` | 3 | Cho phép | Allowed | 흡연 가능 |
-| `ccc6d5d7…` | `b167118e…` | `percentage` | `PERCENTAGE` | 1 | PERCENTAGE | PERCENTAGE | PERCENTAGE |
-| `472f3561…` | `b167118e…` | `fixed_amount` | `FIXED_AMOUNT` | 2 | FIXED_AMOUNT | FIXED_AMOUNT | FIXED_AMOUNT |
-| `fdd7d9f7…` | `b167118e…` | `first_night` | `FIRST_NIGHT` | 3 | FIRST_NIGHT | FIRST_NIGHT | FIRST_NIGHT |
+| Tầng | Bảng | Quy tắc |
+|---|---|---|
+| Portal | `policy` | Nguồn; chỉ đọc qua role `SELECT` |
+| Bronze | `lh_vv_bronze.dbo.brz_pm_policy` | Append, thêm `_loaded_at`, `_pipeline_run_id`, `_watermark_from` (D-56, D-74) |
+| Silver L1 | `lh_vv_silver.dbo.slv_pm_policy` | Ghi đè toàn bộ từ bronze, 1:1, giữ mọi phiên bản (D-38, D-39) |
 
-Field `pet_allowed`, `table_hold_time_minutes`, `check_in_time`, `breakfast_policy` có `has_enum = false`, nên không có dòng nào ở `policy_enum`.
+Luồng dừng ở `slv_pm_policy` (D-47). Policy không có bảng map và không có bảng từ điển trên Fabric. Hiện chưa node nào đọc `slv_pm_policy`; consumer tương lai là `gld_srv_poi_policy`, thiết kế ở task khác (D-26). Task đó tự chọn phiên bản mới nhất theo (`policy_id`, `lang`) và lọc `is_active`, theo cùng quy tắc của node từ điển amenity (`amenity_design.md` mục 7).
 
-## 11. Lưu ý
+## 7. Lưu ý
 
 - **Nhãn thiếu trong file nguồn:**
-  - `attraction.policies` không có `field_title`, nên `category_group` NULL cho 9 field của `attraction`.
-  - 4 field không có `field_title`, nên `policy_field` NULL: `accomodation.cancellation_policy.description`, `accomodation.cancellation_policy.penalty.item.penalty_type`, `f_n_b.deposit_and_cancellation.no_show_penalty`, `vehicle_rental.rental_requirements.deposit_currency`.
-  - Enum dạng mảng không có nhãn dịch: `accomodation.penalty_type` (`PERCENTAGE`…) và `vehicle_rental.deposit_currency` (`VND`, `USD`…). `policy` lấy chính giá trị gốc cho cả 3 ngôn ngữ.
-- **Mất nhãn cấp giữa.** Bỏ cấp `penalty` ("Phí phạt") và `rules` thì field như `before_days` chỉ còn nhãn "Trước (ngày)". Cần `is_repeated` và `policy_group` để hiểu ngữ cảnh.
-- **Hàm validate không vào bảng.** `accommodation__cancellation_policy_validator`, `accommodation__child_policy_validator`, `accommodation__extra_bed_policy_validator` gắn ở cấp nhóm (`penalty`, `child_policy`, `extra_bed_policy`), không ở field. Chỉ `validate.regex` của field vào `validate_regex`.
-- **Đơn vị lệch.** `spa_n_wellness.free_cancellation_hours` và `transport_on_demand.free_cancellation_hours`: mã ghi `hours` nhưng nhãn `vi` ghi "(Phút)". Cần xác nhận với bên schema.
-- **Cùng mã, khác nghĩa giữa các ngành.** Ví dụ `child_policy.status` là "Miễn phí cho trẻ em" ở `accomodation` nhưng "Cho phép mang theo trẻ em" ở `f_n_b`. Luôn lọc theo `business_sector`.
-- **Schema không đồng nhất ở `tour_n_activities`:** dùng `boolean`, `default`, `items` thay cho `bool`, `default_value`, `item`. Bảng đã chuẩn hóa ba điểm này.
-- `accomodation` sai chính tả (đúng: `accommodation`) và đi vào mọi ID của ngành này. Nếu sửa thì sửa trước lần nạp đầu.
+  - `attraction.policies` không có `field_title`, nên `category_group` NULL cho mọi dòng của `attraction`.
+  - 4 field không có `field_title`, nên `group_policy` NULL: `accommodation.cancellation_policy.description`, `accommodation.cancellation_policy.penalty.item.penalty_type`, `f_n_b.deposit_and_cancellation.no_show_penalty`, `vehicle_rental.rental_requirements.deposit_currency`. Với field không có enum trong số này (`description`), `policy` cũng NULL.
+  - Enum dạng mảng không có nhãn dịch: `accommodation.penalty_type` (`PERCENTAGE`…) và `vehicle_rental.deposit_currency` (`VND`, `USD`…). `policy` lấy chính giá trị gốc cho cả 3 ngôn ngữ.
+- **Mất nhãn cấp giữa (chấp nhận, D-15).** Bỏ cấp `penalty` ("Phí phạt") và `rules` thì field như `before_days` chỉ còn nhãn "Trước (ngày)". Ngữ cảnh lấy từ `policy_group`.
+- **Mất hàm validate cấp nhóm (chấp nhận, D-15).** `accommodation__cancellation_policy_validator`, `accommodation__child_policy_validator`, `accommodation__extra_bed_policy_validator` gắn ở cấp nhóm, không vào bảng. Quy tắc nhập của field cũng không vào bảng.
+- **Đơn vị lệch.** `spa_n_wellness.free_cancellation_hours` và `transport_on_demand.free_cancellation_hours`: mã ghi `hours` nhưng nhãn `vi` ghi "(Phút)". Không chốt trong master: nhãn giữ đúng `field_title` (D-24).
+- **Cùng mã, khác nghĩa giữa các ngành.** Ví dụ `child_policy.status` là "Miễn phí cho trẻ em" ở `accommodation` nhưng "Cho phép mang theo trẻ em" ở `f_n_b`. Luôn lọc theo `business_sector_code`.
+- **Schema không đồng nhất ở `tour_n_activities`:** dùng `items` thay cho `item` (và tên khóa kiểu, mặc định khác các file còn lại). Script seed xử lý `items` như `item` khi bỏ cấp giữa.
+- Tên file `accomodation.json` sai chính tả và giữ nguyên; mã ngành luôn viết `accommodation` (D-18). ID là UUID ngẫu nhiên, không phụ thuộc tên file.
+- Sau khi seed, portal là chủ dữ liệu; sửa file JSON không còn tác dụng.

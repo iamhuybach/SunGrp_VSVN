@@ -1,0 +1,10 @@
+{
+  "round": 2,
+  "verdict": "PASS",
+  "findings": [],
+  "files": {
+    "docs/context/master-data-amentity/amenity_design.md": "8832c976fdfaa303691fb58f9a04e6a17430a0884473cdf4c8bf87cffa21c117",
+    "docs/context/master-data-amentity/policy_design.md": "9b328f8bebcec6e83e7263ed8dbfd917f549faf165776709720d88293a24bd87"
+  },
+  "elapsed_seconds": 0
+}

@@ -2,35 +2,26 @@
 
 ## Status
 
-`implementing`, owner `main`. Phase `architecture` complete on 2026-12-08; `gates.evidence = pass`, `gates.architecture = pass`; `python scripts/vv.py validate 20261204-amenity-place-type-design-lock` = PASS. Main session: Claude Code `claude-opus-5-5` effort `medium` (EX-MAIN).
+`user_decision`, owner `user`. Gates: evidence, architecture, local_verification, specialist_review = `pass`; risk_gate, runtime = `not_required`. `rounds.review = 2` (cap reached), `rounds.architecture = 2` (cap reached). `open_findings`: none. `vv.py validate` PASS; `vv.py verify` PASS 2026-12-08 10:52. Main: Claude Code `claude-opus-5-5` medium (EX-MAIN). Nothing committed in this session.
 
-## Done this phase
+## Done this session (review close, 2026-12-08)
 
-- `run-gate` ran on `MODEL OVERRIDE EX-ARCH: claude-fable-5-2 medium` (465 s): `architecture.md` RESULT PASS (307 lines; Main brief with edit list A1–A14, P1–P7, J1; §18 Q1–Q6). Runner set status `implementing`.
-- User answered Q1–Q6 (all recommendations; Q5 with `business_category_code` = `other`, not NULL). `decision.md` → `Quyết định hiện hành`: D-88 to D-93 added; D-87 edited in place (unmatched POI gets the D-92 fallback). Deviation from architecture recorded (Q5). No open point.
-
-## Key facts for the next phase
-
-- D-88 idle-skip guard; D-89 `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00`, 30 min + manual trigger; D-90 `pm` = portal master (convention update is implementation-task work); D-91 dictionary key = D-66 key × `lang`, `slv_ref_dictionary_place_type` gets `category_group_code`, rerun `run-author --kind model` before A8; D-92 fallback `other` / `other` / `Other`, `business_category_code` = `other`; D-93 A14 `serves_meals` = `gg_bool`.
-- `run-author --kind model` does not check status. Because `model-design.md` exists, it writes `model-design.new.md` ("Main must merge"); Main merges it into `model-design.md` and deletes the `.new` file. Main first rewrites `handoffs/author-input.md` (≤ 60 lines) to ask for: amendment to D-66..D-93, the D-91 key and column, counts of `architecture.md` §5.
-- Totals (architecture §5): `amenity` 336 / 1,008; `amenity_map_source` 812; `policy` 168 / 504; dictionaries 1,134 and 1,302.
+- Read `reviews/round-2.md` (EX-REVIEW, `claude-fable-5-2` medium, `sql-data-reviewer`): `PASS`; SQL-001, SQL-002 resolved; no new P0/P1; P2: 2, P3: 1 (not written up by the reviewer).
+- Recorded round 2 the same way as round 1: `vv.review_state_after(state, PASS, round 2, model claude-fable-5-2)` called from Python (no CLI subcommand takes an external report; `scripts/` unchanged). Wrote `reviews/round-2.json` with digests of the scoped files at review time. The function moved the task to `user_decision` (runtime not required).
+- `decision.md`: SQL-001, SQL-002 rows note round-2 confirmation; `Quyết định của người dùng` and `Lịch sử quyết định` record round 2 PASS. No D- entry added or changed.
 
 ## Next action
 
-Phase `implementing` in a new chat:
-
-1. `python scripts/vv.py context 20261204-amenity-place-type-design-lock`; read this file, `decision.md` (Quyết định hiện hành), `architecture.md` Main brief.
-2. Rewrite `handoffs/author-input.md`; run `python scripts/vv.py run-author 20261204-amenity-place-type-design-lock --kind model` (expect `MODEL OVERRIDE EX-AUTHOR: claude-fable-5-2 medium`, lane `models.author`); merge `model-design.new.md`.
-3. Edit list in brief order: A1–A6, P1–P5, A7–A12, P6, A13, A14, P7; J1 verify only.
-4. Run the brief's checks (`validate`, `rg` lists, `git status --short`).
-5. `python scripts/vv.py run-gate 20261204-amenity-place-type-design-lock` for review; expect EX-REVIEW `claude-fable-5-2` medium. Stop and report if different.
+1. User reviews the working tree (task artifacts, `amenity_design.md`, `policy_design.md`, `reviews/`, `verification/`) and asks for a commit if wanted.
+2. User pushes, merges, and, if desired, runs `python scripts/vv.py transition 20261204-amenity-place-type-design-lock ready_to_merge` (user-only step per WORKFLOW §6 rule 10).
+3. Optional: `python scripts/vv.py closeout 20261204-amenity-place-type-design-lock` for the closeout skeleton.
+4. Platform implementation (dictionary node, consumers, cutover) is a later task per EX-MAIN scope.
 
 ## Read next
 
-- `architecture.md` Main brief; full-document sections only as the brief's "Read only if needed" says.
-- `model-design.md` (after merge) §Columns, §Dictionaries, §Downstream tables, §Consumer impact.
-- `evidence/results/raw_amenity_place_type_forms.md` §Facts only (for A14 backlog lists: F-03, F-05).
+- `reviews/round-2.md` §2–§4; `decision.md` → `Xử lý findings`; `amenity_design.md` §13 (row totals, deferred B20 item at the end).
 
 ## Waiting on
 
-Nothing. Next step is Main's implementing phase in a new chat.
+- User: commit/push/merge decision; optional request to write up the 2 P2 and 1 P3 review notes.
+- Note: review and architecture round caps are both used; any further change needs a user decision.

@@ -1,0 +1,19 @@
+{
+  "round": 1,
+  "verdict": "FIX_REQUIRED",
+  "findings": [
+    {
+      "id": "SQL-001",
+      "severity": "P1"
+    },
+    {
+      "id": "SQL-002",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "docs/context/master-data-amentity/amenity_design.md": "c56d325db0a98861ce0c48462b06b8566ad64cadddf73126fcfdda41a78c7d4d",
+    "docs/context/master-data-amentity/policy_design.md": "9b328f8bebcec6e83e7263ed8dbfd917f549faf165776709720d88293a24bd87"
+  },
+  "elapsed_seconds": 0
+}
