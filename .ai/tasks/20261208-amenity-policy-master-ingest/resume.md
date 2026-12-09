@@ -4,7 +4,7 @@ Main: Claude Code, `claude-opus-5-5`, effort `medium`, theo exception EX-MAIN (n
 
 ## Status
 
-`waiting_runtime` (owner user), mọi gate pass: evidence, architecture, local_verification, specialist_review, risk_gate, runtime. Review round 2 (cap đạt). Open findings: none. T1 (cutover bước 1–4) xong (D-106).
+`ready_to_merge`, mọi gate pass: evidence, architecture, local_verification, specialist_review, risk_gate, runtime. Review round 2 (cap đạt). Open findings: none. T1 (cutover bước 1–4) xong (D-106).
 
 ## Done this session
 
@@ -15,7 +15,7 @@ Main: Claude Code, `claude-opus-5-5`, effort `medium`, theo exception EX-MAIN (n
 
 ## Next action
 
-- Người dùng merge, rồi chạy `python scripts/vv.py transition 20261208-amenity-policy-master-ingest ready_to_merge`.
+- Status `ready_to_merge` (2026-12-09). Người dùng push `main`.
 - T2 `amenity-consumer-cutover` có thể bắt đầu: hai consumer đọc `slv_ref_dictionary_amenities`, bật hai cạnh đang inactive, DRY_RUN consumer thật, đo place type partner.
 
 ## Backlog
@@ -33,4 +33,4 @@ Main: Claude Code, `claude-opus-5-5`, effort `medium`, theo exception EX-MAIN (n
 
 ## Waiting on
 
-- Người dùng: merge và transition `ready_to_merge`.
+- Người dùng: push `main`.
