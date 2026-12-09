@@ -1,0 +1,43 @@
+{
+  "round": 1,
+  "verdict": "USER_DECISION",
+  "findings": [
+    {
+      "id": "GATE-001",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-002",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-003",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-004",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-005",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "docs/context/02_NAMING_CONVENTION.md": "df8f39dfb46e52ddb74d2dd776b93b5bfc1637b2da0dace2921288fe5f49bdb6",
+    "docs/context/master-data-amentity/amenity_design.md": "03c20cf96ef9a0f4786c533dc0bb4d74fca377b15cb8de4c0ff4e0b774e9c2aa",
+    "docs/context/master-data-amentity/policy_design.md": "06c0829bf8df1664d3b63a9be44a83be0e72ced1f7da322f488586bc89d09a0e",
+    "notebooks/NB_CREATE_DDL.ipynb": "2044c47e7cc34ffc0406c31da3e51cd00822ff3d14ce0165833dbee21dc28b0d",
+    "notebooks/NB_SETUP_INITIAL_DDL.ipynb": "a712997499ab93f1dc84684d06f3b15fb50d20878c77e63e2dad87390bda300b",
+    "notebooks/NB_SLV_REF_DICTIONARY_AMENITIES.ipynb": "f5392804610f4d07fa557f3fd2d8362fa31a704b39ad0bcff05d0686cbed8612",
+    "pipelines/PL_VV_TRANSFORM_PM_TO_SILVER_FL_00/PL_VV_TRANSFORM_PM_TO_SILVER_FL_00.json": "5999644815054e6be2fa8a692b66edad6957bafa010d6f365d5dc61bd4abc99f",
+    "pipelines/PL_VV_TRANS_SLV_TO_ENR_15M/PL_VV_TRANS_SLV_TO_ENR_15M.json": "dedf934337cf7c49eefae566bd3f89417ab0cf0d6d4fa8c789a6a068c2d8df56",
+    "scripts/portal_master_seed/gen_portal_master_seed.py": "ae7409c3d278b82123cc1dc3188257f49ce045949db6d5d6fffa628620f0d1a5",
+    "sql/portal/init/portal_master_ddl.pg.sql": "5ace849b36f5f11c2ad78ec715f17dd84b7cd51823eaa00c2d74934eadc0568a",
+    "sql/portal/init/portal_master_seed.pg.sql": "d794e1d72f50082003203130fdc9eeea72a1ed17179c367f954bce08efeee681",
+    "tests/test_initial_ddl_contract.py": "60e1556f19f4dad0da94e09ab1c0eafd395a0e8760a07179d9797b8a24d979e8",
+    "tests/test_pm_master_ingest_contract.py": "b160afba1837067a6c4ad5d8fc3b800b3711ad6875632342d6a5cfbda881cd3b",
+    "tests/test_portal_master_seed.py": "dcc5891248ab6d7942449379b8b9ea3470c29dc9a48dab88be0bcabb59a6eec2"
+  },
+  "elapsed_seconds": 473
+}

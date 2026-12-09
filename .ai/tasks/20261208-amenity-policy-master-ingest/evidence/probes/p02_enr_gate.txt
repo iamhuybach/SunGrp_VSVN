@@ -1,0 +1,74 @@
+-- Môi trường: Fabric DEV, SQL endpoint của lh_vv_ctrl, cùng kết nối mà pipeline PL_VV_TRANS_SLV_TO_ENR_15M đang dùng.
+-- Mục đích: P02. Chạy câu cổng ENR đã thêm CTE pm và dict trước khi sửa pipeline. Chỉ đọc.
+-- Thứ tự: một lần. Chạy lại được, không ghi.
+-- Điều kiện: S4 đã xong. Bảy bảng pm đã có trên endpoint. Chưa chạy pmedgepy.
+-- Thay @{pipeline().Pipeline} bằng PL_VV_TRANS_SLV_TO_ENR_15M.
+-- Thay @{pipeline().parameters.p_max_idle_min} bằng default 0.
+
+WITH up_pl AS (
+    SELECT DISTINCT p.pl_name
+    FROM dbo.ctrl_mng_pipeline_config AS m
+    INNER JOIN dbo.ctrl_mng_pipeline_config AS p
+        ON p.trg_schema = m.src_schema AND p.trg_tbl = m.src_tbl
+    WHERE m.pl_name = 'PL_VV_TRANS_SLV_TO_ENR_15M'
+      AND m.is_active = 1
+      AND p.is_active = 1
+      AND p.pl_name <> m.pl_name
+),
+me AS (
+    SELECT
+        MAX(CASE WHEN status IN ('SUCCESS', 'NO_DATA') THEN started_at END) AS ok_started_at,
+        MAX(started_at) AS last_started_at
+    FROM dbo.ctrl_log_run
+    WHERE pl_name = 'PL_VV_TRANS_SLV_TO_ENR_15M'
+      AND run_mode = 'RUN'
+      AND COALESCE(status, '') <> 'SKIPPED_CONCURRENT'
+),
+up AS (
+    SELECT MAX(r.ended_at) AS up_at
+    FROM dbo.ctrl_log_run AS r
+    INNER JOIN up_pl AS u ON u.pl_name = r.pl_name
+    WHERE COALESCE(r.status, '') NOT IN ('NO_DATA', 'SKIPPED_CONCURRENT', 'RUNNING')
+      AND COALESCE(r.run_mode, '') <> 'DRY_RUN'
+      AND r.ended_at IS NOT NULL
+),
+pm AS (
+    SELECT MAX(v) AS pm_loaded_at FROM (
+        SELECT MAX(_loaded_at) AS v FROM lh_vv_silver.dbo.slv_pm_amenity
+        UNION ALL
+        SELECT MAX(_loaded_at) AS v FROM lh_vv_silver.dbo.slv_pm_amenity_map_source
+    ) AS x
+),
+dict AS (
+    SELECT MAX(JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at')) AS seen,
+           MAX(CASE WHEN c.n > 0 THEN 1 ELSE 0 END) AS edge_on
+    FROM (SELECT COUNT(*) AS n FROM dbo.ctrl_mng_pipeline_config
+          WHERE pl_name = 'PL_VV_TRANS_SLV_TO_ENR_15M'
+            AND trg_tbl = 'slv_ref_dictionary_amenities'
+            AND is_active = 1) AS c
+    LEFT JOIN dbo.ctrl_log_table_run AS l
+        ON l.pl_name = 'PL_VV_TRANS_SLV_TO_ENR_15M'
+       AND l.trg_tbl = 'slv_ref_dictionary_amenities'
+       AND l.status = 'SUCCESS'
+       AND JSON_VALUE(l.qg_json, '$.mode') = 'RUN'
+)
+SELECT
+    CASE
+        WHEN me.ok_started_at IS NULL THEN 'FIRST_RUN'
+        WHEN me.last_started_at > me.ok_started_at THEN 'LAST_RUN_NOT_OK'
+        WHEN up.up_at >= DATEADD(MINUTE, -2, me.ok_started_at) THEN 'UPSTREAM_CHANGED'
+        WHEN dict.edge_on = 1 AND pm.pm_loaded_at > COALESCE(dict.seen, '') THEN 'PM_MASTER_CHANGED'
+        WHEN 0 > 0
+             AND DATEDIFF(MINUTE, me.ok_started_at, SYSUTCDATETIME()) >= 0 THEN 'IDLE_BACKSTOP'
+        ELSE 'NO_DATA'
+    END AS gate_reason,
+    CONVERT(varchar(40), me.ok_started_at, 127) AS ok_started_at,
+    CONVERT(varchar(40), me.last_started_at, 127) AS last_started_at,
+    CONVERT(varchar(40), up.up_at, 127) AS up_at,
+    pm.pm_loaded_at,
+    dict.seen,
+    dict.edge_on
+FROM me
+CROSS JOIN up
+CROSS JOIN pm
+CROSS JOIN dict;

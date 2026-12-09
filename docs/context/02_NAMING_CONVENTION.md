@@ -8,14 +8,15 @@
 
 | Vị trí | Tiền tố | Ý nghĩa | Ví dụ |
 |---|---|---|---|
-| `lh_vv_bronze.dbo` | tên đã chốt theo nguồn | Raw do Eventstream append, không sửa. Hai tên đang dùng: partner và crawler 3P. Không suy ra thêm quy tắc đặt tên raw | `partner_raw_data`, `brz_3rd_crawler_poi_stream` |
+| `lh_vv_bronze.dbo` | tên đã chốt theo nguồn | Raw do Eventstream append, không sửa. Hai tên đang dùng: partner và crawler 3P. Không suy ra thêm quy tắc đặt tên raw, trừ `brz_pm_` (D-56) | `partner_raw_data`, `brz_3rd_crawler_poi_stream` |
+| | `brz_pm_<bảng portal>` | Bronze portal master (Web Portal PostgreSQL), Copy Data Activity append, giữ mọi lần đọc (D-56, D-90) | `brz_pm_amenity` |
 | `lh_vv_ctrl.dbo` | `ctrl_mng_` | Cấu hình + trạng thái điều khiển pipeline | `ctrl_mng_pipeline_config`, `ctrl_mng_watermark` |
 | | `ctrl_cfg_` | Cấu hình chi tiết (mapping cột) | `ctrl_cfg_schema_registry` |
 | | `ctrl_log_` | Log chạy | `ctrl_log_run`, `ctrl_log_table_run` |
 | | `ctrl_cdc_` | State / reject của extract | `ctrl_cdc_state`, `ctrl_cdc_reject` |
 | `lh_vv_silver.dbo` | `slv_pn_<bảng Postgres>` | Silver L1 extract nguồn partner (CDC) — tên giữ đúng tên bảng nguồn | `slv_pn_business_services` |
 | | `slv_3p_poi_<khối>` | Silver L1 extract nguồn 3rd-party (snapshot) — tên theo khối payload | `slv_3p_poi_address` |
-| | `slv_pm_<bảng>` `[PROPOSED]` | Silver L1 extract POI management (quyết định canonical, CDC) | — |
+| | `slv_pm_<bảng portal>` | Silver L1 portal master (`pm` = portal master, D-90): bản sao 1:1 của `brz_pm_<bảng>`, giữ mọi phiên bản, ghi đè bằng Copy | `slv_pm_amenity` |
 | | `slv_poi_<chủ đề>` | Silver L2 tích hợp (node của luồng tính lại) | `slv_poi_localization` |
 | | `ref_<chủ đề>` | Bảng tham chiếu = rule dạng dữ liệu, sửa tay | `ref_lang_policy` |
 | `lh_vv_gold.dbo` | `gld_srv_<chủ đề>_<grain>` | Gold phục vụ (serving) | `gld_srv_poi_multi_lang` |
@@ -117,6 +118,7 @@ Luật cho mọi yêu cầu DDL hoặc `INSERT` cấu hình mới (agent bắt b
 | Silver L1 partner (CDC) | `deleted` BOOLEAN, `_source_db` STRING, `created_at` TIMESTAMP, `updated_at` TIMESTAMP | Xoá mềm theo `op = d`; `source.db`. `created_at` là lần INSERT đầu. `updated_at` là lần MERGE này, kể cả xoá mềm. Không còn `_ingested_at`. Cột nguồn `created_at` / `updated_at` đặt tên `src_created_at` / `src_updated_at`, kiểu `TIMESTAMP` |
 | Silver L1 3rd-party (snapshot) | `_crawled_at`, `_first_seen_at`, `_last_seen_at`, `created_at`, `updated_at` TIMESTAMP, `_event_id` STRING | `created_at` là lúc dòng vào silver, không thay `_first_seen_at`. `updated_at` là lần MERGE này. Không còn `_ingested_at` |
 | Silver L2 + gold (luồng tính lại) | `row_hash` STRING, `created_at`, `updated_at`, `deleted_at` TIMESTAMP | `row_hash = sha2(to_json(struct(cột nghiệp vụ)), 256)`; `updated_at` chỉ đổi khi hash đổi; `deleted_at` khác NULL = xoá mềm (gold kèm `is_active = false`) |
+| Bronze `brz_pm_*` và silver L1 `slv_pm_*` `[PROPOSED]` | `_loaded_at` STRING (giờ trigger UTC, `yyyy-MM-ddTHH:mm:ss.ffffffZ`), `_pipeline_run_id` STRING, `_watermark_from` STRING (`lower`, NULL khi đọc toàn bộ) | Kiểu theo kết quả Copy DEV (D-74, OBS-COPY-1). `created_at` / `updated_at` là cột portal, không đổi tên `src_`, không thêm cột audit (D-38) |
 
 Không đặt tên cột nghiệp vụ trùng cột kỹ thuật (lib chặn bằng `ConfigError`).
 

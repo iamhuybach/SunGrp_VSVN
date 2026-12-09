@@ -734,10 +734,12 @@ def test_dest_portal_patch_cell():
     ids = [cell.get("id") for cell in nb["cells"]]
     start = ids.index("oldpricemd")
     assert ids[start:start + 4] == ["oldpricemd", "oldpricepy", "destportalmd", "destportalpy"]
-    assert ids[-8:] == [
+    tail = [
         "pnl2edgemd", "pnl2edgepy", "gldprdddlmd", "gldprdddlpy",
         "enrmlnamemd", "enrmlnamepy", "srvmlrevmd", "srvmlrevpy",
     ]
+    at = ids.index(tail[0])
+    assert ids[at:at + len(tail)] == tail
     source = _cell("NB_CREATE_DDL.ipynb", "destportalpy")
     env: dict = {}
     exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), env)  # noqa: S102

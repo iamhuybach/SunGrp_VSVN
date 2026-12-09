@@ -1,0 +1,888 @@
+{
+  "$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "conn_portal_pg": {
+      "type": "string"
+    },
+    "conn_lh_vv_silver_by_sqlep": {
+      "type": "string"
+    }
+  },
+  "variables": {},
+  "resources": [
+    {
+      "name": "PL_VV_TRANSFORM_PM_TO_SILVER_FL_00",
+      "type": "pipelines",
+      "apiVersion": "2018-06-01",
+      "properties": {
+        "activities": [
+          {
+            "name": "Validate_Binding",
+            "type": "IfCondition",
+            "dependsOn": [],
+            "typeProperties": {
+              "expression": {
+                "value": "@or(or(or(empty(pipeline().parameters.workspace_id), contains(pipeline().parameters.workspace_id, 'PENDING')), or(empty(pipeline().parameters.lh_vv_bronze_id), contains(pipeline().parameters.lh_vv_bronze_id, 'PENDING'))), or(or(empty(pipeline().parameters.lh_vv_silver_id), contains(pipeline().parameters.lh_vv_silver_id, 'PENDING')), or(empty(variables('v_portal_schema')), contains(variables('v_portal_schema'), 'PENDING'))))",
+                "type": "Expression"
+              },
+              "ifTrueActivities": [
+                {
+                  "name": "Fail_Bad_Binding",
+                  "type": "Fail",
+                  "dependsOn": [],
+                  "typeProperties": {
+                    "message": "workspace_id, lakehouse id, or v_portal_schema is empty or a placeholder",
+                    "errorCode": "BAD_BINDING"
+                  }
+                }
+              ],
+              "ifFalseActivities": []
+            }
+          },
+          {
+            "name": "Filter_Tables",
+            "type": "Filter",
+            "dependsOn": [
+              {
+                "activity": "Validate_Binding",
+                "dependencyConditions": [
+                  "Succeeded"
+                ]
+              }
+            ],
+            "typeProperties": {
+              "items": {
+                "value": "@variables('v_tables_cfg')",
+                "type": "Expression"
+              },
+              "condition": {
+                "value": "@contains(split(replace(pipeline().parameters.p_tables, ' ', ''), ','), item().t)",
+                "type": "Expression"
+              }
+            }
+          },
+          {
+            "name": "If_Bad_Tables",
+            "type": "IfCondition",
+            "dependsOn": [
+              {
+                "activity": "Filter_Tables",
+                "dependencyConditions": [
+                  "Succeeded"
+                ]
+              }
+            ],
+            "typeProperties": {
+              "expression": {
+                "value": "@not(equals(length(activity('Filter_Tables').output.Value), length(split(replace(pipeline().parameters.p_tables, ' ', ''), ','))))",
+                "type": "Expression"
+              },
+              "ifTrueActivities": [
+                {
+                  "name": "Fail_Bad_Tables",
+                  "type": "Fail",
+                  "dependsOn": [],
+                  "typeProperties": {
+                    "message": "p_tables has a name outside v_tables_cfg",
+                    "errorCode": "BAD_TABLES"
+                  }
+                }
+              ],
+              "ifFalseActivities": []
+            }
+          },
+          {
+            "name": "ForEach_Table",
+            "type": "ForEach",
+            "dependsOn": [
+              {
+                "activity": "If_Bad_Tables",
+                "dependencyConditions": [
+                  "Succeeded"
+                ]
+              }
+            ],
+            "typeProperties": {
+              "isSequential": true,
+              "items": {
+                "value": "@activity('Filter_Tables').output.Value",
+                "type": "Expression"
+              },
+              "activities": [
+                {
+                  "name": "Lookup_WM",
+                  "type": "Lookup",
+                  "dependsOn": [],
+                  "policy": {
+                    "timeout": "0.00:05:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                  },
+                  "typeProperties": {
+                    "source": {
+                      "type": "AzureSqlSource",
+                      "sqlReaderQuery": {
+                        "value": "@concat('SELECT COALESCE(CONVERT(varchar(40), DATEADD(MINUTE, -10, MAX(updated_at)), 127), '''') AS lower_iso FROM dbo.slv_pm_', item().t)",
+                        "type": "Expression"
+                      },
+                      "partitionOption": "None",
+                      "queryTimeout": "00:04:00"
+                    },
+                    "datasetSettings": {
+                      "annotations": [],
+                      "type": "AzureSqlTable",
+                      "schema": [],
+                      "externalReferences": {
+                        "connection": "[parameters('conn_lh_vv_silver_by_sqlep')]"
+                      }
+                    },
+                    "firstRowOnly": true
+                  },
+                  "externalReferences": {
+                    "connection": "[parameters('conn_lh_vv_silver_by_sqlep')]"
+                  }
+                },
+                {
+                  "name": "Lookup_SRC_FP",
+                  "type": "Lookup",
+                  "dependsOn": [
+                    {
+                      "activity": "Lookup_WM",
+                      "dependencyConditions": [
+                        "Succeeded"
+                      ]
+                    }
+                  ],
+                  "policy": {
+                    "timeout": "0.00:05:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                  },
+                  "typeProperties": {
+                    "source": {
+                      "type": "AzurePostgreSqlSource",
+                      "query": {
+                        "value": "@concat('SELECT count(*)::text AS n, COALESCE(max(e)::text, '''') AS mx, COALESCE(sum(e)::text, '''') AS sm FROM (SELECT (extract(epoch FROM date_trunc(''second'', updated_at)))::bigint * 1000000 + (extract(microseconds FROM updated_at))::bigint % 1000000 AS e FROM ', variables('v_portal_schema'), '.', item().t, if(empty(if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso)), '', concat(' WHERE updated_at >= ''', if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso), '+00:00''::timestamptz')), ') s')",
+                        "type": "Expression"
+                      },
+                      "partitionOption": "None",
+                      "queryTimeout": "00:04:00"
+                    },
+                    "datasetSettings": {
+                      "annotations": [],
+                      "type": "AzurePostgreSqlTable",
+                      "schema": [],
+                      "externalReferences": {
+                        "connection": "[parameters('conn_portal_pg')]"
+                      }
+                    },
+                    "firstRowOnly": true
+                  },
+                  "externalReferences": {
+                    "connection": "[parameters('conn_portal_pg')]"
+                  }
+                },
+                {
+                  "name": "Lookup_L1_FP",
+                  "type": "Lookup",
+                  "dependsOn": [
+                    {
+                      "activity": "Lookup_WM",
+                      "dependencyConditions": [
+                        "Succeeded"
+                      ]
+                    }
+                  ],
+                  "policy": {
+                    "timeout": "0.00:05:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                  },
+                  "typeProperties": {
+                    "source": {
+                      "type": "AzureSqlSource",
+                      "sqlReaderQuery": {
+                        "value": "@concat('SELECT CAST(COUNT_BIG(*) AS varchar(20)) AS n, COALESCE(CAST(MAX(e) AS varchar(20)), '''') AS mx, COALESCE(CAST(SUM(CAST(e AS decimal(38,0))) AS varchar(40)), '''') AS sm FROM (SELECT DATEDIFF_BIG(MICROSECOND, CAST(''1970-01-01T00:00:00'' AS datetime2(6)), updated_at) AS e FROM dbo.slv_pm_', item().t, ' WHERE _loaded_at = (SELECT MAX(_loaded_at) FROM dbo.slv_pm_', item().t, ')', if(empty(if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso)), '', concat(' AND updated_at >= CAST(''', if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso), ''' AS datetime2(6))')), ') s')",
+                        "type": "Expression"
+                      },
+                      "partitionOption": "None",
+                      "queryTimeout": "00:04:00"
+                    },
+                    "datasetSettings": {
+                      "annotations": [],
+                      "type": "AzureSqlTable",
+                      "schema": [],
+                      "externalReferences": {
+                        "connection": "[parameters('conn_lh_vv_silver_by_sqlep')]"
+                      }
+                    },
+                    "firstRowOnly": true
+                  },
+                  "externalReferences": {
+                    "connection": "[parameters('conn_lh_vv_silver_by_sqlep')]"
+                  }
+                },
+                {
+                  "name": "If_Load",
+                  "type": "IfCondition",
+                  "dependsOn": [
+                    {
+                      "activity": "Lookup_SRC_FP",
+                      "dependencyConditions": [
+                        "Succeeded"
+                      ]
+                    },
+                    {
+                      "activity": "Lookup_L1_FP",
+                      "dependencyConditions": [
+                        "Succeeded"
+                      ]
+                    }
+                  ],
+                  "typeProperties": {
+                    "expression": {
+                      "value": "@or(pipeline().parameters.p_full_reload, not(and(equals(activity('Lookup_SRC_FP').output.firstRow.n, activity('Lookup_L1_FP').output.firstRow.n), and(equals(activity('Lookup_SRC_FP').output.firstRow.mx, activity('Lookup_L1_FP').output.firstRow.mx), equals(activity('Lookup_SRC_FP').output.firstRow.sm, activity('Lookup_L1_FP').output.firstRow.sm)))))",
+                      "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                      {
+                        "name": "Copy_BRZ",
+                        "type": "Copy",
+                        "dependsOn": [],
+                        "policy": {
+                          "timeout": "0.00:15:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureOutput": false,
+                          "secureInput": false
+                        },
+                        "typeProperties": {
+                          "source": {
+                            "type": "AzurePostgreSqlSource",
+                            "additionalColumns": [
+                              {
+                                "name": "_pipeline_run_id",
+                                "value": {
+                                  "value": "@pipeline().RunId",
+                                  "type": "Expression"
+                                }
+                              }
+                            ],
+                            "query": {
+                              "value": "@concat('SELECT ', item().cols, ', ''', formatDateTime(pipeline().TriggerTime, 'yyyy-MM-ddTHH:mm:ss.ffffffZ'), '''::text AS _loaded_at, ', if(empty(if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso)), 'NULL::text', concat('''', if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso), '+00:00''::text')), ' AS _watermark_from FROM ', variables('v_portal_schema'), '.', item().t, if(empty(if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso)), '', concat(' WHERE updated_at >= ''', if(pipeline().parameters.p_full_reload, '', activity('Lookup_WM').output.firstRow.lower_iso), '+00:00''::timestamptz')))",
+                              "type": "Expression"
+                            },
+                            "partitionOption": "None",
+                            "queryTimeout": "00:10:00"
+                          },
+                          "sink": {
+                            "type": "LakehouseTableSink",
+                            "tableActionOption": "Append",
+                            "partitionOption": "None",
+                            "datasetSettings": {
+                              "annotations": [],
+                              "linkedService": {
+                                "name": "lh_vv_bronze",
+                                "properties": {
+                                  "annotations": [],
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "workspaceId": {
+                                      "value": "@pipeline().parameters.workspace_id",
+                                      "type": "Expression"
+                                    },
+                                    "artifactId": {
+                                      "value": "@pipeline().parameters.lh_vv_bronze_id",
+                                      "type": "Expression"
+                                    },
+                                    "rootFolder": "Tables"
+                                  }
+                                }
+                              },
+                              "type": "LakehouseTable",
+                              "schema": [],
+                              "typeProperties": {
+                                "table": {
+                                  "value": "@concat('brz_pm_', item().t)",
+                                  "type": "Expression"
+                                }
+                              }
+                            }
+                          },
+                          "translator": {
+                            "value": "@item().translator",
+                            "type": "Expression"
+                          },
+                          "enableStaging": false
+                        },
+                        "externalReferences": {
+                          "connection": "[parameters('conn_portal_pg')]"
+                        }
+                      },
+                      {
+                        "name": "Copy_L1",
+                        "type": "Copy",
+                        "dependsOn": [
+                          {
+                            "activity": "Copy_BRZ",
+                            "dependencyConditions": [
+                              "Succeeded"
+                            ]
+                          }
+                        ],
+                        "policy": {
+                          "timeout": "0.00:15:00",
+                          "retry": 2,
+                          "retryIntervalInSeconds": 60,
+                          "secureOutput": false,
+                          "secureInput": false
+                        },
+                        "typeProperties": {
+                          "source": {
+                            "type": "LakehouseTableSource",
+                            "datasetSettings": {
+                              "annotations": [],
+                              "linkedService": {
+                                "name": "lh_vv_bronze",
+                                "properties": {
+                                  "annotations": [],
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "workspaceId": {
+                                      "value": "@pipeline().parameters.workspace_id",
+                                      "type": "Expression"
+                                    },
+                                    "artifactId": {
+                                      "value": "@pipeline().parameters.lh_vv_bronze_id",
+                                      "type": "Expression"
+                                    },
+                                    "rootFolder": "Tables"
+                                  }
+                                }
+                              },
+                              "type": "LakehouseTable",
+                              "schema": [],
+                              "typeProperties": {
+                                "table": {
+                                  "value": "@concat('brz_pm_', item().t)",
+                                  "type": "Expression"
+                                }
+                              }
+                            }
+                          },
+                          "sink": {
+                            "type": "LakehouseTableSink",
+                            "tableActionOption": "OverwriteSchema",
+                            "partitionOption": "None",
+                            "enableTimestampNtz": false,
+                            "datasetSettings": {
+                              "annotations": [],
+                              "linkedService": {
+                                "name": "lh_vv_silver",
+                                "properties": {
+                                  "annotations": [],
+                                  "type": "Lakehouse",
+                                  "typeProperties": {
+                                    "workspaceId": {
+                                      "value": "@pipeline().parameters.workspace_id",
+                                      "type": "Expression"
+                                    },
+                                    "artifactId": {
+                                      "value": "@pipeline().parameters.lh_vv_silver_id",
+                                      "type": "Expression"
+                                    },
+                                    "rootFolder": "Tables"
+                                  }
+                                }
+                              },
+                              "type": "LakehouseTable",
+                              "schema": [],
+                              "typeProperties": {
+                                "table": {
+                                  "value": "@concat('slv_pm_', item().t)",
+                                  "type": "Expression"
+                                }
+                              }
+                            }
+                          },
+                          "enableStaging": false
+                        }
+                      }
+                    ],
+                    "ifFalseActivities": []
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "concurrency": 1,
+        "parameters": {
+          "p_full_reload": {
+            "type": "bool",
+            "defaultValue": false
+          },
+          "p_tables": {
+            "type": "string",
+            "defaultValue": "amenity,amenity_map_source,policy"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "lh_vv_bronze_id": {
+            "type": "string"
+          },
+          "lh_vv_silver_id": {
+            "type": "string"
+          }
+        },
+        "variables": {
+          "v_portal_schema": {
+            "type": "String",
+            "defaultValue": "poi_mgmt"
+          },
+          "v_tables_cfg": {
+            "type": "Array",
+            "defaultValue": [
+              {
+                "t": "amenity",
+                "cols": "amenity_id,lang,business_sector_code,business_sector,category_group_code,category_group,enum_group_code,amenity_group,enum_code,enum_label,amenity_hash,is_active,created_at,updated_at",
+                "translator": {
+                  "type": "TabularTranslator",
+                  "mappings": [
+                    {
+                      "source": {
+                        "name": "amenity_id"
+                      },
+                      "sink": {
+                        "name": "amenity_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "lang"
+                      },
+                      "sink": {
+                        "name": "lang"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "business_sector_code"
+                      },
+                      "sink": {
+                        "name": "business_sector_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "business_sector"
+                      },
+                      "sink": {
+                        "name": "business_sector"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "category_group_code"
+                      },
+                      "sink": {
+                        "name": "category_group_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "category_group"
+                      },
+                      "sink": {
+                        "name": "category_group"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "enum_group_code"
+                      },
+                      "sink": {
+                        "name": "enum_group_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "amenity_group"
+                      },
+                      "sink": {
+                        "name": "amenity_group"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "enum_code"
+                      },
+                      "sink": {
+                        "name": "enum_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "enum_label"
+                      },
+                      "sink": {
+                        "name": "enum_label"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "amenity_hash"
+                      },
+                      "sink": {
+                        "name": "amenity_hash"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "is_active"
+                      },
+                      "sink": {
+                        "name": "is_active"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "created_at"
+                      },
+                      "sink": {
+                        "name": "created_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "updated_at"
+                      },
+                      "sink": {
+                        "name": "updated_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_loaded_at"
+                      },
+                      "sink": {
+                        "name": "_loaded_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_pipeline_run_id"
+                      },
+                      "sink": {
+                        "name": "_pipeline_run_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_watermark_from"
+                      },
+                      "sink": {
+                        "name": "_watermark_from"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "amenity_map_source",
+                "cols": "enum_map_id,source,map_type,enum_map_value,enum_group_code,enum_code,is_active,created_at,updated_at",
+                "translator": {
+                  "type": "TabularTranslator",
+                  "mappings": [
+                    {
+                      "source": {
+                        "name": "enum_map_id"
+                      },
+                      "sink": {
+                        "name": "enum_map_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "source"
+                      },
+                      "sink": {
+                        "name": "source"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "map_type"
+                      },
+                      "sink": {
+                        "name": "map_type"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "enum_map_value"
+                      },
+                      "sink": {
+                        "name": "enum_map_value"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "enum_group_code"
+                      },
+                      "sink": {
+                        "name": "enum_group_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "enum_code"
+                      },
+                      "sink": {
+                        "name": "enum_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "is_active"
+                      },
+                      "sink": {
+                        "name": "is_active"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "created_at"
+                      },
+                      "sink": {
+                        "name": "created_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "updated_at"
+                      },
+                      "sink": {
+                        "name": "updated_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_loaded_at"
+                      },
+                      "sink": {
+                        "name": "_loaded_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_pipeline_run_id"
+                      },
+                      "sink": {
+                        "name": "_pipeline_run_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_watermark_from"
+                      },
+                      "sink": {
+                        "name": "_watermark_from"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "policy",
+                "cols": "policy_id,lang,business_sector_code,business_sector,category_group_code,category_group,policy_group_code,policy_group,group_policy_code,group_policy,policy_code,policy,enum,sort_order,policy_hash,is_active,created_at,updated_at",
+                "translator": {
+                  "type": "TabularTranslator",
+                  "mappings": [
+                    {
+                      "source": {
+                        "name": "policy_id"
+                      },
+                      "sink": {
+                        "name": "policy_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "lang"
+                      },
+                      "sink": {
+                        "name": "lang"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "business_sector_code"
+                      },
+                      "sink": {
+                        "name": "business_sector_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "business_sector"
+                      },
+                      "sink": {
+                        "name": "business_sector"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "category_group_code"
+                      },
+                      "sink": {
+                        "name": "category_group_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "category_group"
+                      },
+                      "sink": {
+                        "name": "category_group"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "policy_group_code"
+                      },
+                      "sink": {
+                        "name": "policy_group_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "policy_group"
+                      },
+                      "sink": {
+                        "name": "policy_group"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "group_policy_code"
+                      },
+                      "sink": {
+                        "name": "group_policy_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "group_policy"
+                      },
+                      "sink": {
+                        "name": "group_policy"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "policy_code"
+                      },
+                      "sink": {
+                        "name": "policy_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "policy"
+                      },
+                      "sink": {
+                        "name": "policy"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "enum"
+                      },
+                      "sink": {
+                        "name": "enum"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "sort_order"
+                      },
+                      "sink": {
+                        "name": "sort_order"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "policy_hash"
+                      },
+                      "sink": {
+                        "name": "policy_hash"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "is_active"
+                      },
+                      "sink": {
+                        "name": "is_active"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "created_at"
+                      },
+                      "sink": {
+                        "name": "created_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "updated_at"
+                      },
+                      "sink": {
+                        "name": "updated_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_loaded_at"
+                      },
+                      "sink": {
+                        "name": "_loaded_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_pipeline_run_id"
+                      },
+                      "sink": {
+                        "name": "_pipeline_run_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_watermark_from"
+                      },
+                      "sink": {
+                        "name": "_watermark_from"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "dependsOn": []
+    }
+  ]
+}

@@ -17,9 +17,9 @@ Ranh giới hệ thống và chủ sở hữu từng tầng:
 
 | Tầng | Bảng | Grain | Chủ sở hữu | Ai ghi |
 |---|---|---|---|---|
-| Portal PostgreSQL | `amenity` | một giá trị × một `lang` (gồm cả place type) | Portal | Portal FE/BE; script seed D-23 một lần |
-| Portal PostgreSQL | `amenity_map_source` | một giá trị raw của một `source` và `map_type`, map vào một (`enum_group_code`, `enum_code`) | Portal | Portal FE/BE (người dùng nhập cả map google); script seed D-23 |
-| Portal PostgreSQL | `policy` | một `policy_code` × một `lang` (`policy_design.md`) | Portal | Portal FE/BE; script seed D-23 |
+| Portal PostgreSQL | `amenity` | một giá trị × một `lang` (gồm cả place type) | Team Data: thiết kế, DDL, seed (D-98); team Portal quản lý dòng sau seed | Portal FE/BE; script seed D-23 một lần |
+| Portal PostgreSQL | `amenity_map_source` | một giá trị raw của một `source` và `map_type`, map vào một (`enum_group_code`, `enum_code`) | Team Data: thiết kế, DDL, seed (D-98); team Portal quản lý dòng sau seed | Portal FE/BE (người dùng nhập cả map google); script seed D-23 |
+| Portal PostgreSQL | `policy` | một `policy_code` × một `lang` (`policy_design.md`) | Team Data: thiết kế, DDL, seed (D-98); team Portal quản lý dòng sau seed | Portal FE/BE; script seed D-23 |
 | Bronze | `lh_vv_bronze.dbo.brz_pm_amenity`, `brz_pm_amenity_map_source`, `brz_pm_policy` | một dòng portal đọc trong một lần nạp; chỉ append | Data platform | `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00`, Copy Data Activity |
 | Silver L1 | `lh_vv_silver.dbo.slv_pm_amenity`, `slv_pm_amenity_map_source`, `slv_pm_policy` | đúng các dòng của bronze, giữ mọi phiên bản | Data platform | cùng pipeline, Copy Data Activity, ghi đè toàn bộ từ bronze |
 | Silver | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | một dòng map active × một `lang`, place type và amenity chung bảng, phân biệt bằng `is_category` | Data platform | một node `NB_SLV_REF_DICTIONARY_AMENITIES` trong `PL_VV_TRANS_SLV_TO_ENR_15M` |
@@ -32,6 +32,7 @@ Quy tắc chung:
 - Portal sinh mọi khóa và hash. Fabric chỉ đọc và mang theo `amenity_id`, `enum_map_id`, `policy_id`, `amenity_hash`, `policy_hash`; không sinh, không sửa (D-08, D-83).
 - Portal luôn cập nhật `updated_at` (UTC) và không xóa cứng; ngừng dùng là `is_active = false` (D-27, D-45, D-46).
 - Phép join `amenity` với `amenity_map_source`, chọn phiên bản mới nhất và lọc `is_active` chỉ có ở node từ điển `NB_SLV_REF_DICTIONARY_AMENITIES`; tập D-35 cũng chỉ được viết ở node này (D-38, D-66, D-96).
+- DDL ba bảng portal ở `sql/portal/init/portal_master_ddl.pg.sql`, seed ở `sql/portal/init/portal_master_seed.pg.sql`, do team Data sở hữu; đổi schema phải qua team Data (D-98). Schema `poi_mgmt`. Init môi trường mới chạy DDL rồi seed, mỗi file một lần.
 
 ```sql
 -- Portal: các dòng map google gg_bool của ngành accommodation, nhãn tiếng Việt
@@ -109,7 +110,7 @@ Một bảng gộp mã và nhãn, grain một giá trị × một `lang` (D-03).
 | 14 | `updated_at` | `timestamptz` | Không | Gán khi update thành công, UTC (D-46); cột watermark (D-63) | Portal |
 
 - PK (`amenity_id`, `lang`). UNIQUE `amenity_hash`, tương đương UNIQUE (`business_sector_code`, `category_group_code`, `enum_group_code`, `enum_code`, `lang`).
-- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). Cách tính `amenity_hash` (cột generated hay backend) do team Portal quyết; Fabric chỉ đọc giá trị đã có (D-83).
+- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). `amenity_hash` là cột do seed ghi, có CHECK đúng công thức (D-100); `updated_at` ở lần init do seed ghi `now()`, không có trigger; hợp đồng Portal BE để sau (D-101). Fabric chỉ đọc giá trị đã có (D-83).
 - Một lần update chỉ đổi một dòng (`amenity_id`, `lang`) (D-46). Thêm một giá trị mới là 3 dòng `lang` cộng các dòng map.
 - Không có cột giá trị enum gốc trên `amenity`: giá trị raw nằm ở `amenity_map_source.enum_map_value`. Không có cột xóa mềm; ngừng dùng chỉ qua `is_active`.
 - `business_sector`, `category_group`, `amenity_group` lặp lại trên mọi giá trị cùng ngành / nhóm / field để một lần đọc là đủ nhãn. Thêm ngôn ngữ mới là thêm dòng, không thêm cột (D-10).
@@ -203,7 +204,7 @@ Với mỗi bảng `<t>`, chạy tuần tự:
 | Tầng | Cột | Quy tắc |
 |---|---|---|
 | `brz_pm_*` | mọi cột portal, cùng tên | Chỉ append; không update, không xóa, không dedupe |
-| `brz_pm_*` | `_loaded_at` (`TIMESTAMP`), `_pipeline_run_id` (`STRING`), `_watermark_from` (`TIMESTAMP`, NULL khi đọc toàn bộ) | Cột kỹ thuật (D-74); task implement ghi `[PROPOSED]` vào `docs/context/02_NAMING_CONVENTION.md` §5.2 |
+| `brz_pm_*` | `_loaded_at` (`STRING`), `_pipeline_run_id` (`STRING`), `_watermark_from` (`STRING`, NULL khi đọc toàn bộ) | Cột kỹ thuật (D-74); task implement ghi `[PROPOSED]` vào `docs/context/02_NAMING_CONVENTION.md` §5.2. Kiểu theo OBS-COPY-1, AD-1 |
 | `slv_pm_*` | đúng các cột của bronze, cùng tên và kiểu, gồm ba cột kỹ thuật và `created_at` / `updated_at` của portal | 1:1, không transform nghiệp vụ, giữ mọi phiên bản (D-38). Không đổi tên `src_`, không thêm cột audit |
 
 Kiểu Lakehouse mà Copy Data Activity ghi ra cho `text`, `boolean`, `timestamptz`, `integer`: task implement chạy một lần copy ở DEV và ghi schema trước khi viết DDL (D-74). `slv_pm_*` không có khóa: phiên bản định danh bằng PK portal + `updated_at`; có thể có dòng trùng hệt nhau do khoảng chồng lấn.
@@ -609,7 +610,6 @@ Bảng đối chiếu đầy đủ các dòng google amenity (seed `ref_dictiona
 
 - Output API `/pois/{poi_id}/amenities` định nghĩa ở task API (D-17); `apps.srv_poi_amenity` đổi cùng bản phát hành API.
 - Bảng `gld_srv_poi_policy` thiết kế ở task khác; nó là consumer tương lai của `slv_pm_policy` (D-26).
-- Cách tính `amenity_hash` / `policy_hash` (cột generated hay backend) do team Portal quyết (D-83).
 - Cập nhật `docs/context/02_NAMING_CONVENTION.md`: §1 mã nguồn `pm` = portal master (D-90); §5.2 ba cột kỹ thuật bronze `[PROPOSED]` (D-74).
 - Script seed D-23, DDL, pipeline, notebook, test, `runtime-runbook.md` và danh sách `[VERIFY]` ở mục 11.
 - Hành vi khi một ngành có hơn một cặp (`category_group_code`, `enum_group_code`) trong các dòng partner `is_category = true`: chưa chốt. Hiện mỗi ngành có một cặp (`business_category_gg.json` → `sectors`; kiểm tra seed ở trên).

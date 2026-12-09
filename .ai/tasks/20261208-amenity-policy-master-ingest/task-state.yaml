@@ -1,0 +1,110 @@
+schema_version: 1
+task:
+  id: 20261208-amenity-policy-master-ingest
+  title: Portal master amenity and policy ingest, cutover steps 1-4
+  status: implementing
+  owner: main
+  created_at: '2026-12-08'
+  updated_at: '2026-12-09'
+classification:
+  complexity: high
+  risk_level: high
+  architecture_required: true
+  evidence_required: true
+  runtime_required: true
+  signals:
+  - stateful_logic
+  - concurrency
+  - retry_recovery
+  - partial_failure
+  - transaction_boundaries
+  - event_ordering
+  - idempotency
+  - distributed_behavior
+  - cross_system
+  - data_model_change
+  - runtime_proof_required
+  - data_evidence_required
+scope:
+  systems:
+  - fabric
+  - portal-postgresql
+  files:
+  - docs/context/02_NAMING_CONVENTION.md
+  - notebooks/NB_SETUP_INITIAL_DDL.ipynb
+  - notebooks/NB_CREATE_DDL.ipynb
+  - notebooks/NB_LIB_TRANSFORM_SLV_GLD.ipynb
+  - notebooks/NB_SLV_REF_DICTIONARY_AMENITIES.ipynb
+  - pipelines/PL_VV_TRANSFORM_PM_TO_SILVER_FL_00/PL_VV_TRANSFORM_PM_TO_SILVER_FL_00.json
+  - pipelines/PL_VV_TRANS_SLV_TO_ENR_15M/PL_VV_TRANS_SLV_TO_ENR_15M.json
+  - tests/test_initial_ddl_contract.py
+  - scripts/portal_master_seed/gen_portal_master_seed.py
+  - sql/portal/init/portal_master_seed.pg.sql
+  - tests/test_pm_master_ingest_contract.py
+  - tests/test_portal_master_seed.py
+  - sql/portal/init/portal_master_ddl.pg.sql
+  - docs/context/master-data-amentity/amenity_design.md
+  - docs/context/master-data-amentity/policy_design.md
+  - sql/portal/patch_pm_updated_at_trigger.pg.sql
+  - docs/context/master-data-amentity/portal_handoff_amenity.md
+review_plan:
+  required_reviewers:
+  - state-correctness-reviewer
+  - spark-runtime-reviewer
+  - sql-data-reviewer
+  - fabric-pipeline-reviewer
+  round: 1
+models:
+  main:
+    expected: grok-4.7
+    effort: medium
+    actual: claude-opus-5-5
+  architect:
+    expected: claude-opus-5-5
+    effort: high
+    actual: claude-opus-5-5
+  review:
+    expected: gpt-5.6-sol
+    effort: medium
+    actual: gpt-5.6-sol
+  author:
+    expected: claude-opus-5-5
+    effort: medium
+    actual: claude-opus-5-5
+  author_proposal:
+    expected: claude-opus-5-5
+    effort: high
+    actual: ''
+exceptions:
+- id: EX-MAIN
+  kind: model_override
+  role: main
+  model: claude-opus-5-5
+  effort: medium
+  runtime: claude-code
+  approved_by: user
+  approved_on: '2026-12-09'
+  scope: main lane of this task until closeout; same authority as Main in AGENTS.md §2
+gates:
+  evidence: pass
+  architecture: pass
+  local_verification: pass
+  specialist_review: user_decision
+  risk_gate: user_decision
+  runtime: pending
+rounds:
+  verification: 1
+  review: 1
+  architecture: 2
+  runtime_failure: 0
+open_findings:
+- id: GATE-001
+  severity: P1
+- id: GATE-002
+  severity: P1
+- id: GATE-003
+  severity: P1
+- id: GATE-004
+  severity: P1
+- id: GATE-005
+  severity: P1

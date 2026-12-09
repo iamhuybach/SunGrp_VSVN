@@ -1,0 +1,72 @@
+{
+    "name": "PL_P04_PM_DDL_PROBE",
+    "properties": {
+        "activities": [
+            {
+                "name": "Copy_Append_Probe",
+                "type": "Copy",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:12:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "AzurePostgreSqlSource",
+                        "additionalColumns": [
+                            {
+                                "name": "_pipeline_run_id",
+                                "value": {
+                                    "value": "@pipeline().RunId",
+                                    "type": "Expression"
+                                }
+                            }
+                        ],
+                        "query": "SELECT policy_id, lang, business_sector_code, business_sector, category_group_code, category_group, policy_group_code, policy_group, group_policy_code, group_policy, policy_code, policy, enum, sort_order, policy_hash, is_active, created_at, updated_at, '2026-12-08T00:00:00.000000Z'::text AS _loaded_at, NULL::text AS _watermark_from FROM poi_mgmt.policy LIMIT 1",
+                        "partitionOption": "None",
+                        "queryTimeout": "00:02:00",
+                        "datasetSettings": {
+                            "annotations": [],
+                            "type": "AzurePostgreSqlTable",
+                            "schema": [],
+                            "version": "2.0",
+                            "externalReferences": {
+                                "connection": "3d8cdd00-17bb-4813-850c-b42652042702"
+                            }
+                        },
+                        "version": "2.0"
+                    },
+                    "sink": {
+                        "type": "LakehouseTableSink",
+                        "tableActionOption": "Append",
+                        "partitionOption": "None",
+                        "datasetSettings": {
+                            "annotations": [],
+                            "linkedService": {
+                                "name": "lh_vv_bronze",
+                                "properties": {
+                                    "annotations": [],
+                                    "type": "Lakehouse",
+                                    "typeProperties": {
+                                        "workspaceId": "68c81db2-fa14-4fee-91f3-a9f31b1ca2c8",
+                                        "artifactId": "8edc9fa9-b71c-47eb-a511-c16cc4649d43",
+                                        "rootFolder": "Tables"
+                                    }
+                                }
+                            },
+                            "type": "LakehouseTable",
+                            "schema": [],
+                            "typeProperties": {
+                                "table": "brz_pm_ddl_probe"
+                            }
+                        }
+                    },
+                    "enableStaging": false
+                }
+            }
+        ]
+    }
+}

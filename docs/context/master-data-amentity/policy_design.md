@@ -17,6 +17,7 @@ Một bảng PostgreSQL của Web Portal, gộp mã và nhãn (D-13, D-47):
 - `policy_id` là UUID ngẫu nhiên, dùng chung cho mọi `lang` của cùng giá trị; script seed sinh và ghi tường minh cho cả 3 dòng `lang` (D-73).
 - `policy_hash` là băm khóa nghiệp vụ, UNIQUE (D-72).
 - Policy không có bảng map và không có bảng từ điển; bảng dừng ở silver L1 trên Fabric (mục 6).
+- Chủ sở hữu: team Data thiết kế, DDL và dữ liệu khởi tạo; team Portal quản lý dòng sau seed; đổi schema phải qua team Data (D-98).
 
 Phần lớn field policy không có enum: là bool (`pet_allowed`), số (`table_hold_time_minutes`), giờ (`check_in_time`) hoặc chuỗi. Bảng không lưu kiểu, quy tắc nhập hay giá trị mặc định của field (D-15) và không lưu giá trị true/false của field boolean: mỗi field boolean là một `policy_code` (D-24).
 
@@ -96,7 +97,7 @@ Bảng `policy` lần đầu: 168 giá trị × 3 `lang` = **504** dòng.
 | 18 | `updated_at` | `timestamptz` | Không | Gán khi update thành công, UTC; cột watermark (D-63) | Portal |
 
 - PK (`policy_id`, `lang`); UNIQUE `policy_hash`.
-- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). Cách tính `policy_hash` (cột generated hay backend) do team Portal quyết; Fabric chỉ đọc (D-83).
+- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). `policy_hash` là cột do seed ghi, có CHECK đúng công thức (D-100); `updated_at` ở lần init do seed ghi `now()`, không có trigger; hợp đồng Portal BE để sau (D-101). Fabric chỉ đọc giá trị đã có (D-83).
 - Người dùng kiểm tra lại cột `enum` và `sort_order` khi tạo bảng (D-55).
 
 ## 4. Quy tắc `policy_code`

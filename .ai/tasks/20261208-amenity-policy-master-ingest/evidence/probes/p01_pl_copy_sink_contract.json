@@ -1,0 +1,155 @@
+{
+    "name": "PL_DEMO_VSVN_CP_PORTAL",
+    "objectId": "2076d9c9-9892-4ff5-a9c2-1d037b783f28",
+    "properties": {
+        "activities": [
+            {
+                "name": "Copy_BRZ",
+                "type": "Copy",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:12:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "AzurePostgreSqlSource",
+                        "additionalColumns": [
+                            {
+                                "name": "_loaded_at",
+                                "value": {
+                                    "value": "@pipeline().TriggerTime",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "_pipeline_run_id",
+                                "value": {
+                                    "value": "@pipeline().RunId",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "_watermark_from",
+                                "value": "2026-12-08T02:30:00.123456Z"
+                            }
+                        ],
+                        "query": "SELECT 'probe-text'::text AS c_text, NULL::text AS c_text_null, TRUE::boolean AS c_boolean, TIMESTAMPTZ '2026-12-08 09:30:00.123456+07' AS c_timestamptz, 7::integer AS c_integer",
+                        "partitionOption": "None",
+                        "queryTimeout": "00:02:00",
+                        "datasetSettings": {
+                            "annotations": [],
+                            "type": "AzurePostgreSqlTable",
+                            "schema": [],
+                            "version": "2.0",
+                            "externalReferences": {
+                                "connection": "3d8cdd00-17bb-4813-850c-b42652042702"
+                            }
+                        },
+                        "version": "2.0"
+                    },
+                    "sink": {
+                        "type": "LakehouseTableSink",
+                        "tableActionOption": "Append",
+                        "partitionOption": "None",
+                        "datasetSettings": {
+                            "annotations": [],
+                            "linkedService": {
+                                "name": "lh_vv_bronze",
+                                "properties": {
+                                    "annotations": [],
+                                    "type": "Lakehouse",
+                                    "typeProperties": {
+                                        "workspaceId": "68c81db2-fa14-4fee-91f3-a9f31b1ca2c8",
+                                        "artifactId": "8edc9fa9-b71c-47eb-a511-c16cc4649d43",
+                                        "rootFolder": "Tables"
+                                    }
+                                }
+                            },
+                            "type": "LakehouseTable",
+                            "schema": [],
+                            "typeProperties": {
+                                "table": "brz_pm_copy_probe"
+                            }
+                        }
+                    },
+                    "enableStaging": false
+                }
+            },
+            {
+                "name": "Copy_L1",
+                "type": "Copy",
+                "dependsOn": [
+                    {
+                        "activity": "Copy_BRZ",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:12:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "LakehouseTableSource",
+                        "datasetSettings": {
+                            "annotations": [],
+                            "linkedService": {
+                                "name": "lh_vv_bronze",
+                                "properties": {
+                                    "annotations": [],
+                                    "type": "Lakehouse",
+                                    "typeProperties": {
+                                        "workspaceId": "68c81db2-fa14-4fee-91f3-a9f31b1ca2c8",
+                                        "artifactId": "8edc9fa9-b71c-47eb-a511-c16cc4649d43",
+                                        "rootFolder": "Tables"
+                                    }
+                                }
+                            },
+                            "type": "LakehouseTable",
+                            "schema": [],
+                            "typeProperties": {
+                                "table": "brz_pm_copy_probe"
+                            }
+                        }
+                    },
+                    "sink": {
+                        "type": "LakehouseTableSink",
+                        "tableActionOption": "OverwriteSchema",
+                        "partitionOption": "None",
+                        "enableTimestampNtz": false,
+                        "datasetSettings": {
+                            "annotations": [],
+                            "linkedService": {
+                                "name": "lh_vv_silver",
+                                "properties": {
+                                    "annotations": [],
+                                    "type": "Lakehouse",
+                                    "typeProperties": {
+                                        "workspaceId": "68c81db2-fa14-4fee-91f3-a9f31b1ca2c8",
+                                        "artifactId": "6eb207c4-03fc-466b-9b2f-e0a331454053",
+                                        "rootFolder": "Tables"
+                                    }
+                                }
+                            },
+                            "type": "LakehouseTable",
+                            "schema": [],
+                            "typeProperties": {
+                                "table": "slv_pm_copy_probe"
+                            }
+                        }
+                    },
+                    "enableStaging": false
+                }
+            }
+        ]
+    }
+}

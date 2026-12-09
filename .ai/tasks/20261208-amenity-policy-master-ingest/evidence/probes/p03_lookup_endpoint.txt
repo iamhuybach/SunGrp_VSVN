@@ -1,0 +1,39 @@
+-- Môi trường: Fabric DEV, SQL endpoint lh_vv_silver.
+-- Mục đích: P03. Lookup_WM và Lookup_L1_FP khi L rỗng, trước khi deploy pipeline master. Chỉ đọc.
+-- Thứ tự: câu 1 rồi câu 2. Chạy lại được, không ghi.
+-- Điều kiện: S4 đã xong. Ba bảng slv_pm_* đang trống.
+
+-- 1. Lookup_WM
+SELECT 'amenity' AS t,
+       COALESCE(CONVERT(varchar(40), DATEADD(MINUTE, -10, MAX(updated_at)), 127), '') AS lower_iso
+FROM dbo.slv_pm_amenity
+UNION ALL
+SELECT 'amenity_map_source',
+       COALESCE(CONVERT(varchar(40), DATEADD(MINUTE, -10, MAX(updated_at)), 127), '')
+FROM dbo.slv_pm_amenity_map_source
+UNION ALL
+SELECT 'policy',
+       COALESCE(CONVERT(varchar(40), DATEADD(MINUTE, -10, MAX(updated_at)), 127), '')
+FROM dbo.slv_pm_policy;
+
+-- 2. Lookup_L1_FP, L rỗng nên không có mệnh đề updated_at >= ...
+SELECT 'amenity' AS t,
+       CAST(COUNT_BIG(*) AS varchar(20)) AS n,
+       COALESCE(CAST(MAX(e) AS varchar(20)), '') AS mx,
+       COALESCE(CAST(SUM(CAST(e AS decimal(38,0))) AS varchar(40)), '') AS sm
+FROM (SELECT DATEDIFF_BIG(MICROSECOND, CAST('1970-01-01T00:00:00' AS datetime2(6)), updated_at) AS e
+      FROM dbo.slv_pm_amenity) s
+UNION ALL
+SELECT 'amenity_map_source',
+       CAST(COUNT_BIG(*) AS varchar(20)),
+       COALESCE(CAST(MAX(e) AS varchar(20)), ''),
+       COALESCE(CAST(SUM(CAST(e AS decimal(38,0))) AS varchar(40)), '')
+FROM (SELECT DATEDIFF_BIG(MICROSECOND, CAST('1970-01-01T00:00:00' AS datetime2(6)), updated_at) AS e
+      FROM dbo.slv_pm_amenity_map_source) s
+UNION ALL
+SELECT 'policy',
+       CAST(COUNT_BIG(*) AS varchar(20)),
+       COALESCE(CAST(MAX(e) AS varchar(20)), ''),
+       COALESCE(CAST(SUM(CAST(e AS decimal(38,0))) AS varchar(40)), '')
+FROM (SELECT DATEDIFF_BIG(MICROSECOND, CAST('1970-01-01T00:00:00' AS datetime2(6)), updated_at) AS e
+      FROM dbo.slv_pm_policy) s;

@@ -291,8 +291,11 @@ def test_table_inventory_matches_sources():
     found.update(_exec_assigns(_cell(ddl, "amenddlpy"), {"AMENITY_COLS", "TABLE_COLS"})["TABLE_COLS"])
     found.update(_assign(_cell(ddl, "srvrevpy"), "TABLE_COLS").keys())
     found.update(_assign(_cell(ddl, "gldprdddlpy"), "TABLE_COLS").keys())
+    found.update(_exec_assigns(_cell(ddl, "pmddlpy"), {
+        "AMENITY_COLS", "MAP_COLS", "POLICY_COLS", "DICT_COLS", "TABLE_COLS",
+    })["TABLE_COLS"])
     assert {spec["fq"] for spec in specs} == found
-    assert len(specs) == 23
+    assert len(specs) == 30
     plan = _by_id(_initial())["init_plan"]
     assert f"len(fqs) != {len(specs)}" in plan
     assert f"TABLE_SPECS cần {len(specs)} fq duy nhất" in plan
@@ -373,7 +376,7 @@ def test_columns_match_sources():
 
 def test_poi_entity_columns_derived():
     specs, namespace = _specs()
-    spec = specs[-1]
+    spec = next(item for item in specs if item["fq"] == "lh_vv_silver.dbo.slv_poi_entity_non_enrich")
     initial = _by_id(_initial())
     pure = _marker(initial["init_registry_pure"], "# BEGIN_REGISTRY_PURE", "# END_REGISTRY_PURE")
     env: dict = {}
@@ -597,10 +600,14 @@ def test_pipeline_config_rows_match_sources():
         expected.append((gld, silver, src, schema, target, 1, priority, mode, None, None, notebook))
         assert seq > 0
     expected.extend(ORPHAN_GATE_EDGES)
+    expected.append((enr, silver, "slv_pm_amenity", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
+    expected.append((enr, silver, "slv_pm_amenity_map_source", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
+    expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_entity_non_enrich", 0, 1, "RECOMPUTE", None, None, None))
+    expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_amenity", 0, 1, "RECOMPUTE", None, None, None))
     namespace: dict = {}
     exec(_by_id(_initial())["init_seed_ctrl"], namespace)  # noqa: S102
     assert namespace["PIPELINE_CONFIG_ROWS"] == expected
-    assert len(expected) == 101
+    assert len(expected) == 105
 
 
 def test_cms_seed_rows_present():
@@ -1145,3 +1152,27 @@ def test_enr_multi_lang_name_review_registry():
     gold = next(spec["cols"] for spec in env["TABLE_SPECS"] if spec["fq"].endswith("gld_srv_poi_multi_lang"))
     gold_names = [col[0] for col in gold]
     assert gold_names[gold_names.index("local_tips") + 1] == "review_summary"
+
+
+def test_pmddlpy_self_contained():
+    cell = _cell(_notebook("NB_CREATE_DDL.ipynb"), "pmddlpy")
+    assert "p_apply" not in cell
+    assert "to_bool" not in cell
+    assert "CREATE TABLE IF NOT EXISTS" in cell
+    assert "Dừng trước khi ghi" in cell
+    assert "Sau khi ghi lệch" in cell
+    assert "lock_exec_id" not in cell
+    tables = _exec_assigns(cell, {
+        "AMENITY_COLS", "MAP_COLS", "POLICY_COLS", "DICT_COLS", "TABLE_COLS",
+    })["TABLE_COLS"]
+    assert len(tables) == 7
+    assert sum(fq.startswith("lh_vv_bronze.") for fq in tables) == 3
+    assert sum(fq.startswith("lh_vv_silver.") for fq in tables) == 4
+    for name in ("amenity", "amenity_map_source", "policy"):
+        bronze = tables[f"lh_vv_bronze.dbo.brz_pm_{name}"]
+        assert tables[f"lh_vv_silver.dbo.slv_pm_{name}"] == bronze
+        assert all(nullable for _name, _dtype, nullable in bronze)
+    dictionary = tables["lh_vv_silver.dbo.slv_ref_dictionary_amenities"]
+    assert [nullable for _name, _dtype, nullable in dictionary[:15]] == [False] * 15
+    assert [nullable for _name, _dtype, nullable in dictionary[15:]] == [True] * 4
+    assert cell.count("TBLPROPERTIES") == 1

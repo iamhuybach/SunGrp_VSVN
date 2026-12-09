@@ -775,6 +775,8 @@ def test_initial_seed_has_partner_amenity_edges():
         "ref_dictionary_amenities",
         "slv_pn_business_services",
         "slv_pn_business_service_i18ns",
+        "slv_ref_dictionary_amenities",
     ]
-    assert all(row[5] == 1 and row[7] == "RECOMPUTE" for row in enr)
+    assert all(row[7] == "RECOMPUTE" for row in enr)
+    assert [row[5] for row in enr] == [1, 1, 1, 1, 1, 0]
 

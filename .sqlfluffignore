@@ -1,0 +1,3 @@
+# Generated seed is one transaction of ~2,300 inserts. sqlfluff stops at the
+# parse-node limit (PRS). tests/test_portal_master_seed.py checks the file.
+sql/portal/init/portal_master_seed.pg.sql
