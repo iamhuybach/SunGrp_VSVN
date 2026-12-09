@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DDL_PATH = ROOT / "sql" / "portal" / "init" / "portal_master_ddl.pg.sql"
 SEED_PATH = ROOT / "sql" / "portal" / "init" / "portal_master_seed.pg.sql"
+PATCH_PATH = ROOT / "sql" / "portal" / "patch_pm_updated_at_trigger.pg.sql"
 PIPELINE = (
     ROOT / "pipelines" / "PL_VV_TRANSFORM_PM_TO_SILVER_FL_00"
     / "PL_VV_TRANSFORM_PM_TO_SILVER_FL_00.json"
@@ -311,3 +312,29 @@ def test_portal_schema_consistent():
         text = PIPELINE.read_text(encoding="utf-8")
         assert '"v_portal_schema"' in text
         assert "poi_mgmt" in text
+
+
+def test_portal_updated_at_patch_contract():
+    """GATE-003 / D-102: trigger BEFORE UPDATE gán updated_at = now() cho ba bảng, ở file patch riêng."""
+    text = PATCH_PATH.read_text(encoding="utf-8")
+    body = _strip_comments(text)
+    assert body.count("BEGIN;") == 1 and body.count("COMMIT;") == 1
+    assert body.index("BEGIN;") < body.index("SET LOCAL search_path TO poi_mgmt;") < body.index("COMMIT;")
+    assert re.findall(r"^SET LOCAL search_path TO (\w+);$", text, re.M) == ["poi_mgmt"]
+    for word in ("DROP", "GRANT", "ALTER", r"CREATE\s+SCHEMA", r"OR\s+REPLACE"):
+        assert re.search(rf"(?<!\w){word}(?!\w)", body) is None, word
+    assert not re.search(r"(?m)^\\", text)
+    assert "to_regprocedure('pm_set_updated_at()') IS NOT NULL" in body
+    assert "NEW.updated_at := now();" in body
+    assert "created_at" not in body
+    for table in ("amenity", "amenity_map_source", "policy"):
+        assert re.search(
+            rf"CREATE TRIGGER {table}_set_updated_at\s+BEFORE UPDATE ON {table}\s+"
+            r"FOR EACH ROW EXECUTE FUNCTION pm_set_updated_at\(\);",
+            body,
+        ), table
+    assert body.count("CREATE TRIGGER ") == 3
+    assert "INSERT" not in body.split("CREATE FUNCTION", 1)[1].split("DECLARE n int;", 1)[0]
+    assert "IF n <> 3 THEN" in body
+    # File init đã chạy trên portal DEV không đổi: vẫn không trigger.
+    assert "pm_set_updated_at" not in _strip_comments(DDL)

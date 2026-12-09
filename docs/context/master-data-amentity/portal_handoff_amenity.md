@@ -42,7 +42,7 @@ Mỗi dòng là một giá trị ở một ngôn ngữ. Một giá trị luôn c
 | `amenity_hash` | `text` | Có | Băm khóa nghiệp vụ, duy nhất toàn bảng | BE tính (mục Quy tắc mã) |
 | `is_active` | `boolean` | Có, mặc định `true` | `false` = ngừng dùng | Người dùng bật/tắt |
 | `created_at` | `timestamptz` | Có, mặc định `now()` | Thời điểm tạo, UTC | Database. BE không ghi |
-| `updated_at` | `timestamptz` | Có, mặc định `now()` | Thời điểm sửa gần nhất, UTC | BE ghi `now()` ở mọi lần sửa |
+| `updated_at` | `timestamptz` | Có, mặc định `now()` | Thời điểm sửa gần nhất, UTC | Database: mặc định khi INSERT, trigger gán `now()` khi UPDATE. BE không ghi |
 
 Ràng buộc trong database:
 
@@ -75,7 +75,7 @@ Mỗi dòng nối một giá trị thô của nguồn dữ liệu (partner hoặ
 | `enum_code` | `text` | Có | Mã giá trị đích trong `amenity` | Chọn từ `amenity` |
 | `is_active` | `boolean` | Có, mặc định `true` | `false` = ngừng dùng dòng map | Người dùng bật/tắt |
 | `created_at` | `timestamptz` | Có, mặc định `now()` | UTC | Database. BE không ghi |
-| `updated_at` | `timestamptz` | Có, mặc định `now()` | UTC | BE ghi `now()` ở mọi lần sửa |
+| `updated_at` | `timestamptz` | Có, mặc định `now()` | UTC | Database: mặc định khi INSERT, trigger gán `now()` khi UPDATE. BE không ghi |
 
 Ràng buộc trong database:
 
@@ -123,8 +123,8 @@ Có hai cách tính đúng: gọi biểu thức trên ngay trong câu INSERT/UPD
 
 Fabric đọc hai bảng 30 phút một lần, chỉ lấy các dòng có `updated_at` mới. Vi phạm một quy tắc dưới đây làm dữ liệu không tới được Fabric và API, mà không có lỗi nào báo ra.
 
-1. **Luôn ghi `updated_at = now()` ở mọi INSERT và UPDATE.** Database không có trigger, mặc định `now()` chỉ áp dụng khi INSERT. Một UPDATE quên cột này sẽ không bao giờ được Fabric đọc.
-2. **Không DELETE.** Ngừng dùng bằng `is_active = false` (kèm `updated_at = now()`). Dòng bị xóa cứng sẽ làm pipeline Fabric dừng với lỗi kiểm tra đầy đủ.
+1. **Không cần ghi `updated_at`.** Database tự gán: mặc định `now()` khi INSERT, trigger `BEFORE UPDATE` gán `now()` ở mọi UPDATE (file `sql/portal/patch_pm_updated_at_trigger.pg.sql`). Giá trị BE gửi vào cột này bị ghi đè. Không tắt trigger và không sửa dữ liệu bằng đường đi vòng trigger; dòng đổi mà `updated_at` không đổi sẽ không tới Fabric.
+2. **Không DELETE.** Ngừng dùng bằng `is_active = false`. Dòng bị xóa cứng sẽ làm pipeline Fabric dừng với lỗi kiểm tra đầy đủ.
 3. **Không sửa các cột mã** (`business_sector_code`, `category_group_code`, `enum_group_code`, `enum_code`, `lang`, `amenity_id`) trên dòng đã có. Đổi mã = ngừng dùng giá trị cũ và tạo giá trị mới cùng dòng map mới. Chỉ sửa nhãn và `is_active`.
 4. **Giá trị mới = 3 dòng `amenity` (`vi`, `en`, `ko`) cùng một `amenity_id` + các dòng map, trong một transaction.** Thiếu một ngôn ngữ thì dòng map không khớp ở ngôn ngữ đó.
 5. **Tính `amenity_hash` đúng công thức.** Database từ chối nếu sai.
@@ -142,10 +142,10 @@ Portal cần 6 thao tác. Mỗi thao tác ghi đúng các dòng nêu ở cột c
 | --- | --- | --- |
 | Xem danh sách giá trị | Lọc theo ngành, nhóm, loại (place type / amenity), trạng thái; hiển thị nhãn theo ngôn ngữ đang chọn | Không ghi |
 | Thêm giá trị | Chọn ngành → nhóm lớn → nhóm giá trị; nhập nhãn `vi`, `en`, `ko`; xác nhận `enum_code` gợi ý | INSERT 3 dòng `amenity` (một `amenity_id`, hash từng dòng) + dòng map nếu người dùng nhập kèm |
-| Sửa nhãn giá trị | Sửa `enum_label` một hoặc nhiều ngôn ngữ | UPDATE dòng của ngôn ngữ đó, `updated_at = now()` |
-| Sửa nhãn ngành / nhóm | Sửa `business_sector`, `category_group` hoặc `amenity_group` | UPDATE mọi dòng cùng mã đó ở ngôn ngữ đó, `updated_at = now()` |
-| Ngừng dùng / dùng lại giá trị | Bật/tắt | UPDATE `is_active` trên cả 3 dòng ngôn ngữ, `updated_at = now()` |
-| Quản lý map của một giá trị | Xem, thêm (chọn `source` + `map_type`, nhập giá trị thô), ngừng dùng dòng map | INSERT hoặc UPDATE `amenity_map_source`, `updated_at = now()` |
+| Sửa nhãn giá trị | Sửa `enum_label` một hoặc nhiều ngôn ngữ | UPDATE dòng của ngôn ngữ đó |
+| Sửa nhãn ngành / nhóm | Sửa `business_sector`, `category_group` hoặc `amenity_group` | UPDATE mọi dòng cùng mã đó ở ngôn ngữ đó |
+| Ngừng dùng / dùng lại giá trị | Bật/tắt | UPDATE `is_active` trên cả 3 dòng ngôn ngữ |
+| Quản lý map của một giá trị | Xem, thêm (chọn `source` + `map_type`, nhập giá trị thô), ngừng dùng dòng map | INSERT hoặc UPDATE `amenity_map_source` |
 
 Kiểm tra BE trước khi lưu:
 
@@ -174,12 +174,13 @@ File trong repository VSVN (team Data gửi kèm khi cần):
 | File | Nội dung |
 | --- | --- |
 | `sql/portal/init/portal_master_ddl.pg.sql` | DDL ba bảng `amenity`, `amenity_map_source`, `policy` |
+| `sql/portal/patch_pm_updated_at_trigger.pg.sql` | Trigger `BEFORE UPDATE` gán `updated_at = now()` cho ba bảng. Môi trường mới chạy sau DDL, trước seed |
 | `sql/portal/init/portal_master_seed.pg.sql` | Dữ liệu khởi tạo, chạy một lần khi lên môi trường mới |
 | `docs/context/master-data-amentity/portal_master_amenity.xlsx` | Toàn bộ dữ liệu hai bảng dạng Excel, bỏ cột hệ thống |
 | `docs/context/master-data-amentity/amenity_design.md` | Thiết kế đầy đủ phía Data |
 
 Câu hỏi mở:
 
-- Team Data có thể chuyển `amenity_hash` sang cột tự tính và thêm trigger cho `updated_at`. Khi đó BE bỏ hai bước tương ứng; hiện tại BE phải tự làm cả hai.
+- Team Data có thể chuyển `amenity_hash` sang cột tự tính. Khi đó BE bỏ bước tính hash; hiện tại BE phải tự tính. (`updated_at` đã chốt: database gán bằng trigger, D-102.)
 - Role database mà Portal BE dùng để ghi hai bảng chưa chốt (Fabric dùng role chỉ đọc riêng).
 - Ghi ai sửa (audit) không có trong schema; nếu Portal cần thì đề xuất để team Data thêm cột.

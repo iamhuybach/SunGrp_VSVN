@@ -1,0 +1,24 @@
+{
+  "round": 2,
+  "verdict": "EVIDENCE_REQUIRED",
+  "findings": [
+    {
+      "id": "STATE-001",
+      "severity": "P1"
+    },
+    {
+      "id": "SPARK-001",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "docs/context/master-data-amentity/amenity_design.md": "e1dd71a2c61bf2b505896059c1b7dbd238cbf814e5771d2c4fad1b88b5ef79ba",
+    "docs/context/master-data-amentity/policy_design.md": "4f0c5bdbf401f1a62ed7103be2d5f923a829dcfc11d6be9915bf5fa8c244ae85",
+    "docs/context/master-data-amentity/portal_handoff_amenity.md": "85c464a4b634423e1799c5d4516ec84a9c9fd0cd478d0e62967d91fb7d186e06",
+    "pipelines/PL_VV_TRANS_SLV_TO_ENR_15M/PL_VV_TRANS_SLV_TO_ENR_15M.json": "a388dd9043abb0e85a5295a2490112349abc444ac9480e027592895fbc46654d",
+    "sql/portal/patch_pm_updated_at_trigger.pg.sql": "55f03d326fa3fd41a0c8fcc7475d6696bbf737620d69522a8d9824f9d5de4e37",
+    "tests/test_pm_master_ingest_contract.py": "170591f432defe06632936223ba6887aa303c51439583c7f90bb6e38aa7ad50d",
+    "tests/test_portal_master_seed.py": "58d8c486e69ebf7830aa41bb56899e807535aa94bf2fe3ff07f964ddec4d0314"
+  },
+  "elapsed_seconds": 275
+}

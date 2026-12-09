@@ -159,10 +159,14 @@ def test_pm_pipeline_shape():
         {"name": "_pipeline_run_id", "value": {"value": "@pipeline().RunId", "type": "Expression"}},
     ]
     assert bronze["sink"]["tableActionOption"] == "Append"
-    assert bronze["sink"]["translator"]["value"] == "@item().translator"
+    # GATE-005: translator là sibling của source/sink trong typeProperties, không nằm trong sink.
+    assert bronze["translator"] == {"value": "@item().translator", "type": "Expression"}
+    assert "translator" not in bronze["sink"]
+    assert "translator" not in bronze["source"]
     silver = _by_name(doc, "Copy_L1")["typeProperties"]
     assert silver["sink"]["tableActionOption"] == "OverwriteSchema"
     assert silver["sink"]["enableTimestampNtz"] is False
+    assert "translator" not in silver
     assert "translator" not in silver["sink"]
     assert [item["t"] for item in props["variables"]["v_tables_cfg"]["defaultValue"]] == [
         "amenity", "amenity_map_source", "policy",
@@ -324,8 +328,17 @@ def test_enr_gate_pm_reason():
     assert "lh_vv_silver.dbo.slv_pm_amenity_map_source" in sql
     assert "slv_pm_policy" not in sql
     assert "CROSS JOIN pm CROSS JOIN dict" in sql
-    assert "pm.pm_loaded_at" in sql and "dict.seen" in sql
-    assert "JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at')" in sql
+    # GATE-002: token riêng cho từng input, so với token đã thấy của đúng input đó.
+    assert "pm_loaded_at" not in sql and "dict.seen," not in sql
+    assert "(SELECT MAX(_loaded_at) FROM lh_vv_silver.dbo.slv_pm_amenity) AS amenity_at" in sql
+    assert "(SELECT MAX(_loaded_at) FROM lh_vv_silver.dbo.slv_pm_amenity_map_source) AS map_at" in sql
+    assert "JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at.amenity')) AS seen_amenity" in sql
+    assert "JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at.map')) AS seen_map" in sql
+    assert re.search(
+        r"WHEN dict\.edge_on = 1\s+AND \(pm\.amenity_at > COALESCE\(dict\.seen_amenity, ''\)"
+        r"\s+OR pm\.map_at > COALESCE\(dict\.seen_map, ''\)\) THEN 'PM_MASTER_CHANGED'",
+        sql,
+    )
     assert "trg_tbl = 'slv_ref_dictionary_amenities' AND is_active = 1" in sql
     for reason in ("FIRST_RUN", "LAST_RUN_NOT_OK", "UPSTREAM_CHANGED", "IDLE_BACKSTOP", "NO_DATA"):
         assert reason in sql
@@ -355,3 +368,107 @@ def test_pm_edges_match_seed_shape():
     dict_cols = _assign(source, "DICT_COLS")
     pm_cols = _assign(_cell(_load(CREATE), "pmddlpy"), "DICT_COLS")
     assert dict_cols == pm_cols
+
+
+def _gate_sql(path: Path, name: str) -> str:
+    return _by_name(_load(path), name)["typeProperties"]["scripts"][0]["text"]["value"]
+
+
+def test_enr_gate_cte_syntax():
+    """GATE-001: mọi CTE sau CTE đầu phải nối bằng `),`; ngoặc cân bằng."""
+    sql = _gate_sql(ENR, "Get_Flow_Gate_ENR")
+    assert sql.lstrip().startswith("WITH ")
+    names = re.findall(r"(?m)^(?:WITH )?(\w+) AS \($", sql)
+    assert names == ["up_pl", "me", "up", "pm", "dict"]
+    for name in names[1:]:
+        assert f"),\n{name} AS (" in sql, name
+    assert not re.search(r"\)\s*\n\s*\w+ AS \(", sql)
+    depth = 0
+    for char in re.sub(r"'[^']*'", "''", sql):
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        assert depth >= 0
+    assert depth == 0
+
+
+def _gate_fires(amenity_at: str, map_at: str, seen: list[dict]) -> bool:
+    """Mô hình Python của nhánh PM_MASTER_CHANGED (token theo từng input, MAX qua các lần RUN SUCCESS)."""
+    seen_amenity = max((row["amenity"] for row in seen), default="")
+    seen_map = max((row["map"] for row in seen), default="")
+    return amenity_at > seen_amenity or map_at > seen_map
+
+
+def _scalar_gate_fires(amenity_at: str, map_at: str, seen: list[dict]) -> bool:
+    """Thiết kế cũ: một MAX chung cho hai bảng."""
+    return max(amenity_at, map_at) > max((max(row.values()) for row in seen), default="")
+
+
+def test_enr_gate_interleaving_per_input_token():
+    """GATE-002: PM ghi amenity (T2), từ điển chạy xen, rồi PM ghi map cùng token T2."""
+    t1, t2 = "2026-12-09T01:00:00.000000Z", "2026-12-09T01:30:00.000000Z"
+    seen = [{"amenity": t1, "map": t1}]
+    # 1. Copy_L1 amenity commit với T2; map vẫn T1.
+    amenity_at, map_at = t2, t1
+    assert _gate_fires(amenity_at, map_at, seen)
+    # 2. Từ điển chạy xen, đọc amenity T2 và map T1, ghi token từng input.
+    seen.append({"amenity": amenity_at, "map": map_at})
+    assert not _gate_fires(amenity_at, map_at, seen)
+    # 3. Copy_L1 map commit với cùng T2 (cùng TriggerTime).
+    map_at = t2
+    assert _gate_fires(amenity_at, map_at, seen)
+    assert not _scalar_gate_fires(amenity_at, map_at, seen)   # thiết kế cũ bỏ sót commit này
+    # 4. Từ điển chạy lại, đọc đủ; cổng tắt.
+    seen.append({"amenity": amenity_at, "map": map_at})
+    assert not _gate_fires(amenity_at, map_at, seen)
+
+
+def test_dict_token_per_input_matches_gate():
+    """Metric từ điển ghi đúng hai khóa mà cổng ENR đọc, và đọc token trước khi đọc dữ liệu."""
+    build = _cell(_load(DICT), "dictbuild")
+    assert 'm["l1_max_loaded_at"] = {"amenity": _token(am_raw), "map": _token(mp_raw)}' in build
+    assert build.index('m["l1_max_loaded_at"]') < build.index("am = latest(am_raw")
+    sql = _gate_sql(ENR, "Get_Flow_Gate_ENR")
+    for key in ("amenity", "map"):
+        assert f"$.metrics.l1_max_loaded_at.{key}'" in sql
+
+
+def _winner(rows: list[dict]) -> dict:
+    """Mô hình Python của Window latest(): updated_at, _loaded_at, _pipeline_run_id, _h đều DESC."""
+    keys = ("updated_at", "_loaded_at", "_pipeline_run_id", "_h")
+    return sorted(rows, key=lambda row: tuple(row[k] for k in keys), reverse=True)[0]
+
+
+def test_dict_dedup_tie_break_deterministic():
+    """GATE-004: cùng PK, updated_at, _loaded_at, run id nhưng khác nội dung; chạy lại cho cùng dòng thắng."""
+    build = _cell(_load(DICT), "dictbuild")
+    assert ('ORDER = (F.col("updated_at").desc(), F.col("_loaded_at").desc(), '
+            'F.col("_pipeline_run_id").desc())') in build
+    assert 'w = Window.partitionBy(*pk).orderBy(*ORDER, F.col("_h").desc())' in build
+    assert 'content = [c for c in df.columns if c not in TECH_L1]' in build
+    assert 'F.sha2(F.to_json(F.struct(*content)), 256)' in build
+    assert 'm["version_conflict"][name]' in build
+    assert "QualityGateError" not in build.split("def latest", 1)[1].split("def full_gate", 1)[0].split(
+        'm["l1_rows"]', 1)[1]
+    import hashlib
+    import itertools
+    base = {"updated_at": "2026-12-09 01:00:00", "_loaded_at": "T", "_pipeline_run_id": "r1"}
+    rows = [
+        {**base, "label": label, "_h": hashlib.sha256(label.encode()).hexdigest()}
+        for label in ("A", "B", "C")
+    ]
+    winners = {_winner(list(order))["label"] for order in itertools.permutations(rows)}
+    assert len(winners) == 1
+
+
+def test_enr_pipeline_name_literal():
+    """D-105: ENR không dùng @pipeline().Pipeline (Fabric trả objectId); mọi chỗ cần tên dùng chuỗi cố định."""
+    doc = _load(ENR)
+    text = ENR.read_text(encoding="utf-8")
+    name = doc["resources"][0]["name"]
+    assert name == "PL_VV_TRANS_SLV_TO_ENR_15M"
+    assert "pipeline().Pipeline" not in text
+    sql = _gate_sql(ENR, "Get_Flow_Gate_ENR")
+    assert sql.count(f"pl_name = '{name}'") == 4
+    for activity, _names in _walk(_props(doc)["activities"]):
+        params = (activity.get("typeProperties") or {}).get("parameters") or {}
+        if "p_pl_name" in params:
+            assert params["p_pl_name"] == {"value": name, "type": "string"}

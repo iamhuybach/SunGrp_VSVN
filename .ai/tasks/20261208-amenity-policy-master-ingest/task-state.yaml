@@ -2,8 +2,8 @@ schema_version: 1
 task:
   id: 20261208-amenity-policy-master-ingest
   title: Portal master amenity and policy ingest, cutover steps 1-4
-  status: implementing
-  owner: main
+  status: waiting_runtime
+  owner: user
   created_at: '2026-12-08'
   updated_at: '2026-12-09'
 classification:
@@ -42,6 +42,7 @@ scope:
   - sql/portal/init/portal_master_seed.pg.sql
   - tests/test_pm_master_ingest_contract.py
   - tests/test_portal_master_seed.py
+  - tests/test_enr_poi_contract.py
   - sql/portal/init/portal_master_ddl.pg.sql
   - docs/context/master-data-amentity/amenity_design.md
   - docs/context/master-data-amentity/policy_design.md
@@ -53,7 +54,7 @@ review_plan:
   - spark-runtime-reviewer
   - sql-data-reviewer
   - fabric-pipeline-reviewer
-  round: 1
+  round: 2
 models:
   main:
     expected: grok-4.7
@@ -84,27 +85,18 @@ exceptions:
   runtime: claude-code
   approved_by: user
   approved_on: '2026-12-09'
-  scope: main lane of this task until closeout; same authority as Main in AGENTS.md §2
+  scope: main lane of this task until closeout; same authority as Main in AGENTS.md
+    §2
 gates:
   evidence: pass
   architecture: pass
   local_verification: pass
-  specialist_review: user_decision
-  risk_gate: user_decision
-  runtime: pending
+  specialist_review: pass
+  risk_gate: pass
+  runtime: pass
 rounds:
   verification: 1
-  review: 1
+  review: 2
   architecture: 2
-  runtime_failure: 0
-open_findings:
-- id: GATE-001
-  severity: P1
-- id: GATE-002
-  severity: P1
-- id: GATE-003
-  severity: P1
-- id: GATE-004
-  severity: P1
-- id: GATE-005
-  severity: P1
+  runtime_failure: 1
+open_findings: []

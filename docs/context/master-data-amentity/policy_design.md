@@ -97,7 +97,7 @@ Bảng `policy` lần đầu: 168 giá trị × 3 `lang` = **504** dòng.
 | 18 | `updated_at` | `timestamptz` | Không | Gán khi update thành công, UTC; cột watermark (D-63) | Portal |
 
 - PK (`policy_id`, `lang`); UNIQUE `policy_hash`.
-- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). `policy_hash` là cột do seed ghi, có CHECK đúng công thức (D-100); `updated_at` ở lần init do seed ghi `now()`, không có trigger; hợp đồng Portal BE để sau (D-101). Fabric chỉ đọc giá trị đã có (D-83).
+- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). `policy_hash` là cột do seed ghi, có CHECK đúng công thức (D-100); `updated_at` mặc định `now()` khi INSERT; trigger `BEFORE UPDATE` gán `now()` ở mọi UPDATE, nằm ở `sql/portal/patch_pm_updated_at_trigger.pg.sql`, chạy sau DDL init và trước seed (D-102). Portal BE không ghi `updated_at`. Fabric chỉ đọc giá trị đã có (D-83).
 - Người dùng kiểm tra lại cột `enum` và `sort_order` khi tạo bảng (D-55).
 
 ## 4. Quy tắc `policy_code`

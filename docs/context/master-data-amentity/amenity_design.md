@@ -110,7 +110,7 @@ Một bảng gộp mã và nhãn, grain một giá trị × một `lang` (D-03).
 | 14 | `updated_at` | `timestamptz` | Không | Gán khi update thành công, UTC (D-46); cột watermark (D-63) | Portal |
 
 - PK (`amenity_id`, `lang`). UNIQUE `amenity_hash`, tương đương UNIQUE (`business_sector_code`, `category_group_code`, `enum_group_code`, `enum_code`, `lang`).
-- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). `amenity_hash` là cột do seed ghi, có CHECK đúng công thức (D-100); `updated_at` ở lần init do seed ghi `now()`, không có trigger; hợp đồng Portal BE để sau (D-101). Fabric chỉ đọc giá trị đã có (D-83).
+- Kiểu `text` cho ID và hash, `timestamptz` lưu UTC (D-75). `amenity_hash` là cột do seed ghi, có CHECK đúng công thức (D-100); `updated_at` mặc định `now()` khi INSERT; trigger `BEFORE UPDATE` gán `now()` ở mọi UPDATE, nằm ở `sql/portal/patch_pm_updated_at_trigger.pg.sql`, chạy sau DDL init và trước seed (D-102). Portal BE không ghi `updated_at`. Fabric chỉ đọc giá trị đã có (D-83).
 - Một lần update chỉ đổi một dòng (`amenity_id`, `lang`) (D-46). Thêm một giá trị mới là 3 dòng `lang` cộng các dòng map.
 - Không có cột giá trị enum gốc trên `amenity`: giá trị raw nằm ở `amenity_map_source.enum_map_value`. Không có cột xóa mềm; ngừng dùng chỉ qua `is_active`.
 - `business_sector`, `category_group`, `amenity_group` lặp lại trên mọi giá trị cùng ngành / nhóm / field để một lần đọc là đủ nhãn. Thêm ngôn ngữ mới là thêm dòng, không thêm cột (D-10).

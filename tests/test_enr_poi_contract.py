@@ -382,7 +382,8 @@ def test_pipeline_timeouts():
     assert activity["typeProperties"]["notebookId"]["value"] == "@pipeline().parameters.nb_orches_id"
     assert activity["typeProperties"]["workspaceId"]["value"] == "@pipeline().parameters.workspace_id"
     params = activity["typeProperties"]["parameters"]
-    assert params["p_pl_name"]["value"]["value"] == "@pipeline().Pipeline"
+    # D-105: trên Fabric @pipeline().Pipeline trả objectId; tên pipeline ghi cố định như GLD_30M đang chạy.
+    assert params["p_pl_name"]["value"] == "PL_VV_TRANS_SLV_TO_ENR_15M"
     assert params["p_run_id"]["value"]["value"] == "@pipeline().RunId"
     assert params["p_dag_timeout_min"]["value"] == "25"
     assert params["p_lock_timeout_min"]["value"] == "35"
