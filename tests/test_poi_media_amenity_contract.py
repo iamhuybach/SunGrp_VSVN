@@ -46,7 +46,8 @@ def _assign(source, name):
 
 
 CUTOVER_FQ = ("lh_vv_silver.dbo.slv_poi_amenity", "lh_vv_gold.dbo.gld_srv_poi_amenity")
-CUTOVER_LEGACY = ("load_origin",)  # cột chỉ có ở bảng gold đang chạy (giữ khi tạo lại, D-04)
+# 20261211-d13-label-code-contract D-20: init_tables có load_origin cuối ở bảng gld_srv_* (cột chủ dòng, ngoài OUT_COLS).
+D20_OWNER = ("load_origin", "STRING")
 
 
 def _amcut():
@@ -71,7 +72,7 @@ def _d13():
 
 def _d13_cols():
     d13 = _d13()
-    return {fq: [c for c in d13[name] if c[0] not in CUTOVER_LEGACY] for fq, name in D13_NAMES.items()}
+    return {fq: list(d13[name]) for fq, name in D13_NAMES.items()}
 
 
 def _exec_names(source, names):
@@ -147,10 +148,11 @@ def test_build_columns_match_ddl():
         ("lh_vv_gold.dbo.gld_srv_poi_amenity", amenity_cols, amenity),
     )
     for fq, out_cols, env in pairs:
-        ddl = env["TABLE_COLS"][fq]
+        owner = [D20_OWNER] if fq.startswith("lh_vv_gold.dbo.gld_srv_") else []
+        ddl = [col for col in env["TABLE_COLS"][fq] if col != D20_OWNER]
         spec_cols = specs[fq]["cols"]
         assert [name for name, _dtype in ddl] == list(out_cols) + list(TECH)
-        assert spec_cols == [(name, dtype, None) for name, dtype in ddl]
+        assert spec_cols == [(name, dtype, None) for name, dtype in ddl + owner]
         for name, dtype in ddl:
             if name in INT_COLS:
                 assert dtype == "INT"
@@ -174,6 +176,8 @@ def test_ddl_parity_create_vs_init():
         for fq, cols in env["TABLE_COLS"].items():
             if fq in CUTOVER_FQ:
                 continue  # bản lịch sử; amcutpy tạo lại bảng
+            if fq.startswith("lh_vv_gold.dbo.gld_srv_"):
+                cols = list(cols) + [D20_OWNER]  # D-20: DDL lịch sử + load_origin (legacyidpy) = init_tables
             assert env["_create_sql"](fq, cols) == init["create_sql"](specs[fq])
     # 20261211-d13-label-code-contract: d13constpy tạo lại / thêm cột cho hai bảng amenity; amcutpy là lịch sử
     # (dạng của nó = d13constpy *_OLD).

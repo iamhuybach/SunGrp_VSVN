@@ -10,6 +10,23 @@ ML_MAPPING = ROOT / "docs" / "context" / "mapping_gld_srv_poi_multi_lang.md"
 TECH = ("row_hash", "created_at", "updated_at", "deleted_at")
 INFO_FQ = "lh_vv_gold.dbo.gld_srv_poi_info"
 ML_FQ = "lh_vv_gold.dbo.gld_srv_poi_multi_lang"
+# 20261211-d13-label-code-contract D-22: khoá nullable trong init_tables (khớp bảng Fabric; Delta không cho SET NOT NULL).
+D22_NULLABLE = {
+    "lh_vv_silver.dbo.slv_enr_poi_info_multi_lang": ("poi_id",),
+    "lh_vv_silver.dbo.slv_enr_poi_destination": ("poi_id",),
+    ML_FQ: ("poi_id", "lang"),
+}
+
+
+def _d22_nullable(cols: list, keys: tuple) -> list:
+    """DDL lịch sử (khoá NOT NULL) -> dạng init_tables sau D-22: chỉ bỏ NOT NULL ở keys; lịch sử phải đang NOT NULL."""
+    out = []
+    for name, dtype in cols:
+        if name in keys:
+            assert dtype.endswith(" NOT NULL"), name
+            dtype = dtype[:-len(" NOT NULL")]
+        out.append((name, dtype))
+    return out
 OLDPRICE_INFO = [("old_address", "STRING"), ("price_level", "INT"), ("price_min", "DECIMAL(18,2)"), ("price_max", "DECIMAL(18,2)")]
 OLDPRICE_ML = [("story", "STRING"), ("local_tips", "STRING")]
 ML_BASE = [
@@ -268,12 +285,16 @@ def test_build_columns_match_ddl():
         (col[0], col[1]) for col in next(
             item["cols"] for item in init["TABLE_SPECS"] if item["fq"] == ML_FQ)
     ]
+    # 20261211-d13-label-code-contract D-20: init_tables có load_origin cuối (cột chủ dòng legacy, không phải cột build).
+    assert ml_spec[-1] == OWNER
+    ml_spec = ml_spec[:-1]
     review = _assign(_cell("NB_CREATE_DDL.ipynb", "srvmlrevpy"), "TABLE_COLS")
     tips = oldprice[ML_FQ].index(("local_tips", "STRING"))
     # 20261211-d13-label-code-contract (A-4): srvmlrevpy là lịch sử; init_tables = srvmlrevpy + 2 nhãn sau review_summary.
     labels = [("business_sector_label", "STRING"), ("business_category_label", "STRING")]
     ml_review = oldprice[ML_FQ][:tips + 1] + [("review_summary", "STRING")] + oldprice[ML_FQ][tips + 1:]
     assert review[ML_FQ] == ml_review
+    ml_review = _d22_nullable(ml_review, D22_NULLABLE[ML_FQ])  # D-22
     assert ml_spec == ml_review[:tips + 2] + labels + ml_review[tips + 2:]
     gold[ML_FQ] = ml_spec
     pairs = {
@@ -289,7 +310,7 @@ def test_build_columns_match_ddl():
     amcut = _assign(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), "ADD_COLS")
     assert amcut[INFO_FQ] == ("business_category_code", "STRING")
     init_info = [col[0] for col in next(item["cols"] for item in init["TABLE_SPECS"] if item["fq"] == INFO_FQ)]
-    assert init_info == [name for name, _dtype in oldprice[INFO_FQ]]
+    assert init_info == [name for name, _dtype in oldprice[INFO_FQ]] + [OWNER[0]]  # D-20
 
 
 def test_review_node_spec():
@@ -898,12 +919,18 @@ def test_d13_node_out_cols_match_ddl():
     for fq, (notebook, cell_id, pk) in D13_NODES.items():
         source = _cell(notebook, cell_id)
         out = _assign(source, "OUT_COLS")
-        assert list(out) + list(TECH) == [name for name, _dtype in tables[fq]], fq
+        # D-20: bảng đích = OUT_COLS + cột kỹ thuật lib + load_origin cuối (cột chủ dòng, ngoài OUT_COLS).
+        assert list(out) + list(TECH) + [OWNER[0]] == [name for name, _dtype in tables[fq]], fq
+        assert tables[fq][-1] == OWNER, fq
         kwargs = _spec_kwargs(source)
         assert kwargs["pk"] == pk, fq
         assert kwargs["write_mode"] == "MERGE", fq
         not_null = [name for name, dtype in tables[fq] if "NOT NULL" in dtype]
-        assert not_null == list(pk), fq
+        # D-22: multi_lang để khoá nullable khớp bảng Fabric (node vẫn kiểm pk khi MERGE); bảng khác khoá NOT NULL.
+        if fq in D22_NULLABLE:
+            assert not_null == [] and D22_NULLABLE[fq] == tuple(pk), fq
+        else:
+            assert not_null == list(pk), fq
     amenity = _cell("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild")
     # Một select đổi tên (mã trước, nhãn sau) rồi select(*OUT_COLS).
     for alias in ('F.col("category_group_code").alias("category_group")',
@@ -979,16 +1006,22 @@ def test_d13constpy_new_cols_equal_installers():
         table = fq.rsplit(".", 1)[1]
         if table.startswith("gld_init_"):
             assert cols == specs[table], fq
-            assert cols == tables["lh_vv_gold.dbo." + table.replace("gld_init_", "gld_")] + [OWNER], fq
+            # D-20: init_tables gld_srv_* đã có load_origin cuối.
+            # D-22: bảng gld_srv_* nguồn có thể để khoá nullable; bản gld_init_* giữ NOT NULL.
+            src = "lh_vv_gold.dbo." + table.replace("gld_init_", "gld_")
+            assert _d22_nullable(cols, D22_NULLABLE.get(src, ())) == tables[src], fq
+            assert cols[-1] == OWNER, fq
         elif fq.startswith("lh_vv_gold."):
-            assert cols == tables[fq] + [OWNER], fq
+            assert cols == tables[fq] and cols[-1] == OWNER, fq
         else:
             assert cols == tables[fq], fq
     # Dạng cũ = installer trước D-13 (amcutpy cho amenity, srvmlrevpy cho multi_lang).
     amcut = _assign(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), "TABLE_COLS")
     assert d13["AMENITY_OLD"] == amcut[AMENITY_FQ]
     assert d13["SLV_AM_OLD"] == amcut["lh_vv_silver.dbo.slv_poi_amenity"]
-    assert d13["ML_OLD"] == _assign(_cell("NB_CREATE_DDL.ipynb", "srvmlrevpy"), "TABLE_COLS")[ML_FQ] + [OWNER]
+    ml_rev = _assign(_cell("NB_CREATE_DDL.ipynb", "srvmlrevpy"), "TABLE_COLS")[ML_FQ] + [OWNER]
+    assert d13["ML_INIT_OLD"] == ml_rev  # gld_init_srv_poi_multi_lang giữ NOT NULL
+    assert d13["ML_OLD"] == _d22_nullable(ml_rev, D22_NULLABLE[ML_FQ])  # D-22
     assert d13["INFO_OLD"] == _assign(_cell("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")[INFO_FQ][:-len(TECH)] + [
         ("business_category_code", "STRING")] + [(n, t) for n, t in d13["INFO_NEW"][-len(TECH) - 1:]]
     assert d13["OLD_COLS"] == {**{fq: v[0] for fq, v in rewrite.items()}, **{fq: v[0] for fq, v in add.items()}}
@@ -1029,6 +1062,7 @@ def test_d13constpy_fill_covers_new_columns():
 
 def test_d13_rollback_cell_guarded():
     ids = [cell.get("id") for cell in _nb("NB_CREATE_DDL.ipynb")["cells"]]
+    # D-22: bỏ các cell d20* (ép NOT NULL, chưa chạy); d13rbpy là cell cuối.
     assert ids[ids.index("amdictdroppy") + 1:] == ["d13md", "d13constpy", "d13py", "d13rbmd", "d13rbpy"]
     rb = _cell("NB_CREATE_DDL.ipynb", "d13rbpy")
     guard = 'if CONFIRM != "D13_ROLLBACK":\n    raise RuntimeError('
@@ -1139,3 +1173,142 @@ def test_d13_refresh_precedes_every_write():
                  "spark.sql(f\"ALTER TABLE {fq} SET TBLPROPERTIES ('{FILL_MARK}'"):
         # Dòng ngay trước lệnh ghi là _refresh().
         assert d13[:d13.index(stmt)].rsplit("\n", 2)[-2].strip().startswith("_refresh()"), stmt
+
+
+# 20261211-d13-label-code-contract D-20, D-22: load_origin trong init_tables; khoá nullable khớp bảng Fabric (D-22).
+D20_OWNER_TABLES = ("gld_srv_poi_info", "gld_srv_poi_multi_lang", "gld_srv_poi_amenity", "gld_srv_poi_review",
+                    "gld_srv_poi_media_gallery")
+D20_MARK = "# [SỬA 11/12] 20261211-d13-label-code-contract D-20"
+D22_MARK = "# [SỬA 11/12] 20261211-d13-label-code-contract D-22: khớp bảng Fabric (Delta không cho SET NOT NULL)"
+
+
+def test_d20_init_tables_load_origin_last():
+    tables = _init_tables()
+    init_source = _cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables")
+    marked = [line for line in init_source.splitlines() if D20_MARK in line]
+    assert len(marked) == len(D20_OWNER_TABLES)
+    assert all(line.strip().startswith("('load_origin', 'STRING', None),") for line in marked)
+    for table in D20_OWNER_TABLES:
+        cols = tables["lh_vv_gold.dbo." + table]
+        assert cols[-1] == OWNER and [name for name, _dtype in cols].count(OWNER[0]) == 1, table
+    # Chỉ 5 bảng gld_srv_* có load_origin; silver, gld_init_*, product_offer không.
+    with_owner = sorted(fq for fq, cols in tables.items() if OWNER[0] in [name for name, _dtype in cols])
+    assert with_owner == sorted("lh_vv_gold.dbo." + table for table in D20_OWNER_TABLES)
+    # Cùng tập bảng và kiểu với legacyidpy (cột chủ dòng) và lib transform (OWNER_COL).
+    legacy = _cell("NB_CREATE_DDL.ipynb", "legacyidpy")
+    assert _assign(legacy, "OWNER") == OWNER
+    assert "OWNER_TABLES = (" + ", ".join(f'f"{{GLD}}.{table}"' for table in (
+        "gld_srv_poi_info", "gld_srv_poi_multi_lang", "gld_srv_poi_review", "gld_srv_poi_amenity",
+        "gld_srv_poi_media_gallery")) + ")" in legacy
+    # legacyidpy chạy lại được khi cột đã có (installer mới tạo sẵn): chỉ ADD khi thiếu.
+    assert "        if OWNER[0] not in names:\n            _refresh_lock()\n" in legacy
+    lib = "".join(c["source"] if isinstance(c["source"], str) else "".join(c["source"])
+                  for c in _nb("NB_LIB_TRANSFORM_SLV_GLD.ipynb")["cells"])
+    assert 'OWNER_COL = "load_origin"' in lib
+    # ensure_target không WARN / ALTER vì load_origin; merge_target truyền owner_col khi bảng có cột.
+    assert "extra = sorted(set(existing) - {n.lower() for n, _ in wanted} - {OWNER_COL})" in lib
+    assert "owner = OWNER_COL if OWNER_COL in table_columns(fq) else None" in lib
+
+
+def test_d22_init_tables_nullable_keys_match_fabric():
+    init_source = _cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables")
+    tables = _init_tables()
+    # Đúng 4 cột đổi, mỗi cột một dòng có dấu D-22.
+    marked = [line.strip() for line in init_source.splitlines() if D22_MARK in line]
+    assert sorted(marked) == sorted(f"('{col}', 'STRING', None),  {D22_MARK}"
+                                    for cols in D22_NULLABLE.values() for col in cols)
+    for fq, keys in D22_NULLABLE.items():
+        cols = dict(tables[fq])
+        assert all(cols[key] == "STRING" for key in keys), fq
+        # Ba bảng này không còn cột NOT NULL nào (khớp bảng Fabric).
+        assert [name for name, dtype in tables[fq] if "NOT NULL" in dtype] == [], fq
+    # Bản init (NB_SETUP_GLD_INIT_DDL gidspecs) giữ NOT NULL; d13constpy tách ML_OLD/ML_NEW (nullable) và ML_INIT_*.
+    init_ml = dict(_init_specs()["gld_init_srv_poi_multi_lang"])
+    assert init_ml["poi_id"] == init_ml["lang"] == "STRING NOT NULL"
+    d13 = _d13()
+    for name in ("ML_OLD", "ML_NEW"):
+        assert dict(d13[name])["poi_id"] == dict(d13[name])["lang"] == "STRING", name
+    for name in ("ML_INIT_OLD", "ML_INIT_NEW"):
+        assert dict(d13[name])["poi_id"] == dict(d13[name])["lang"] == "STRING NOT NULL", name
+    assert _d22_nullable(d13["ML_INIT_NEW"], ("poi_id", "lang")) == d13["ML_NEW"] == tables[ML_FQ]
+    # Bảng nguồn khác của gld_init_* (info, amenity...) vẫn khoá NOT NULL ở init_tables.
+    assert dict(tables[INFO_FQ])["poi_id"] == "STRING NOT NULL"
+
+
+def ns_specs():
+    specs_src = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidspecs")
+    block = specs_src.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0]
+    ns: dict = {}
+    exec(block, ns)  # noqa: S102
+    return ns["INIT_SPECS"]
+
+
+def test_d22_gidplan_source_drift_ignores_source_nullable():
+    from types import SimpleNamespace
+
+    plan = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidplan")
+    specs_src = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidspecs")
+    env: dict = {"re": re}
+    tree = ast.parse(plan)
+    allow = next(n for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "SOURCE_NULLABLE_OK")
+    exec(ast.get_source_segment(plan, allow), env)  # noqa: S102
+    # SPARK-002: allowlist đúng hai cột khoá D-22 của gld_srv_poi_multi_lang.
+    assert env["SOURCE_NULLABLE_OK"] == {("gld_srv_poi_multi_lang", "poi_id"), ("gld_srv_poi_multi_lang", "lang")}
+    for source, name in ((plan, "_source_nullable_only"), (specs_src, "schema_diff")):
+        node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name)
+        exec(ast.get_source_segment(source, node), env)  # noqa: S102
+    raw_only, diff = env["_source_nullable_only"], env["schema_diff"]
+    ML_SRC = "gld_srv_poi_multi_lang"
+
+    def only(item):
+        return raw_only(ML_SRC, item)
+
+    assert only("poi_id: có ('string', True), cần ('string', False)")
+    assert only("lang: có ('string', True), cần ('string', False)")
+    assert not only("poi_id: có ('string', False), cần ('string', True)")  # nguồn NOT NULL, spec nullable
+    assert not only("poi_id: có ('int', True), cần ('string', False)")  # khác kiểu
+    assert not only("poi_id: có ('string', True), cần ('string', True)")
+    assert not only("thiếu poi_id") and not only("thừa x") and not only("partition: có [], cần ['lang']")
+    # SPARK-002 âm tính: cột khác của multi_lang và khoá của mọi bảng nguồn init khác vẫn hiện.
+    assert not only("review_summary: có ('string', True), cần ('string', False)")
+    for spec in ns_specs():
+        for col, typ in ((c[0], c[1]) for c in spec["cols"] if "NOT NULL" in c[1]):
+            item = f"{col}: có ('{typ.replace(' NOT NULL', '').lower()}', True), cần ('{typ.replace(' NOT NULL', '').lower()}', False)"
+            expect = (spec["source"], col) in env["SOURCE_NULLABLE_OK"]
+            assert raw_only(spec["source"], item) is expect, (spec["source"], col)
+
+    def fields(cols):
+        return [SimpleNamespace(name=n, nullable="NOT NULL" not in t,
+                                dataType=SimpleNamespace(simpleString=lambda t=t: t.replace(" NOT NULL", "").lower()))
+                for n, t in cols]
+
+    block = specs_src.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0]
+    ns: dict = {}
+    exec(block, ns)  # noqa: S102
+    ml = next(spec for spec in ns["INIT_SPECS"] if spec["table"] == "gld_init_srv_poi_multi_lang")
+    # Nguồn gld_srv_poi_multi_lang theo init_tables (khoá nullable): schema_diff báo 2 mục, bộ lọc bỏ cả hai.
+    issues = diff(ml, fields(_init_tables()[ML_FQ]), [])
+    assert sorted(issues) == ["lang: có ('string', True), cần ('string', False)",
+                              "poi_id: có ('string', True), cần ('string', False)"]
+    assert [i for i in issues if not only(i)] == []
+    # Lệch khác vẫn hiện.
+    other = diff(ml, fields(_init_tables()[ML_FQ][:-1]), [])
+    assert [i for i in other if not only(i)] == ["thiếu load_origin"]
+    # source_drift lọc; blocked (bảng đích) vẫn dùng _diff không lọc.
+    assert ('    drift[spec["table"]] = ([i for i in _diff(src, spec) if not _source_nullable_only(spec["source"], i)]\n'
+            '                             if table_exists(src) else "SOURCE_ABSENT")') in plan
+    assert '        issues = _diff(spec["fq"], spec)\n' in plan
+    assert "            blocked.append(f\"{spec['table']}: {issues}\")" in plan
+    assert plan.count("_source_nullable_only(") == 2
+
+
+def test_d22_no_set_not_null_left():
+    cells = _nb("NB_CREATE_DDL.ipynb")["cells"]
+    ids = [cell.get("id") or "" for cell in cells]
+    # Cell migration của task: id dạng d13*/d20* (không tính id UUID trùng tiền tố).
+    ours = [cell_id for cell_id in ids if re.fullmatch(r"d(13|20)[a-z]*", cell_id)]
+    assert ours == ["d13md", "d13constpy", "d13py", "d13rbmd", "d13rbpy"]
+    for cell in cells:
+        if (cell.get("id") or "") in ours:
+            source = cell["source"] if isinstance(cell["source"], str) else "".join(cell["source"])
+            assert "SET NOT NULL" not in source and "DROP NOT NULL" not in source, cell.get("id")

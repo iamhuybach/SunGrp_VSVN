@@ -32,14 +32,14 @@ Giữ cả 7 backup Fabric và 1 backup PG cho tới khi người dùng duyệt 
 
 Sai lệch triển khai làm đổi hành vi runtime (`decision.md` `## Sai lệch so với kiến trúc`). Người chạy cần biết trước:
 
-- `d13py`: bảng REWRITE đã có cột mới và có backup được coi là `NEW` khi **không rỗng**. Bảng rỗng trong khi backup có dòng là `NEW_EMPTY`. Cell không đòi count = `vv.bak.rows` để xếp `NEW`, nên chạy lại `d13py` sau các lần chạy node ép vẫn `SKIP`, không rơi vào `DRIFT`. Count và khoá distinct vẫn được kiểm ngay sau mỗi lần fill.
+- `d13py` (GATE-001): sau mỗi lần fill, cell kiểm count = `vv.bak.rows` và khoá distinct = count rồi mới đặt TBLPROPERTY `vv.d13.fill_verified` = `<vv.bak.src_version>:<vv.bak.rows>`. Bảng REWRITE có cột mới và có backup là `NEW` khi marker khớp manifest backup (khi đó chạy lại sau các lần chạy node ép vẫn `SKIP`, dù số dòng đổi). Không có marker: rỗng mà backup có dòng → `NEW_EMPTY` (fill lại); count và khoá khớp backup → `NEW_UNMARKED` (plan `MARK`); còn lại → `DRIFT` (dừng trước khi ghi). Hậu kiểm cuối đòi marker ở mọi bảng REWRITE có backup.
 - `d13py`: `load_origin` là tuỳ chọn ở `gld_srv_*` (`OPTIONAL = ("load_origin",)`). Khi tạo lại bảng, cell chỉ giữ `load_origin` nếu backup có cột đó. `gld_init_*` và silver vẫn kiểm chặt.
 - `d13py` có thêm pre-check:
   - cột của backup phải khớp danh sách cột cũ;
   - cạnh mẫu phải có `src_schema = lh_vv_silver.dbo`;
   - cạnh mới chỉ `DONE` khi payload (`src_schema`, `trg_schema`, `priority`, `load_mode`, `align_path`, `dedup_order`, `nb_name`) trùng cạnh mẫu.
 
-  JSON `before` có thêm mục `plan` (giá trị mỗi bảng: `SKIP` / `ADD` / `BACKUP+DROP+CREATE+FILL` / `CREATE+FILL` / `FILL`; cạnh: `INSERT` / `SKIP`).
+  JSON `before` có thêm mục `plan` (giá trị mỗi bảng: `SKIP` / `ADD` / `BACKUP+DROP+CREATE+FILL+MARK` / `CREATE+FILL+MARK` / `FILL+MARK` / `MARK`; cạnh: `INSERT` / `SKIP`).
 - `d13rbpy` có bản helper khoá/backup riêng, nên chạy được mà không cần `d13py`. Tuy vậy vẫn phải chạy `d13constpy` trước.
 - Ba node gold kiểm schema đích trong `build` (trước `ensure_target`). Nếu chạy node mới trên bảng chưa migrate, node dừng chứ không tự `ALTER ADD`.
 - Legacy (`NB_SETUP_LEGACY_GOLD_POI`) dừng sớm trong ba trường hợp:
@@ -54,7 +54,7 @@ Sai lệch triển khai làm đổi hành vi runtime (`decision.md` `## Sai lệ
 3. Ba khoá `wm_flow__` trống (`lock_exec_id IS NULL`). Xem truy vấn B4 ở mục Baseline.
 4. Test repo xanh trên commit được duyệt:
    `python -m pytest -q tests/test_initial_ddl_contract.py tests/test_gld_init_legacy_poi_sandbox_contract.py tests/test_gld_srv_poi_contract.py tests/test_srv_poi_serving_contract.py tests/test_legacy_gold_poi_init_contract.py tests/test_poi_amenity_contract.py tests/test_poi_media_amenity_contract.py`, rồi `python -m pytest -q tests`.
-5. Commit được duyệt để deploy: `<CẦN NGƯỜI DÙNG CUNG CẤP: commit hash đã qua review của task 20261211-d13-label-code-contract>`.
+5. Commit được duyệt để deploy: `0e4a7c6` (main; 9 notebook, người dùng push rồi Git sync).
 6. Trong cửa sổ chạy, không ai chạy tay notebook ENR/GLD/legacy ngoài các bước dưới đây.
 7. Phase B (bước 10) chỉ chạy khi đã có B-1..B-3 từ T3. Hiện T3 chưa có task. Xem DỪNG S3.
 
@@ -144,11 +144,12 @@ P04 đạt khi baseline đã được ghi và danh sách đối tượng phụ t
 - `Dừng trước khi ghi: …` nghĩa là cell chưa ghi gì. Sửa nguyên nhân theo thông báo rồi chạy lại. Các nguyên nhân có thể: `DRIFT`, backup thiếu manifest hoặc sai cột, `cg_conflict_n > 0`, từ điển thiếu cột, cạnh mẫu khác 1 dòng hoặc sai `src_schema`.
 - Kỳ vọng `before.plan` trên DEV đã qua cutover:
   - `slv_poi_amenity`, `gld_srv_poi_multi_lang`, `gld_init_srv_poi_multi_lang` = `ADD`;
-  - 4 bảng info/amenity = `BACKUP+DROP+CREATE+FILL`;
+  - 4 bảng info/amenity = `BACKUP+DROP+CREATE+FILL+MARK`;
   - `edge` = `INSERT`.
 - Kỳ vọng `after`:
   - 7 bảng `NEW` (hoặc vắng khi `init_absent = true`);
   - cạnh `DONE`;
+  - `marks` của 4 bảng REWRITE = `<vv.bak.src_version>:<vv.bak.rows>` của backup tương ứng;
   - mỗi backup có đủ manifest `vv.bak.src_fq`, `vv.bak.src_version`, `vv.bak.schema_hash`, `vv.bak.rows`, `vv.bak.attempt`.
 - Chạy ngay **R-D13-1** và **R-D13-2** (mục Kiểm tra kết quả), trước bất kỳ lần chạy node nào.
 - **Chạy lại** `d13py` một lần nữa: `plan` của mọi mục là `SKIP` và cell không ghi gì. Lưu output vào `r01_d13.json` (mục `rerun`).
@@ -159,6 +160,12 @@ P04 đạt khi baseline đã được ghi và danh sách đối tượng phụ t
 - `NB_SETUP_INITIAL_DDL`, tham số `p_apply = "false"`. Kỳ vọng không có lệch schema ở 4 bảng đổi DDL (`slv_poi_amenity`, `gld_srv_poi_info`, `gld_srv_poi_multi_lang`, `gld_srv_poi_amenity`), không có dòng seed mới cho cạnh từ điển → multi_lang (cạnh đã có) và số dòng sẽ thêm = 0.
 
 Lưu cả hai output vào `evidence/results/r02_installers.json`. Đây là R-D13-8.
+
+**Bước 4b. Sửa lệch schema installer (D-20, D-22).** Chỉ sửa code, không ghi bảng Fabric: `init_tables` thêm `load_origin` cuối 5 spec `gld_srv_*` (D-20); `poi_id` của `slv_enr_poi_info_multi_lang`, `slv_enr_poi_destination` và `poi_id`/`lang` của `gld_srv_poi_multi_lang` để nullable cho khớp Fabric (D-22; Delta không cho `SET NOT NULL`, xem `evidence/results/p08_d20_notnull_scratch.json`); `NB_SETUP_GLD_INIT_DDL` `source_drift` bỏ qua lệch chỉ do nguồn nullable. Không cần dừng FL_00.
+
+1. Deploy commit chứa D-20/D-22 (`NB_SETUP_INITIAL_DDL`, `NB_SETUP_GLD_INIT_DDL`, `NB_CREATE_DDL`).
+2. Chạy lại bước 4 (hai installer, `p_apply = "false"`): kỳ vọng `NB_SETUP_INITIAL_DDL` không còn `ConfigError` (không `schema_issues`), `NB_SETUP_GLD_INIT_DDL` 6× `EXISTS_OK`, `source_drift` rỗng. Lưu vào `r02_installers.json` (mục `after_d20`). Đây là R-D13-8.
+3. (Tuỳ chọn) chạy lại `d13constpy` + `d13py`: toàn `SKIP` (ML_OLD/ML_NEW đổi nullability không ảnh hưởng, `d13py` so theo tên cột).
 
 **Bước 5. Silver.** Chạy tay notebook `NB_00_ORCHES_SLV_TO_ENR`. Tham số pipeline JSON cố định `p_force_nodes = ""`, nên phải chạy notebook trực tiếp với:
 `p_pl_name = "PL_VV_TRANS_SLV_TO_ENR_15M"`, `p_mode = "RUN"`, `p_force_nodes = "slv_poi_amenity"`; các tham số khác để mặc định (`p_max_parallel = "2"`, `p_node_timeout_min = "15"`, `p_dag_timeout_min = "25"`, `p_lock_timeout_min = "35"`, `p_history_limit = "1000"`, `p_non_data_ops = ""`). Có thể chạy `p_mode = "PLAN"` trước để xem. Chạy tới khi SUCCESS.
@@ -433,7 +440,7 @@ Cần thấy trong log:
 
 - **RB-1** (sau `d13py`, chưa chạy node nào):
   1. Trong `NB_CREATE_DDL` chạy `d13constpy`, rồi ở cell `d13rbpy` đặt `CONFIRM = "D13_ROLLBACK"` (chỉ sửa trong phiên, không commit) và chạy. Cell lấy ba khoá với tiền tố `d13rb-`; tắt cạnh (`is_active = 0`); với 7 bảng: DROP, CREATE DDL cũ (`OLD_COLS`), `INSERT` từ `<fq>_bak_20261211`, kiểm số dòng = `vv.bak.rows`. Backup được giữ. Dòng ghi sau migration bị bỏ. Lưu JSON `before`/`after` vào `evidence/results/r09_d13_rollback.json`.
-  2. Deploy lại notebook bản trước: `git revert <CẦN NGƯỜI DÙNG CUNG CẤP: commit của task cần revert>` (người dùng duyệt), rồi Git sync.
+  2. Deploy lại notebook bản trước: `git revert 0e4a7c6` (chỉ phần notebook nếu các commit sau của task cần giữ) (người dùng duyệt), rồi Git sync.
 - **RB-2** (sau khi đã chạy node/legacy, trước Phase B): làm RB-1, rồi chạy ép bằng code cũ:
   - `NB_00_ORCHES_SLV_TO_ENR`: `p_pl_name = "PL_VV_TRANS_SLV_TO_ENR_15M"`, `p_force_nodes = "slv_poi_amenity"`;
   - `NB_00_ORCHES_SLV_TO_GLD`: `p_pl_name = "PL_VV_TRANS_SLV_TO_GLD_30M"`, `p_force_nodes = "gld_srv_poi_info,gld_srv_poi_multi_lang"`;
@@ -479,9 +486,11 @@ Không gỡ khoá của flow (`lock_exec_id` không mang hai tiền tố trên).
 | Bước | Evidence | Kết quả | Ngày / người |
 |---|---|---|---|
 | P01–P03, DỪNG S1 (`p01_conflict_n` = 0) | `evidence/results/p01_p03_d13_baseline.txt` | ĐẠT: conflict 0, null 0; 7 bảng schema cũ, chưa có backup; ba khoá rảnh; cạnh mẫu id 85 đúng 1, chưa có cạnh từ điển | 2026-12-11 / người dùng |
-| Deploy (commit) | — | | |
-| `d13py` + chạy lại toàn `SKIP`; R-D13-1, R-D13-2 | `evidence/results/r01_d13.json`, `r03_nodes.json` | | |
-| Installer PLAN (R-D13-8) | `evidence/results/r02_installers.json` | | |
+| Deploy (commit) | — | Commit `0e4a7c6` (chờ push + Git sync) | 2026-12-11 / người dùng |
+| `d13py` + chạy lại toàn `SKIP`; R-D13-1, R-D13-2 | `evidence/results/r01_d13.json`, `r03_nodes.json` | Lần đầu ĐẠT: 7 bảng OLD → NEW, count không đổi, marker = `src_version:rows`, 7 backup đủ manifest, cạnh id 132 `DONE`. R-D13-1/2 ĐẠT (`r03_nodes.json`). Chạy lại: toàn `SKIP`, không ghi (idempotent) | 2026-12-11 / người dùng |
+| Probe p08 (SPARK-001) | `evidence/results/p08_d20_notnull_scratch.json` | `pass = false`: Delta từ chối `SET NOT NULL` → D-22 đổi sang sửa spec theo bảng | 2026-12-11 / người dùng |
+| Bước 4b: deploy D-20/D-22, installer PLAN lại | `r02_installers.json` (`after_d20`) | ĐẠT (R-D13-8): initial 28× `EXISTS_OK`, không `ConfigError`, seed to_insert 0; gld_init 6× `EXISTS_OK`, `source_drift` rỗng. Bản deploy chưa commit (HEAD `0e4a7c6`): cần commit cho khớp | 2026-12-11 / người dùng |
+| Installer PLAN (R-D13-8) | `evidence/results/r02_installers.json` | gld_init: 6× `EXISTS_OK`, drift chỉ nullability cũ của multi_lang. initial: `ConfigError` do lệch có từ trước (`load_origin` legacy, nullability); chờ `probes/r_d13_8_schema_issues.py` xác nhận `d13_related_n = 0` | 2026-12-11 / người dùng |
 | ENR `slv_poi_amenity`; GLD_30M info + multi_lang; GLD_1H amenity; R-D13-3..6 | `evidence/results/r03_nodes.json` | | |
 | Legacy `gld_init` / `gld` PLAN→RUN; RUN lần hai `NOT_COMMITTED` | `evidence/results/r04_legacy_d13.json` | | |
 | R-D13-7 (chạy lại có ép: 0 dòng cập nhật) | `r03_nodes.json`, `r04_legacy_d13.json` | | |

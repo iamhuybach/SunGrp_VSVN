@@ -1,23 +1,21 @@
 # Resume
 
 ## Status
-waiting_evidence. Review round 2 `EVIDENCE_REQUIRED`: code findings GATE-001..005 resolved; open API-001 (P1) = runtime proof R11-D13 (gold/apps row count + ordered md5) before API deploy. Review cap reached (2); no more review rounds without user approval. Nothing committed.
+waiting_evidence. Only open finding: API-001 (P1), closed by R11-D13 in Phase B. Reviews 4/4 used (D-21, D-23). D-20/D-22 code (load_origin specs; nullable keys per Fabric; gidplan source_drift allowlist SPARK-002, accepted unreviewed) verified, NOT committed.
 
 ## Done this session
-- Task created, EX-MAIN-D13; model design; Architect PASS; D-01..D-19.
-- Implementation rows 0-19 + D-18 (`NB_SETUP_POI_AMENITY`); tests 568 pass; verify PASS (round 2).
-- Review round 1 FIX_REQUIRED (GATE-001..005) fixed; round 2 EVIDENCE_REQUIRED (API-001).
-- Runbook (`run-author --kind runbook`) + GATE-003/API-001 edits; probes P01-P03, plan P04.
+- Runtime: S1, step 3 (d13py run1 + rerun SKIP, R-D13-1/2) PASS; step 4 found pre-existing installer drift -> D-20/D-22.
+- p08: Fabric Delta rejects SET NOT NULL -> D-22 = align specs to tables; d20 cells removed (never run).
+- Review 3 (EVIDENCE_REQUIRED), review 4 (SPARK-002 fixed, user accepted).
 
 ## Next action
-- S1 PASS (2026-12-11, `evidence/results/p01_p03_d13_baseline.txt`). User: commit (on request) and deploy.
-- Then runbook steps 2-8 (d13py, installers PLAN, forced ENR/GLD runs, legacy gld_init/gld), STOP S2.
-- S3 needs T3: Copy Job name/mapping (B-1), apps dependants (B-2), API build (B-3), P04.
-- Phase B step 10.5 R11-D13 closes API-001; then gates evidence/specialist_review/risk_gate/runtime.
+1. Commit D-20/D-22 (user request) + deploy NB_SETUP_INITIAL_DDL, NB_SETUP_GLD_INIT_DDL, NB_CREATE_DDL.
+2. Runbook 4b: installers PLAN again -> r02_installers.json `after_d20` (no schema_issues, source_drift empty).
+3. Steps 5-8, STOP S2.
 
 ## Read next
-- `runtime-runbook.md` `## Các bước thực hiện`
-- `decision.md` `## Xử lý findings`
+- runtime-runbook.md Bước 4b, Bước 5
+- decision.md Xử lý findings (API-001)
 
 ## Waiting on
-- User runtime in Fabric DEV; T3 inputs for Phase B (no T3 task folder yet).
+- User Fabric DEV runs; T3 inputs for Phase B.

@@ -28,6 +28,8 @@ GOLD_TO_JAVA = {
     "DOUBLE": "Double", "TIMESTAMP": "LocalDateTime",
 }
 PG_ONLY = {"ingestion_ts": ("timestamp without time zone", "LocalDateTime")}  # D-3: chỉ PostgreSQL, mọi bảng apps
+# 20261211-d13-label-code-contract D-20: cột chủ dòng legacy, cuối mọi bảng gld_srv_poi_* của init_tables; chỉ có ở gold.
+GOLD_OWNER = ("load_origin", "STRING")
 LEGACY_MAP = "srv_poi_legacy_id_map"
 
 
@@ -129,7 +131,7 @@ def test_gold_and_pg_columns_and_types_match():
         assert set(PG_ONLY).isdisjoint(spec["cols"]), name
         for col, (pg_type, _java) in PG_ONLY.items():
             assert pg[name]["cols"][col] == pg_type, f"{name}.{col}"
-        compared = {c: t for c, t in spec["cols"].items() if c not in GOLD_ONLY.get(name, set())}
+        compared = {c: t for c, t in spec["cols"].items() if c not in _gold_only(name)}
         assert set(compared) == set(pg[name]["cols"]) - set(PG_ONLY), name
         for col, gold_type in compared.items():
             expected = GOLD_TO_PG.get(gold_type)
@@ -174,7 +176,7 @@ def test_entities_match_gold_columns_types_and_keys():
         assert set(PG_ONLY).isdisjoint(spec["cols"]), name
         for col, (_pg_type, java_type) in PG_ONLY.items():
             assert entity["cols"][col] == java_type, f"{name}.{col}"
-        gold_cols = {c: t for c, t in spec["cols"].items() if c not in GOLD_ONLY.get(name, set())}
+        gold_cols = {c: t for c, t in spec["cols"].items() if c not in _gold_only(name)}
         assert set(entity["cols"]) - set(PG_ONLY) == set(gold_cols), f"{name}: entity columns differ from gold"
         for col, gold_type in gold_cols.items():
             expected = GOLD_TO_JAVA.get(gold_type, "BigDecimal" if gold_type.startswith("DECIMAL(") else None)
@@ -243,6 +245,13 @@ GOLD_ONLY = {
     "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
     "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
 }
+
+
+def _gold_only(name: str) -> set:
+    """Cột chỉ có ở gold: GOLD_ONLY của bảng + load_origin (D-20, mọi bảng)."""
+    return GOLD_ONLY.get(name, set()) | {GOLD_OWNER[0]}
+
+
 OLDPRICE_INFO = {("old_address", "STRING"), ("price_level", "INT"), ("price_min", "DECIMAL(18,2)"), ("price_max", "DECIMAL(18,2)")}
 
 
@@ -350,7 +359,7 @@ def test_info_cover_seed_and_init_ddl():
     # 20261211-d13-label-code-contract: dạng trước D-13 (oldpricepy + amcutpy ADD_COLS) = d13constpy INFO_OLD;
     # init_tables = oldpricepy (business_category_code đã bỏ).
     assert _d13()["INFO_OLD"][:-1] == _with_category_code(info)
-    assert [(c[0], c[1]) for c in spec["cols"]] == info
+    assert [(c[0], c[1]) for c in spec["cols"]] == info + [GOLD_OWNER]  # D-20
     assert [c for c in info if c not in OLDPRICE_INFO] == active
     cover = _literal(_cell_source("NB_CREATE_DDL.ipynb", "srvcoverpy"), "INFO_COLS")
     poidest_info = _literal(_cell_source("NB_CREATE_DDL.ipynb", "poidestpy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
@@ -359,7 +368,7 @@ def test_info_cover_seed_and_init_ddl():
     book = [name for name, _dtype in poidest_info].index("is_bookable") + 1
     assert active == poidest_info[:book] + [("is_active", "BOOLEAN")] + poidest_info[book:]
     out = _literal(_cell_source("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild"), "OUT_COLS")
-    assert list(out) + list(TECH) == [c[0] for c in spec["cols"]]
+    assert list(out) + list(TECH) + [GOLD_OWNER[0]] == [c[0] for c in spec["cols"]]
 
 
 def test_info_cover_mapping_and_pg_ddl():
@@ -422,7 +431,8 @@ def test_destination_name_and_review_source_across_layers():
         if fq in moved:
             continue
         spec = next(item for item in init["TABLE_SPECS"] if item["fq"] == fq)
-        assert [(c[0], c[1]) for c in spec["cols"]] == cols
+        owner = [GOLD_OWNER] if fq.startswith(GOLD_PREFIX + "srv_poi_") else []  # D-20
+        assert [(c[0], c[1]) for c in spec["cols"]] == list(cols) + owner
     dest_names = [c[0] for c in next(item["cols"] for item in init["TABLE_SPECS"]
                                      if item["fq"] == "lh_vv_silver.dbo.slv_enr_poi_destination")]
     assert "street" not in dest_names
@@ -549,10 +559,15 @@ def test_gold_only_columns_stay_out_of_serving():
     for name, cols in GOLD_ONLY.items():
         assert cols <= set(gold[name]["cols"])
         assert cols.isdisjoint(pg[name]["cols"])
+    for name, spec in gold.items():  # D-20: load_origin cuối mọi bảng gold, không lên apps
+        assert list(spec["cols"])[-1] == GOLD_OWNER[0] and spec["cols"][GOLD_OWNER[0]] == GOLD_OWNER[1], name
+        assert GOLD_OWNER[0] not in pg[name]["cols"], name
     if SERVICE.is_dir():
         entities = entity_tables()
         for name, cols in GOLD_ONLY.items():
             assert cols.isdisjoint(entities[name]["cols"])
+        for name in gold:
+            assert GOLD_OWNER[0] not in entities[name]["cols"], name
 
 
 def test_destination_portal_id_silver_only():
@@ -584,7 +599,7 @@ D13_PG = ("srv_poi_info", "srv_poi_multi_lang", "srv_poi_amenity")
 def test_d13_pg_matches_gold_minus_gold_only():
     gold, pg = gold_tables(), pg_tables()
     for name in D13_PG:
-        expected = [c for c in gold[name]["cols"] if c not in GOLD_ONLY.get(name, set())]
+        expected = [c for c in gold[name]["cols"] if c not in _gold_only(name)]
         at = expected.index("deleted_at") + 1
         assert list(pg[name]["cols"]) == expected[:at] + list(PG_ONLY) + expected[at:], name
     assert "business_category_code" not in pg["srv_poi_info"]["cols"]

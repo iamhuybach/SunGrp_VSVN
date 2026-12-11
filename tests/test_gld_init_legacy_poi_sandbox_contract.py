@@ -25,6 +25,23 @@ FQ_OF = {
 MARKER = ("write_insert_only(", "stage = ", 'old("', "single_payload(", "USER_DECISION")
 
 
+# 20261211-d13-label-code-contract D-22: init_tables để poi_id/lang của gld_srv_poi_multi_lang nullable (khớp bảng Fabric);
+# gld_init_srv_poi_multi_lang (INIT_SPECS) giữ NOT NULL.
+D22_INIT_NN = {"gld_init_srv_poi_multi_lang": ("poi_id", "lang")}
+
+
+def _d22_init_cols(table: str, cols: list) -> list:
+    """Cột init_tables của bảng nguồn -> dạng INIT_SPECS: ép NOT NULL đúng cột D-22 (nguồn phải đang nullable)."""
+    keys = D22_INIT_NN.get(table, ())
+    out = []
+    for name, dtype, *rest in cols:
+        if name in keys:
+            assert "NOT NULL" not in dtype, (table, name)
+            dtype += " NOT NULL"
+        out.append((name, dtype, *rest))
+    return out
+
+
 def _notebook(name: str) -> dict:
     return json.loads((ROOT / "notebooks" / name).read_text(encoding="utf-8"))
 
@@ -85,7 +102,9 @@ def test_init_serving_cols_match_initial_ddl():
         if spec["table"] == "gld_init_poi_legacy_id_map":
             continue
         original = by_fq[f"lh_vv_gold.dbo.{spec['source']}"]
-        assert spec["cols"] == original["cols"] + [("load_origin", "STRING", None)]
+        # 20261211-d13-label-code-contract D-20: init_tables đã có load_origin cuối ở 5 bảng gld_srv_*.
+        assert original["cols"][-1] == ("load_origin", "STRING", None)
+        assert spec["cols"] == _d22_init_cols(spec["table"], original["cols"])
 
 
 def test_init_map_cols_match_legacyid():
@@ -283,7 +302,7 @@ def test_d12_map_src_has_own_lineage():
 
 
 def test_d13_init_specs_match_init_tables_plus_owner():
-    """20261211-d13-label-code-contract: INIT_SPECS info/multi_lang/amenity = init_tables + load_origin = d13constpy."""
+    """20261211-d13-label-code-contract: INIT_SPECS info/multi_lang/amenity = init_tables (load_origin cuối, D-20) = d13constpy."""
     init_ns: dict = {}
     exec(_cell(_notebook("NB_SETUP_INITIAL_DDL.ipynb"), "init_tables"), init_ns)  # noqa: S102
     by_fq = {spec["fq"]: spec for spec in init_ns["TABLE_SPECS"]}
@@ -301,8 +320,8 @@ def test_d13_init_specs_match_init_tables_plus_owner():
         spec = specs[table]
         assert spec["source"] == source and tuple(spec["key"]) == key, table
         cols = [(name, dtype) for name, dtype, _comment in spec["cols"]]
-        original = [(name, dtype) for name, dtype, _comment in by_fq[f"lh_vv_gold.dbo.{source}"]["cols"]]
-        assert cols == original + [owner], table
+        original = _d22_init_cols(table, [(name, dtype) for name, dtype, _comment in by_fq[f"lh_vv_gold.dbo.{source}"]["cols"]])
+        assert original[-1] == owner and cols == original, table  # D-20: init_tables đã có load_origin cuối
         assert cols == new_cols, table
     names = {table: [c[0] for c in spec["cols"]] for table, spec in specs.items()}
     assert "business_category_code" not in names["gld_init_srv_poi_info"]

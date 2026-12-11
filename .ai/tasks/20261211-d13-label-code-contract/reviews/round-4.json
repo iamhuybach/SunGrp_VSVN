@@ -1,0 +1,27 @@
+{
+  "round": 4,
+  "verdict": "FIX_REQUIRED",
+  "findings": [
+    {
+      "id": "SPARK-002",
+      "severity": "P1"
+    },
+    {
+      "id": "API-001",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "notebooks/NB_CREATE_DDL.ipynb": "4d33bdee482ed570e98e4faddc457c50c9f719dfdc3ba8e8db0a3b6063b5dc47",
+    "notebooks/NB_SETUP_GLD_INIT_DDL.ipynb": "d9574084e27033ae4a894d39deb4d8b0c1b92c1b1ea01c33bce40278098a72ff",
+    "notebooks/NB_SETUP_INITIAL_DDL.ipynb": "afd70ad33a1a3c580b9f67882b48c72b00bb6d43d12dbf86ae6d016faf137e24",
+    "tests/test_enr_extract_contract.py": "7800769f720e0d80b2d5b2eef9d6f24e49ba389065975fbd3136067ac03df001",
+    "tests/test_enr_poi_contract.py": "936e1668c75a750bc4b5b68cf8a4fcb9b2a43df00fd1b36ff16643ed1191ac94",
+    "tests/test_gld_init_legacy_poi_sandbox_contract.py": "45a219d8aee3979bc2be3fffc001423e182a841446940ddc3513d86919a2d01e",
+    "tests/test_gld_srv_poi_contract.py": "03dfc72936bcde9192dc700019716d545f8df7ebe640015aaf7b11ed88c5ae53",
+    "tests/test_initial_ddl_contract.py": "6cb20ba97951569c39cd0139e41019ebb4f801ec6466ec13cedc5bc813a71f1a",
+    "tests/test_poi_media_amenity_contract.py": "e5b10904a62adf99c78755cf3e8333f7b18f4a328cec9cb3eee46fa523b64c1b",
+    "tests/test_srv_poi_serving_contract.py": "431a3ef1fb0eb186738c7bd843b6c8ef77604fec2e1efc9ffa929acccd63f73d"
+  },
+  "elapsed_seconds": 225
+}

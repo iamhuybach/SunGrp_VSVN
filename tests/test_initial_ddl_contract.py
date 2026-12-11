@@ -210,6 +210,22 @@ AMCUT_NAMES = {
 }
 OLD_DICT_RE = re.compile(r"(?<!slv_)ref_dictionary_(amenities|place_type)")
 OWNER_COL = ("load_origin", "STRING")
+# 20261211-d13-label-code-contract D-20: init_tables có load_origin cuối ở 5 bảng gld_srv_* (cột chủ dòng của legacy).
+D20_OWNER_FQS = frozenset(f"lh_vv_gold.dbo.{table}" for table in (
+    "gld_srv_poi_info", "gld_srv_poi_multi_lang", "gld_srv_poi_amenity", "gld_srv_poi_review",
+    "gld_srv_poi_media_gallery"))
+
+
+def _d20_core(fq: str, cols: list) -> list:
+    """Bỏ load_origin cuối (D-20) để so với DDL lịch sử trước legacyidpy; bảng D-20 bắt buộc có cột này cuối."""
+    if fq in D20_OWNER_FQS:
+        assert tuple(cols[-1][:2]) == OWNER_COL, fq
+        return list(cols[:-1])
+    return list(cols)
+
+
+def _d20_core_spec(spec: dict) -> dict:
+    return {**spec, "cols": _d20_core(spec["fq"], spec["cols"])}
 
 
 def _amcut() -> dict:
@@ -217,12 +233,11 @@ def _amcut() -> dict:
 
 
 def _cut_init_cols() -> dict:
-    """Cột init_tables mong đợi cho các bảng amcutpy tạo lại (gld_srv_poi_amenity bỏ load_origin của lib)."""
+    """Cột init_tables mong đợi cho các bảng amcutpy tạo lại (gld_srv_poi_amenity giữ load_origin cuối, D-20)."""
     out = {}
     for fq, cols in _amcut()["TABLE_COLS"].items():
         if fq == "lh_vv_gold.dbo.gld_srv_poi_amenity":
             assert cols[-1] == OWNER_COL
-            cols = cols[:-1]
         out[fq] = [(name, dtype, None) for name, dtype in cols]
     return out
 
@@ -250,14 +265,13 @@ def _d13() -> dict:
 
 
 def _d13_init_cols() -> dict:
-    """Cột init_tables mong đợi theo d13constpy (bảng gld_srv_* bỏ load_origin cuối, như _cut_init_cols)."""
+    """Cột init_tables mong đợi theo d13constpy (bảng gld_srv_* giữ load_origin cuối, D-20)."""
     d13 = _d13()
     out = {}
     for fq, name in D13_FQS.items():
         cols = d13[name]
         if fq.startswith("lh_vv_gold."):
             assert cols[-1] == OWNER_COL
-            cols = cols[:-1]
         out[fq] = [(col, dtype, None) for col, dtype in cols]
     return out
 
@@ -430,7 +444,7 @@ def test_columns_match_sources():
             continue
         if fq in cut:
             continue
-        assert by_fq[fq]["cols"] == [(col, dtype, None) for col, dtype in cols]
+        assert _d20_core(fq, by_fq[fq]["cols"]) == [(col, dtype, None) for col, dtype in cols]
         assert by_fq[fq]["props"] == PROPS
     for cell_id, names in (
         ("mediaddlpy", {"MEDIA_COLS", "TABLE_COLS"}),
@@ -439,7 +453,7 @@ def test_columns_match_sources():
         for fq, cols in _exec_assigns(_cell(ddl, cell_id), names)["TABLE_COLS"].items():
             if fq in cut:
                 continue
-            assert by_fq[fq]["cols"] == [(col, dtype, None) for col, dtype in cols]
+            assert _d20_core(fq, by_fq[fq]["cols"]) == [(col, dtype, None) for col, dtype in cols]
             assert by_fq[fq]["props"] == PROPS
     offer = "lh_vv_gold.dbo.gld_srv_product_offer"
     offer_cols = _assign(_cell(ddl, "gldprdddlpy"), "TABLE_COLS")[offer]
@@ -903,7 +917,7 @@ def test_gld_srv_patch_create_matches_init():
                 assert "cost" in names
             continue
         spec = next(item for item in specs if item["fq"] == fq)
-        assert env["_create_sql"](fq, cols) == create_sql(spec)
+        assert env["_create_sql"](fq, cols) == create_sql(_d20_core_spec(spec))
     flag = _cell(_notebook("NB_CREATE_DDL.ipynb"), "enrflagpy")
     assert env["DEST_BASE"] == _assign(flag, "LANDING_COLS")[dest]
 
@@ -929,7 +943,7 @@ def test_gld_srv_review_patch_create_matches_init():
         _cell(_notebook("NB_CREATE_DDL.ipynb"), "poidestpy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_review"]
     for fq, cols in cols_by_fq.items():
         spec = next(item for item in specs if item["fq"] == fq)
-        assert env["_create_sql"](fq, cols) == create_sql(spec)
+        assert env["_create_sql"](fq, cols) == create_sql(_d20_core_spec(spec))
     landing = _assign(_cell(_notebook("NB_CREATE_DDL.ipynb"), "enrflagpy"), "LANDING_COLS")[env["ML_FQ"]]
     poi = next(i for i, (name, _dtype) in enumerate(landing) if name == "poi_id")
     assert env["TABLE_COLS"][env["ML_FQ"]] == landing[:poi + 1] + env["NEW_COLS"] + landing[poi + 1:]
@@ -1571,17 +1585,20 @@ def test_d13_init_tables_target_columns():
         return [(name, dtype) for name, dtype, _c in by_fq[fq]["cols"]]
 
     assert cols("lh_vv_silver.dbo.slv_poi_amenity") == D13_SLV_AMENITY
-    assert cols("lh_vv_gold.dbo.gld_srv_poi_amenity") == D13_GLD_AMENITY
+    assert cols("lh_vv_gold.dbo.gld_srv_poi_amenity") == D13_GLD_AMENITY + [OWNER_COL]  # D-20
     # multi_lang: danh sách trước D-13 (srvmlrevpy) + 2 nhãn ngay sau review_summary.
     ml_fq = "lh_vv_gold.dbo.gld_srv_poi_multi_lang"
     ml_before = _assign(_cell(ddl, "srvmlrevpy"), "TABLE_COLS")[ml_fq]
     at = [name for name, _dtype in ml_before].index("review_summary") + 1
-    assert cols(ml_fq) == ml_before[:at] + D13_ML_LABELS + ml_before[at:]
+    # 20261211-d13-label-code-contract D-22: init_tables để poi_id/lang nullable (khớp bảng Fabric); srvmlrevpy là NOT NULL.
+    assert ml_before[:2] == [("poi_id", "STRING NOT NULL"), ("lang", "STRING NOT NULL")]
+    ml_before = [("poi_id", "STRING"), ("lang", "STRING")] + ml_before[2:]
+    assert cols(ml_fq) == ml_before[:at] + D13_ML_LABELS + ml_before[at:] + [OWNER_COL]  # D-20
     # info: danh sách trước D-13 (oldpricepy + amcutpy ADD_COLS) bỏ business_category_code.
     info_fq = "lh_vv_gold.dbo.gld_srv_poi_info"
     info_before = _with_added(info_fq, _assign(_cell(ddl, "oldpricepy"), "TABLE_COLS")[info_fq])
     assert ("business_category_code", "STRING") in info_before
-    assert cols(info_fq) == [col for col in info_before if col[0] != "business_category_code"]
+    assert cols(info_fq) == [col for col in info_before if col[0] != "business_category_code"] + [OWNER_COL]  # D-20
     # d13constpy dựng đúng các bảng này (bảng gld_srv_* thêm load_origin cuối), cùng câu CREATE.
     d13 = _d13()
     for fq, expected in _d13_init_cols().items():

@@ -755,6 +755,20 @@ def test_enr_seed_merge_load_mode():
     assert all(row[7] != "APPEND" for row in rows)
 
 
+def _d22_relax(cols: list, keys: tuple) -> list:
+    """20261211-d13-label-code-contract D-22: cell lịch sử dựng khoá NOT NULL; init_tables để nullable khớp bảng Fabric.
+
+    Chỉ nới đúng cột trong keys, và bắt buộc cell lịch sử vẫn là NOT NULL ở các cột đó.
+    """
+    out = []
+    for name, dtype, nullable in cols:
+        if name in keys:
+            assert nullable is False, name
+            nullable = True
+        out.append((name, dtype, nullable))
+    return out
+
+
 def test_dest_portal_patch_cell():
     import ast
 
@@ -776,7 +790,7 @@ def test_dest_portal_patch_cell():
     for name, typ, _comment in spec:
         base = typ.upper().replace(" NOT NULL", "").strip().lower()
         expected.append((name, base, "NOT NULL" not in typ.upper()))
-    assert _assign(source, "TABLE_COLS") == expected
+    assert _d22_relax(_assign(source, "TABLE_COLS"), ("poi_id",)) == expected
     assert "def _shape" in source
     assert "seen == _shape(without)" in source
     assert "current == without" not in source
@@ -817,7 +831,7 @@ def test_ml_name_review_patch_cell():
     for name, typ, _comment in spec:
         base = typ.upper().replace(" NOT NULL", "").strip().lower()
         expected.append((name, base, "NOT NULL" not in typ.upper()))
-    assert _assign(source, "TABLE_COLS") == expected
+    assert _d22_relax(_assign(source, "TABLE_COLS"), ("poi_id",)) == expected
     reg: dict = {}
     exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_cfg_enr"), reg)  # noqa: S102
     columns = next(item["columns"] for item in reg["TABLE_CONFIGS_ENR"] if item["target_table"] == "slv_enr_poi_info_multi_lang")

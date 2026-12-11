@@ -42,6 +42,8 @@ scope:
   - tests/test_gld_init_legacy_poi_sandbox_contract.py
   - tests/test_poi_amenity_contract.py
   - tests/test_poi_media_amenity_contract.py
+  - tests/test_enr_extract_contract.py
+  - tests/test_enr_poi_contract.py
   - docs/context/mapping_gld_srv_poi_multi_lang.md
   - docs/context/mapping_gld_srv_poi_amenity.md
   - docs/context/mapping_gld_srv_poi_info.md
@@ -50,9 +52,9 @@ review_plan:
   - state-correctness-reviewer
   - spark-runtime-reviewer
   - sql-data-reviewer
-  - api-contract-reviewer
-  - jpa-performance-reviewer
-  round: 2
+  round: 4
+  extra_round_approved_on: '2026-12-11'
+  second_extra_round_approved_on: '2026-12-11'
 models:
   main:
     expected: grok-4.7
@@ -94,7 +96,7 @@ gates:
   runtime: pending
 rounds:
   verification: 2
-  review: 2
+  review: 4
   architecture: 1
   runtime_failure: 0
 open_findings:

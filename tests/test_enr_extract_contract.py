@@ -6,6 +6,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 NB = ROOT / "notebooks"
+# 20261211-d13-label-code-contract D-22: cột khoá nullable trong init_tables (Fabric Delta không cho SET NOT NULL).
+D22_NULLABLE = {"lh_vv_silver.dbo.slv_enr_poi_info_multi_lang": ("poi_id",),
+                "lh_vv_silver.dbo.slv_enr_poi_destination": ("poi_id",)}
 
 
 def _notebook(name):
@@ -247,7 +250,14 @@ def test_silver_rewrite_targets_match_initial_ddl():
             names = {item[0] for item in added}
             assert names == {"poi_name", "review_summary"}
             expected = [item for item in expected if item[0] not in names]
-        assert targets[spec["fq"]] == expected
+        got = targets[spec["fq"]]
+        # 20261211-d13-label-code-contract D-22: init_tables để poi_id nullable khớp bảng Fabric; enrbrzpy (lịch sử)
+        # dựng NOT NULL. Chỉ nới đúng các cột này và bắt buộc lịch sử vẫn là NOT NULL.
+        for col in D22_NULLABLE.get(spec["fq"], ()):
+            at = [item[0] for item in got].index(col)
+            assert got[at][2] is False, (spec["fq"], col)
+            got = got[:at] + [(col, got[at][1], True)] + got[at + 1:]
+        assert got == expected
 
 
 def test_gold_rewrite_rename_map_only_cost():
