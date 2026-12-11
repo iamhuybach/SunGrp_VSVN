@@ -54,7 +54,7 @@ Sai lệch triển khai làm đổi hành vi runtime (`decision.md` `## Sai lệ
 3. Ba khoá `wm_flow__` trống (`lock_exec_id IS NULL`). Xem truy vấn B4 ở mục Baseline.
 4. Test repo xanh trên commit được duyệt:
    `python -m pytest -q tests/test_initial_ddl_contract.py tests/test_gld_init_legacy_poi_sandbox_contract.py tests/test_gld_srv_poi_contract.py tests/test_srv_poi_serving_contract.py tests/test_legacy_gold_poi_init_contract.py tests/test_poi_amenity_contract.py tests/test_poi_media_amenity_contract.py`, rồi `python -m pytest -q tests`.
-5. Commit được duyệt để deploy: `0e4a7c6` (main; 9 notebook, người dùng push rồi Git sync).
+5. Commit được duyệt để deploy: `0e4a7c6` (main; 9 notebook D-13) và `f4ee481` (main; D-20/D-22: `NB_CREATE_DDL`, `NB_SETUP_GLD_INIT_DDL`, `NB_SETUP_INITIAL_DDL`). Người dùng push rồi Git sync.
 6. Trong cửa sổ chạy, không ai chạy tay notebook ENR/GLD/legacy ngoài các bước dưới đây.
 7. Phase B (bước 10) chỉ chạy khi đã có B-1..B-3 từ T3. Hiện T3 chưa có task. Xem DỪNG S3.
 
@@ -179,6 +179,8 @@ Lưu cả hai output vào `evidence/results/r02_installers.json`. Đây là R-D1
 
 Lưu dòng `ctrl_log_table_run` của 5, 6a, 6b (truy vấn L1) cùng các warn `multi_lang_*_label_missing`, `multi_lang_label_en_fallback` trong `qg_json` vào `evidence/results/r03_nodes.json`.
 
+> **D-24 (2026-12-11):** bước 7 (7.1 RUN, 7.2 PLAN/RUN, 7.3 chạy lại) và phần legacy của bước 8 chuyển sang task mới đối chiếu và sửa `NB_SETUP_LEGACY_GOLD_POI` (handoff `.ai/tasks/20261210-amenity-consumer-cutover/handoff-legacy-init.md`). Task này **không** chạy bước 7; nội dung dưới đây giữ để tham chiếu. PLAN 7.1 đã chạy (`r04_legacy_d13.json` mục `7.1_plan`), RUN 7.1 chưa chạy.
+
 **Bước 7. Legacy** (sau bước 6, vì scope `gld` đọc mã info do node ghi). Notebook `NB_SETUP_LEGACY_GOLD_POI`, cell `lgpparams`. Mỗi luồng chạy PLAN, Main xem summary, rồi RUN với `p_pin_json` = nguyên object `pins` của summary PLAN ngay trước đó.
 
 - 7.1 `p_mode = "PLAN"`, `p_scope = "gld_init"`, `p_target_ws = "sgr_visitvn_dev"`, `p_pin_json = ""` → Main xem → `p_mode = "RUN"`, cùng `p_scope`/`p_target_ws`, `p_pin_json = <object pins của PLAN 7.1>`. Luồng này không lấy khoá ctrl.
@@ -192,8 +194,16 @@ Main kiểm ở PLAN và RUN:
 
 RUN đầu tiên sau migration cập nhật mọi dòng `LEGACY_INIT` một lần, vì `row_hash` được giữ từ backup nên lần này băm lại. Lưu mọi summary vào `evidence/results/r04_legacy_d13.json`.
 
-**Bước 8. Kiểm tra.** Chạy R-D13-3..7 (mục Kiểm tra kết quả) và chạy lại có ép (mục Idempotency). **DỪNG S2 (người dùng):**
-- duyệt kết quả Fabric (R-D13-1..8);
+**Bước 8. Kiểm tra.** Chạy R-D13-3..7 (mục Kiểm tra kết quả) và chạy lại có ép (mục Idempotency). Theo D-24, task này chỉ kiểm phần do node ghi:
+- R-D13-3, R-D13-6: như mục Kiểm tra kết quả (R-D13-3 đã lọc `LEGACY_INIT`).
+- R-D13-4 (a), (b): thêm `AND coalesce(m.load_origin, '') <> 'LEGACY_INIT'` vào `WHERE`. Bỏ (c) (dòng `LEGACY_INIT`, thuộc task mới).
+- R-D13-5: chỉ `gld_srv_poi_amenity`; `cg_null_n` đếm thêm điều kiện `coalesce(load_origin, '') <> 'LEGACY_INIT'` (dòng legacy còn `category_group` NULL tới khi task mới RUN 7.2). Phần `gld_init_srv_poi_amenity` thuộc task mới.
+- R-D13-7: mục 1, 2 của Idempotency; mục 3 (legacy) thuộc task mới.
+
+Lưu vào `r03_nodes.json` (mục `r_d13_3_6`, `r_d13_7`).
+
+**DỪNG S2 (người dùng)**, chỉ sau khi task mới báo xong phần legacy (RUN 7.1, 7.2, 7.3 và R-D13-7 legacy; D-24):
+- duyệt kết quả Fabric (R-D13-1..8, gồm phần legacy do task mới báo);
 - quyết định thời điểm bước 11 (D-16/A-10): mặc định giữ lịch pipeline và Copy Job dừng tới khi Phase B đạt; phương án khác là bật lịch pipeline ngay sau S2 và chỉ giữ Copy Job dừng. Ghi câu trả lời vào mục Kết quả.
 
 **Bước 9. DỪNG S3 (evidence từ T3).** Chỉ sang Phase B khi có đủ:
@@ -380,7 +390,7 @@ R-D13-7 gồm:
 
 1. `d13py` chạy lại (bước 3): `plan` toàn `SKIP`, không ghi.
 2. Chạy lại bước 5 và bước 6 với đúng tham số đã dùng (`p_force_nodes = "slv_poi_amenity"`; `"gld_srv_poi_info,gld_srv_poi_multi_lang"`; `"gld_srv_poi_amenity"`). Trong `ctrl_log_table_run` của lần chạy lại, `updated_rows = 0` và `inserted_rows = 0` cho bốn node (truy vấn L1).
-3. Legacy: RUN 7.2 lần hai với cùng `p_pin_json`, mọi stage `NOT_COMMITTED` (bước 7.3).
+3. Legacy: RUN 7.2 lần hai với cùng `p_pin_json`, mọi stage `NOT_COMMITTED` (bước 7.3). Thuộc task mới (D-24).
 4. Phase B: pre-query 10.0 trả về 1. Không chạy lại transaction, vì `CREATE` sẽ lỗi và transaction rollback mà không đổi gì.
 5. `d13rbpy` (chỉ khi rollback): chạy lại được, mỗi lần dựng lại từ backup.
 
@@ -440,7 +450,7 @@ Cần thấy trong log:
 
 - **RB-1** (sau `d13py`, chưa chạy node nào):
   1. Trong `NB_CREATE_DDL` chạy `d13constpy`, rồi ở cell `d13rbpy` đặt `CONFIRM = "D13_ROLLBACK"` (chỉ sửa trong phiên, không commit) và chạy. Cell lấy ba khoá với tiền tố `d13rb-`; tắt cạnh (`is_active = 0`); với 7 bảng: DROP, CREATE DDL cũ (`OLD_COLS`), `INSERT` từ `<fq>_bak_20261211`, kiểm số dòng = `vv.bak.rows`. Backup được giữ. Dòng ghi sau migration bị bỏ. Lưu JSON `before`/`after` vào `evidence/results/r09_d13_rollback.json`.
-  2. Deploy lại notebook bản trước: `git revert 0e4a7c6` (chỉ phần notebook nếu các commit sau của task cần giữ) (người dùng duyệt), rồi Git sync.
+  2. Deploy lại notebook bản trước: `git revert f4ee481 0e4a7c6` (theo thứ tự này; chỉ phần notebook nếu các commit sau của task cần giữ) (người dùng duyệt), rồi Git sync.
 - **RB-2** (sau khi đã chạy node/legacy, trước Phase B): làm RB-1, rồi chạy ép bằng code cũ:
   - `NB_00_ORCHES_SLV_TO_ENR`: `p_pl_name = "PL_VV_TRANS_SLV_TO_ENR_15M"`, `p_force_nodes = "slv_poi_amenity"`;
   - `NB_00_ORCHES_SLV_TO_GLD`: `p_pl_name = "PL_VV_TRANS_SLV_TO_GLD_30M"`, `p_force_nodes = "gld_srv_poi_info,gld_srv_poi_multi_lang"`;
@@ -486,15 +496,15 @@ Không gỡ khoá của flow (`lock_exec_id` không mang hai tiền tố trên).
 | Bước | Evidence | Kết quả | Ngày / người |
 |---|---|---|---|
 | P01–P03, DỪNG S1 (`p01_conflict_n` = 0) | `evidence/results/p01_p03_d13_baseline.txt` | ĐẠT: conflict 0, null 0; 7 bảng schema cũ, chưa có backup; ba khoá rảnh; cạnh mẫu id 85 đúng 1, chưa có cạnh từ điển | 2026-12-11 / người dùng |
-| Deploy (commit) | — | Commit `0e4a7c6` (chờ push + Git sync) | 2026-12-11 / người dùng |
+| Deploy (commit) | — | Commit `0e4a7c6` (D-13), `f4ee481` (D-20/D-22) | 2026-12-11 / người dùng |
 | `d13py` + chạy lại toàn `SKIP`; R-D13-1, R-D13-2 | `evidence/results/r01_d13.json`, `r03_nodes.json` | Lần đầu ĐẠT: 7 bảng OLD → NEW, count không đổi, marker = `src_version:rows`, 7 backup đủ manifest, cạnh id 132 `DONE`. R-D13-1/2 ĐẠT (`r03_nodes.json`). Chạy lại: toàn `SKIP`, không ghi (idempotent) | 2026-12-11 / người dùng |
 | Probe p08 (SPARK-001) | `evidence/results/p08_d20_notnull_scratch.json` | `pass = false`: Delta từ chối `SET NOT NULL` → D-22 đổi sang sửa spec theo bảng | 2026-12-11 / người dùng |
-| Bước 4b: deploy D-20/D-22, installer PLAN lại | `r02_installers.json` (`after_d20`) | ĐẠT (R-D13-8): initial 28× `EXISTS_OK`, không `ConfigError`, seed to_insert 0; gld_init 6× `EXISTS_OK`, `source_drift` rỗng. Bản deploy chưa commit (HEAD `0e4a7c6`): cần commit cho khớp | 2026-12-11 / người dùng |
+| Bước 4b: deploy D-20/D-22, installer PLAN lại | `r02_installers.json` (`after_d20`) | ĐẠT (R-D13-8): initial 28× `EXISTS_OK`, không `ConfigError`, seed to_insert 0; gld_init 6× `EXISTS_OK`, `source_drift` rỗng. Bản deploy = commit `f4ee481` | 2026-12-11 / người dùng |
 | Installer PLAN (R-D13-8) | `evidence/results/r02_installers.json` | gld_init: 6× `EXISTS_OK`, drift chỉ nullability cũ của multi_lang. initial: `ConfigError` do lệch có từ trước (`load_origin` legacy, nullability); chờ `probes/r_d13_8_schema_issues.py` xác nhận `d13_related_n = 0` | 2026-12-11 / người dùng |
-| ENR `slv_poi_amenity`; GLD_30M info + multi_lang; GLD_1H amenity; R-D13-3..6 | `evidence/results/r03_nodes.json` | | |
-| Legacy `gld_init` / `gld` PLAN→RUN; RUN lần hai `NOT_COMMITTED` | `evidence/results/r04_legacy_d13.json` | | |
+| ENR `slv_poi_amenity`; GLD_30M info + multi_lang; GLD_1H amenity; R-D13-3..6 | `evidence/results/r03_nodes.json` | Bước 5, 6 ĐẠT (updated: silver 195327, info 22261, multi_lang 66741, amenity 195327; đối chiếu khớp; L1–L4 sạch). R-D13-3..6 chạy ở bước 8 | 2026-12-11 / người dùng |
+| Legacy `gld_init` / `gld` PLAN→RUN; RUN lần hai `NOT_COMMITTED` | `evidence/results/r04_legacy_d13.json` | PLAN 7.1 đã chạy, sạch. Phần còn lại chuyển task mới (D-24); ghi kết quả task mới báo vào đây | 2026-12-11 / người dùng |
 | R-D13-7 (chạy lại có ép: 0 dòng cập nhật) | `r03_nodes.json`, `r04_legacy_d13.json` | | |
-| DỪNG S2: duyệt Fabric; thời điểm bước 11 (D-16) | — | | |
+| DỪNG S2: duyệt Fabric; thời điểm bước 11 (D-16). Chờ task mới báo xong phần legacy (D-24) | — | | |
 | DỪNG S3: B-1, B-2, B-3 (T3); P04 | `evidence/results/p04_pg_baseline.txt` | | |
 | Phase B + R11-D13 (S5 cutover) | `evidence/results/r05_phase_b.txt` | | |
 | Bước 11: bật lịch pipeline và Copy Job | — | | |
