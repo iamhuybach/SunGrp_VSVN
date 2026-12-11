@@ -141,12 +141,32 @@ def test_gold_and_pg_columns_and_types_match():
         assert pg[name]["pk"] == spec["pk"], f"{name}: pk {pg[name]['pk']} != NodeSpec {spec['pk']}"
 
 
+# 20261210-amenity-consumer-cutover (§15 #26): Java theo sau ở T3 (D-04). Mục này tự hết hạn: khi T3 sửa entity,
+# assert dưới đây fail và T3 phải gỡ mục tương ứng.
+T3_PENDING = {
+    "srv_poi_amenity": {
+        "cols": {"poi_id", "business_sector", "amenity_group", "amenity_raw", "amenity", "amenity_en", "amenity_vi",
+                 "service_flags", "row_hash", "created_at", "updated_at", "deleted_at"},
+        "pk": ("poi_id", "business_sector", "amenity_group", "amenity_raw"),
+    },
+    "srv_poi_info": {"exclude": {"business_category_code"}},
+}
+
+
 def test_entities_match_gold_columns_types_and_keys():
     _require_service()
     gold, entities = gold_tables(), entity_tables()
     assert set(gold) == set(entities) - {LEGACY_MAP}
     for name, spec in gold.items():
         entity = entities[name]
+        pending = T3_PENDING.get(name, {})
+        if "cols" in pending:
+            assert set(entity["cols"]) - set(PG_ONLY) == pending["cols"], f"{name}: T3 đã đổi Java, gỡ T3_PENDING"
+            assert entity["pk"] == pending["pk"], name
+            continue
+        for col in pending.get("exclude", set()):
+            assert col not in entity["cols"], f"{name}.{col}: T3 đã thêm cột, gỡ T3_PENDING"
+            spec = {**spec, "cols": {c: t for c, t in spec["cols"].items() if c != col}}
         assert set(PG_ONLY).isdisjoint(spec["cols"]), name
         for col, (_pg_type, java_type) in PG_ONLY.items():
             assert entity["cols"][col] == java_type, f"{name}.{col}"
@@ -159,23 +179,21 @@ def test_entities_match_gold_columns_types_and_keys():
         assert entity["id_class"] == (len(spec["pk"]) > 1), f"{name}: @IdClass must match composite pk"
 
 
-def test_amenity_en_order_across_layers():
+AMENITY_ORDER = ["poi_id", "business_sector", "enum_group_code", "enum_code", "lang", "amenity_group", "enum_label"]
+
+
+def test_amenity_enum_label_order_across_layers():
+    # 20261210-amenity-consumer-cutover: gold spec, amcutpy và PG cùng thứ tự cột; Java là T3.
     namespace: dict = {}
     exec(_cell_source("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), namespace)  # noqa: S102
+    amcut = _literal(_cell_source("NB_CREATE_DDL.ipynb", "amcutpy"), "TABLE_COLS")
     for fq in ("lh_vv_silver.dbo.slv_poi_amenity", "lh_vv_gold.dbo.gld_srv_poi_amenity"):
         spec = next(item for item in namespace["TABLE_SPECS"] if item["fq"] == fq)
-        names = [col[0] for col in spec["cols"]]
-        assert names[names.index("amenity") + 1] == "amenity_en"
-    amenity_cols = _cell_source("NB_CREATE_DDL.ipynb", "amenddlpy").split("AMENITY_COLS = [", 1)[1].split("]", 1)[0]
-    assert amenity_cols.index("'amenity_en'") > amenity_cols.index("'amenity'")
-    pg = pg_tables()["srv_poi_amenity"]["cols"]
-    pg_names = list(pg)
-    assert pg_names[pg_names.index("amenity") + 1] == "amenity_en"
-    entity = (ENTITY_DIR / "SrvPoiAmenity.java").read_text(encoding="utf-8")
-    amenity_at = entity.index('@Column(name = "amenity")')
-    amenity_en_at = entity.index('@Column(name = "amenity_en")')
-    amenity_vi_at = entity.index('@Column(name = "amenity_vi")')
-    assert amenity_at < amenity_en_at < amenity_vi_at
+        assert [col[0] for col in spec["cols"]][:len(AMENITY_ORDER)] == AMENITY_ORDER
+        assert [name for name, _t in amcut[fq]][:len(AMENITY_ORDER)] == AMENITY_ORDER
+    pg = pg_tables()["srv_poi_amenity"]
+    assert list(pg["cols"])[:len(AMENITY_ORDER)] == AMENITY_ORDER
+    assert pg["pk"] == ("poi_id", "enum_group_code", "enum_code", "lang")
 
 
 def test_review_entity_source_name_only():
@@ -221,6 +239,14 @@ def _info_spec() -> dict:
     return {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg != "build"}
 
 
+def _with_category_code(cols):
+    # 20261210-amenity-consumer-cutover: amcutpy ADD COLUMN business_category_code trước cột kỹ thuật.
+    add = tuple(_literal(_cell_source("NB_CREATE_DDL.ipynb", "amcutpy"), "ADD_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"])
+    cols = list(cols)
+    at = [name for name, _dtype in cols].index("row_hash")
+    return cols[:at] + [add] + cols[at:]
+
+
 def test_info_cover_patch_cell():
     ids = [cell.get("id") for cell in _notebook("NB_CREATE_DDL.ipynb")["cells"]]
     ids = ids[: ids.index("lgpnamepy") + 1]
@@ -254,7 +280,7 @@ def test_info_cover_patch_cell():
 def test_info_cover_build_rule():
     source = _cell_source("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild")
     code = _code(source)
-    assert _literal(source, "OUT_COLS")[-2:] == ("cover_id", "cover_blob_url")
+    assert _literal(source, "OUT_COLS")[-3:] == ("cover_id", "cover_blob_url", "business_category_code")
     assert _literal(source, "COVER_COLS") == ("poi_id", "media_id", "blob_url", "is_cover")
     assert 'md = ctx.input("media")' in code
     assert '.where(F.col("is_cover"))' in code
@@ -295,7 +321,7 @@ def test_info_cover_seed_and_init_ddl():
     spec = next(s for s in init["TABLE_SPECS"] if s["fq"] == "lh_vv_gold.dbo.gld_srv_poi_info")
     active = _literal(_cell_source("NB_CREATE_DDL.ipynb", "srvactivepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
     info = _literal(_cell_source("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
-    assert [(c[0], c[1]) for c in spec["cols"]] == info
+    assert [(c[0], c[1]) for c in spec["cols"]] == _with_category_code(info)
     assert [c for c in info if c not in OLDPRICE_INFO] == active
     cover = _literal(_cell_source("NB_CREATE_DDL.ipynb", "srvcoverpy"), "INFO_COLS")
     poidest_info = _literal(_cell_source("NB_CREATE_DDL.ipynb", "poidestpy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
@@ -357,8 +383,8 @@ def test_destination_name_patch_cell():
 def test_destination_name_and_review_source_across_layers():
     _require_service()
     tables = _literal(_cell_source("NB_CREATE_DDL.ipynb", "poidestpy"), "TABLE_COLS")
-    tables["lh_vv_gold.dbo.gld_srv_poi_info"] = _literal(
-        _cell_source("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
+    tables["lh_vv_gold.dbo.gld_srv_poi_info"] = _with_category_code(_literal(
+        _cell_source("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"])
     init: dict = {}
     exec(_cell_source("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), init)  # noqa: S102
     moved = {"lh_vv_silver.dbo.slv_enr_poi_destination"}
@@ -458,7 +484,7 @@ def test_legacy_id_map_matches_gold_map_cols():
     entity_src = (ENTITY_DIR / "SrvPoiLegacyIdMap.java").read_text(encoding="utf-8")
     assert '@Column(name = "legacy_poi_id", nullable = false)' in entity_src
     assert '@Column(name = "poi_id_status", nullable = false)' in entity_src
-    assert 'write_insert_only(MAP_FQ, map_src, ("legacy_poi_id",)' in _cell_source(
+    assert 'write_insert_only(MAP_FQ, map_src.select(*id_cols), ("legacy_poi_id",)' in _cell_source(
         "NB_SETUP_LEGACY_GOLD_POI.ipynb", "lgpmain")
 
 

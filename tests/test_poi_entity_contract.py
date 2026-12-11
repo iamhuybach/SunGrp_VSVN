@@ -1,4 +1,4 @@
-"""Contract checks for ref_dictionary_place_type and slv_poi_entity_non_enrich. No Spark."""
+"""Contract checks for slv_poi_entity_non_enrich and its slv_ref_dictionary_amenities lookup. No Spark."""
 import ast
 import json
 import re
@@ -75,62 +75,6 @@ def _nb_cell(name: str, cell_id: str) -> str:
     raise AssertionError(cell_id)
 
 
-def _seed_ns():
-    text = _nb("NB_SETUP_POI_ENTITY.ipynb")
-    start = text.index("# BEGIN_PLACE_TYPE_SEED")
-    end = text.index("# END_PLACE_TYPE_SEED")
-    ns: dict = {}
-    exec(text[start:end], ns)  # noqa: S102
-    return ns
-
-
-def test_seed_matches_mapping_file():
-    ns = _seed_ns()
-    rows, _conflicts = parse_mapping(MAPPING.read_text(encoding="utf-8"))
-    assert [row[:5] for row in ns["SEED_ROWS"][:356]] == rows
-    new = ns["SEED_ROWS"][356:]
-    assert [row[1] for row in new] == [
-        "cable_car", "safari", "theme", "vinwonders", "night_market", "pagoda", "temple", "prison",
-        "snorkel", "island", "boat",
-        "snorkeling", "diving", "scuba", "canoe", "ferry", "sailing", "sunset", "coast", "coastal",
-        "stream", "suối", "thác", "forest", "hiking", "trekking", "trail", "shopping", "mall",
-        "wellness", "theme_park",
-    ]
-    assert all(row[2:5] == ("other", "other", "other") for row in new)
-    ns["validate_seed"](ns["SEED_ROWS"])
-
-
-def test_seed_excludes_placeholders():
-    ns = _seed_ns()
-    rows = ns["SEED_ROWS"]
-    assert not any(place in SKIP for _source, place, *_rest in rows)
-    stay = [source for source, place, *_rest in rows if place == "extended_stay_hotel"]
-    assert stay == ["google"]
-    for place in ("Blind Massage", "Local Specialty"):
-        sources = [source for source, token, *_rest in rows if token == place]
-        assert sources == ["partner"]
-
-
-def test_seed_keys_unique_and_tokens_valid():
-    ns = _seed_ns()
-    rows = ns["SEED_ROWS"]
-    keys = [(source, place) for source, place, *_rest in rows]
-    assert len(keys) == len(set(keys))
-    token_re = re.compile(r"^[a-z0-9_]+$")
-    keep = set(ns["TOKEN_KEEP"])
-    assert all(place in keep or token_re.fullmatch(place) for source, place, *_rest in rows if source == "google")
-
-
-def test_seed_sector_normalization():
-    ns = _seed_ns()
-    rows = ns["SEED_ROWS"]
-    assert {sector for _source, _place, sector, *_rest in rows} == set(SECTOR.values())
-    hotel = [sector for source, place, sector, *_rest in rows if source == "google" and place == "hotel"]
-    airport = [sector for source, place, sector, *_rest in rows if source == "google" and place == "airport"]
-    assert hotel == ["accommodation"]
-    assert airport == ["other"]
-
-
 def test_seed_conflicts_pinned():
     rows, conflicts = parse_mapping(MAPPING.read_text(encoding="utf-8"))
     assert {place for _source, place in conflicts} == U2_TOKENS
@@ -141,13 +85,6 @@ def test_seed_conflicts_pinned():
         assert winners[place] == ("attraction", "Religious Site", "Điểm đến tâm linh")
 
 
-def test_seed_counts():
-    ns = _seed_ns()
-    rows = ns["SEED_ROWS"]
-    assert sum(source == "google" for source, *_rest in rows) == 328
-    assert sum(source == "partner" for source, *_rest in rows) == 59
-
-
 def test_entity_node_contract():
     src = _nb("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb")
     assert 'trg_tbl="slv_poi_entity_non_enrich"' in src
@@ -155,7 +92,7 @@ def test_entity_node_contract():
         '"poi": "slv_3p_poi"',
         '"address": "slv_3p_poi_address"',
         '"contact": "slv_3p_poi_contact"',
-        '"dict": "ref_dictionary_place_type"',
+        '"dict": "slv_ref_dictionary_amenities"',
         '"svc": "slv_pn_business_services"',
         '"i18n": "slv_pn_business_service_i18ns"',
         '"hours": "slv_3p_poi_opening_hours"',
@@ -166,7 +103,7 @@ def test_entity_node_contract():
     assert 'write_mode="MERGE"' in src
     assert 'required_inputs=("poi", "address", "contact", "dict", "svc", "i18n")' in src
     build = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entitybuild")
-    for name in ("website_url_of", "top_level_text", '"_web.value"', "*ESTIMATE_COLS", '"slv_3p_poi_contact: "'):
+    for name in ("website_url_of", "top_level_text", '"_web.value"', "ESTIMATE_COLS = ()", '"slv_3p_poi_contact: "'):
         assert name in src
     for name in ("_crawled_at", "_event_id", "_first_seen_at", "_last_seen_at"):
         assert name not in build
@@ -205,20 +142,15 @@ def test_entity_node_contract():
 def test_setup_contract():
     src = _nb("NB_SETUP_POI_ENTITY.ipynb")
     assert 'p_apply = "false"' in src
-    ddl = src[src.index("CREATE TABLE"):src.index("TBLPROPERTIES")]
-    for name, dtype in (
-        ("source_name", "STRING"),
-        ("place_type", "STRING"),
-        ("business_sector", "STRING"),
-        ("business_category", "STRING"),
-        ("business_category_vi", "STRING"),
-        ("is_active", "BOOLEAN"),
-        ("updated_at", "TIMESTAMP"),
-    ):
-        assert name in ddl and dtype in ddl
-    seed = src[src.index("MERGE INTO lh_vv_silver.dbo.ref_dictionary_place_type"):src.index("inserted=")]
-    assert "WHEN NOT MATCHED" in seed
-    assert "WHEN MATCHED" not in seed
+    # 20261210-amenity-consumer-cutover: setup không còn tạo/seed từ điển; chỉ kiểm tra cột consumer cần.
+    assert "CREATE TABLE" not in src
+    assert "MERGE INTO lh_vv_silver.dbo.ref_dictionary" not in src
+    assert "SEED_ROWS" not in src
+    assert 'DICT_FQ = "lh_vv_silver.dbo.slv_ref_dictionary_amenities"' in src
+    ddl = _nb_cell("NB_SETUP_POI_ENTITY.ipynb", "a1setupddl")
+    entity = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entitybuild")
+    assert set(_assign(entity, "DICT_COLS")) <= set(_assign(ddl, "DICT_COLS"))
+    assert "raise ConfigError" in ddl
     edges = src[src.index("# BEGIN_EDGE_PRECHECK"):src.index("with_retry(_write_edges")]
     merge_at = edges.index("MERGE INTO")
     pre = edges[:merge_at]
@@ -247,20 +179,10 @@ def test_setup_contract():
     assert "priority = 1" in edges
     assert "'slv_3p_poi'" in edges
     assert "'ref_dictionary_place_type'" in edges
+    assert "'ref_dictionary_amenities'" in edges
     assert "cạnh active không đúng" in edges
-    assert "category_group" in ddl
-    for name, dtype in (
-        ("range_low_min", "INT"),
-        ("range_high_min", "INT"),
-        ("avg_range_min", "INT"),
-        ("candidate_best_time_code", "STRING"),
-        ("canonical_candidate", "STRING"),
-    ):
-        assert name in ddl and dtype in ddl
-    assert "unseeded_rows" in src
-    assert "dòng thiếu cột/giá trị 1.8–1.9" in src
     for name in (
-        "slv_3p_poi", "slv_3p_poi_address", "slv_3p_poi_contact", "ref_dictionary_place_type",
+        "slv_3p_poi", "slv_3p_poi_address", "slv_3p_poi_contact", "slv_ref_dictionary_amenities",
         "slv_pn_business_services", "slv_pn_business_service_i18ns",
     ):
         assert f"'{name}'" in edges
@@ -297,25 +219,27 @@ def _edge(src_tbl, trg_tbl, **overrides):
 _ENTITY_UPSERTS = {
     ("slv_3p_poi", "slv_poi_entity_non_enrich"),
     ("slv_3p_poi_address", "slv_poi_entity_non_enrich"),
-    ("ref_dictionary_place_type", "slv_poi_entity_non_enrich"),
+    ("slv_ref_dictionary_amenities", "slv_poi_entity_non_enrich"),
     ("slv_pn_business_services", "slv_poi_entity_non_enrich"),
     ("slv_pn_business_service_i18ns", "slv_poi_entity_non_enrich"),
     ("slv_3p_poi_contact", "slv_poi_entity_non_enrich"),
     ("slv_3p_poi_amenity", "slv_poi_amenity"),
     ("slv_poi_entity_non_enrich", "slv_poi_amenity"),
-    ("ref_dictionary_amenities", "slv_poi_amenity"),
+    ("slv_ref_dictionary_amenities", "slv_poi_amenity"),
 }
 _ENTITY_RETIRES = {
     ("slv_3p_poi", "slv_poi_entity"),
     ("ref_dictionary_place_type", "slv_poi_entity"),
     ("slv_poi_entity", "slv_poi_amenity"),
+    ("ref_dictionary_place_type", "slv_poi_entity_non_enrich"),
+    ("ref_dictionary_amenities", "slv_poi_amenity"),
 }
 _AMENITY_UPSERTS = {
     ("slv_3p_poi_amenity", "slv_poi_amenity"),
     ("slv_poi_entity_non_enrich", "slv_poi_amenity"),
-    ("ref_dictionary_amenities", "slv_poi_amenity"),
+    ("slv_ref_dictionary_amenities", "slv_poi_amenity"),
 }
-_AMENITY_RETIRES = {("slv_poi_entity", "slv_poi_amenity")}
+_AMENITY_RETIRES = {("slv_poi_entity", "slv_poi_amenity"), ("ref_dictionary_amenities", "slv_poi_amenity")}
 
 
 def test_edge_precheck_blocks_are_identical():
@@ -419,21 +343,6 @@ def _md_tables(md, heading):
     return tables
 
 
-def _snake(token):
-    if " " in token and all(ord(ch) < 128 for ch in token):
-        return token.replace(" ", "_")
-    return token
-
-
-def _ints(text):
-    return int(text.replace(",", "").replace(".", ""))
-
-
-def _range_pair(text):
-    low, high = re.split(r"[–-]", text)
-    return _ints(low), _ints(high)
-
-
 def section_1_8_lookup(md):
     table = _md_tables(md, "# **1.8. Category Group**")[0]
     lookup = {}
@@ -447,167 +356,13 @@ def section_1_8_lookup(md):
     return groups, lookup
 
 
-def _partner_row_groups(md, lookup):
-    found = {}
-    sector, cols = None, None
-    for line in md.splitlines():
-        match = SECTION_RE.match(line)
-        if match:
-            sector, cols = SECTOR.get(match.group(1)), None
-            continue
-        if sector is None or not line.lstrip().startswith("|"):
-            continue
-        cells = [_cell(part) for part in line.strip().strip("|").split("|")]
-        if all(part is None or set(part) <= {"-"} for part in cells):
-            continue
-        if any(part and "Google Place API" in part for part in cells):
-            cols = {role: i for i, part in enumerate(cells) for key, role in ROLES if part and key in part}
-            continue
-        if cols is None:
-            continue
-        partner = cells[cols["partner"]] if "partner" in cols else None
-        google = cells[cols["google"]] if "google" in cols else None
-        if not partner or partner in SKIP:
-            continue
-        groups = found.setdefault(partner, set())
-        if google and google not in SKIP:
-            for token in (part.strip() for part in google.split(",")):
-                if token:
-                    group = lookup.get(token, "Other")
-                    if group != "Other":
-                        groups.add(group)
-    assert all(len(groups) < 2 for groups in found.values())
-    return {partner: next(iter(groups)) if len(groups) == 1 else "Other" for partner, groups in found.items()}
-
-
-def _estimate_oracle(md):
-    tables = _md_tables(md, "## 1.9.1")
-    group_range = {}
-    for cells in tables[0][1:]:
-        low, high = _range_pair(cells[1])
-        group_range[cells[0]] = (low, high, _ints(cells[2]))
-    special = {}
-    for cells in tables[1][1:]:
-        low, high = _range_pair(cells[1])
-        values = (low, high, _ints(cells[2]))
-        for token in (part.strip() for part in cells[0].split(",")):
-            special[_snake(token)] = values
-    best = {}
-    for cells in _md_tables(md, "## 1.9.2")[0][1:]:
-        priority, raw, code = cells
-        if priority in {"10", "Default"}:
-            continue
-        text = raw.replace("Exact type là ", "").replace("hoặc có ", "").replace("Có ", "")
-        for part in re.split(r"[,;]", text):
-            token = _snake(part.strip())
-            if token:
-                best.setdefault(token, code)
-    canon = {}
-    for cells in _md_tables(md, "Giá trị ước tính theo")[0][1:]:
-        for code in (part.strip() for part in cells[0].split(",")):
-            canon[code] = cells[1]
-    return group_range, special, best, canon
-
-
 def test_category_group_from_section_1_8():
     md = MAPPING.read_text(encoding="utf-8")
     groups, lookup = section_1_8_lookup(md)
     assert groups == list(CATEGORY_GROUPS)
-    rows = _seed_ns()["SEED_ROWS"]
-    for row in rows:
-        if row[0] != "google":
-            continue
-        assert row[5] == lookup.get(row[1], "Other")
     assert lookup["pagoda"] == "Light Sightseeing / Culture & Nature"
     assert lookup["night_market"] == "Shopping & Nightlife"
     assert lookup["theme_park"] == "Heavy Entertainment"
-
-
-def test_partner_category_group_from_mapping_row():
-    md = MAPPING.read_text(encoding="utf-8")
-    _groups, lookup = section_1_8_lookup(md)
-    expected = _partner_row_groups(md, lookup)
-    assert expected["Hotel"] == "Lodging"
-    assert expected["Homestay"] == "Lodging"
-    assert expected["Café"] == "Light Snacks / Cafe"
-    assert expected["Vietnamese"] == "Other"
-    assert expected["Car with Driver"] == "Other"
-    rows = _seed_ns()["SEED_ROWS"]
-    seeded = {place: group for source, place, _sector, _cat, _vi, group, *_rest in rows if source == "partner"}
-    assert seeded == expected
-    partner_table = _md_tables(md, "# **1.8. Category Group**")[1]
-    documented = [(cells[0], cells[1]) for cells in partner_table[1:]]
-    seed_order = [(place, group) for source, place, _s, _c, _v, group, *_r in rows if source == "partner"]
-    assert documented == seed_order
-
-
-def test_partner_group_matches_node_rule():
-    rows = _seed_ns()["SEED_ROWS"]
-    step1, named = {}, {}
-    for _source, place, _sector, category, _vi, _group, *_rest in rows:
-        step1.setdefault(place, set()).add(category)
-    for source, _place, _sector, category, _vi, group, *_rest in rows:
-        if source == "google" and group != "Other":
-            named.setdefault(category, set()).add(group)
-    assert all(len(values) == 1 for values in step1.values())
-
-    def resolved(place):
-        category = next(iter(step1[place]))
-        groups = named.get(category, set())
-        return next(iter(groups)) if len(groups) == 1 else "Other"
-
-    for source, place, _sector, _cat, _vi, group, *_rest in rows:
-        if source == "partner":
-            assert group == resolved(place)
-
-
-def test_estimates_from_section_1_9():
-    group_range, special, best, canon = _estimate_oracle(MAPPING.read_text(encoding="utf-8"))
-    for row in _seed_ns()["SEED_ROWS"]:
-        _source, place, _sector, _cat, _vi, group, low, high, avg, code, canonical = row
-        assert (low, high, avg) == special.get(place, group_range[group])
-        expect = best.get(place, "all")
-        assert (code, canonical) == (expect, canon[expect])
-
-
-def test_estimate_spot_values():
-    rows = {(row[0], row[1]): row for row in _seed_ns()["SEED_ROWS"]}
-    assert rows[("google", "beach")][5:] == (
-        "Light Sightseeing / Culture & Nature", 120, 240, 180, "beach_coast", "Month 12–4",
-    )
-    assert rows[("google", "market")][5:] == (
-        "Shopping & Nightlife", 90, 150, 120, "shopping_nightlife", "all_year",
-    )
-    assert rows[("google", "national_park")][5:] == (
-        "Heavy Entertainment", 180, 360, 270, "forest_hiking", "Month 11–3",
-    )
-    assert rows[("google", "water_park")][5:] == (
-        "Heavy Entertainment", 180, 360, 270, "outdoor_entertainment", "Month 11–4",
-    )
-    assert rows[("google", "suối")][5:] == ("Other", 60, 90, 75, "waterfall_green_season", "Month 6–10")
-    assert rows[("google", "cable_car")][5:] == ("Other", 180, 360, 270, "all", "all_year")
-    assert rows[("google", "ferry_terminal")][5:] == ("Other", 60, 90, 75, "all", "all_year")
-    assert rows[("google", "hindu_temple")][5:] == ("Other", 60, 90, 75, "all", "all_year")
-    assert rows[("google", "hotel")][5:] == ("Lodging", 1200, 1200, 1200, "all", "all_year")
-    assert rows[("partner", "Café")][5:] == ("Light Snacks / Cafe", 45, 60, 60, "all", "all_year")
-
-
-def test_validate_seed_rejects_bad_rows():
-    ns = _seed_ns()
-    good = ns["SEED_ROWS"][0]
-    cases = [
-        good[:5] + ("Not a group",) + good[6:],
-        good[:6] + (90, 60, 75) + good[9:],
-        good[:9] + ("all", "Month 12–5"),
-        good[:10],
-        good[:6] + (None, good[7], good[8]) + good[9:],
-    ]
-    for bad in cases:
-        try:
-            ns["validate_seed"]([bad])
-        except ValueError:
-            continue
-        raise AssertionError(bad)
 
 
 def test_no_category_group_function():
@@ -720,13 +475,8 @@ def test_entity_detail_patch_cell():
     at = names.index("opening_hours_text")
     assert [name for name, _dtype in _assign(raw, "NEW_COLS")] == names[at + 1:at + 4]
     assert any(cell.get("id") == "nonenrpy" for cell in nb["cells"])
-    patch = _nb_cell("NB_CREATE_DDL.ipynb", "dictseedpy")
-    assert "ADD COLUMNS" in patch and "missing" in patch
-    assert "UPDATE" not in patch and "CATEGORY_GROUPS" not in patch
-    entity = _nb("NB_SETUP_POI_ENTITY.ipynb")
-    start = entity.index("EXPECTED = ")
-    expected = _assign(entity[start:entity.index("\ndescribed", start)], "EXPECTED")
-    assert _assign(patch, "NEW_COLS") == tuple((name, dtype.upper()) for name, dtype, _null in expected[-5:])
+    # 20261210-amenity-consumer-cutover: dictseedmd/dictseedpy (DDL + seed từ điển cũ) đã bỏ khỏi NB_CREATE_DDL.
+    assert not any(cell.get("id") in ("dictseedmd", "dictseedpy") for cell in nb["cells"])
 
 
 def test_partner_website_top_level():
@@ -799,3 +549,122 @@ def test_partner_i18n_driving():
     assert "svc.join(vi, \"id\")." not in build
     assert "không dòng nào có bản i18n vi" not in build
     assert 'ctx.warn("partner_without_service"' in build
+
+
+# 20261210-amenity-consumer-cutover: entity phân loại bằng slv_ref_dictionary_amenities (is_category = true).
+
+
+def _code_cells(name: str) -> str:
+    nb = json.loads((ROOT / "notebooks" / name).read_text(encoding="utf-8"))
+    return "".join("".join(cell["source"]) for cell in nb["cells"] if cell["cell_type"] == "code")
+
+
+def _func(source: str, name: str) -> str:
+    node = next(item for item in ast.parse(source).body if isinstance(item, ast.FunctionDef) and item.name == name)
+    text = ast.get_source_segment(source, node)
+    assert text
+    return text
+
+
+def test_entity_reads_slv_ref_dictionary_only():
+    code = _code_cells("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb")
+    assert '"dict": "slv_ref_dictionary_amenities"' in code
+    assert "ref_dictionary_place_type" not in code
+    assert "ref_dictionary_amenities\"" not in code.replace("slv_ref_dictionary_amenities", "")
+    build = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entitybuild")
+    cols = _assign(build, "DICT_COLS")
+    for name in ("source_name", "map_type", "enum_map_value", "enum_group_code", "enum_code", "lang",
+                 "is_category", "business_sector_code", "business_sector", "category_group_code", "enum_label"):
+        assert name in cols
+    dictionary = _func(build, "_dictionary")
+    assert 'F.col("is_category") & (F.col("lang") == "en")' in dictionary
+    assert "ConfigError" in dictionary
+    assert '(F.col("map_type") == "gg_type")' in _func(build, "_google")
+
+
+def test_place_type_value_cases():
+    _first, ns = _partner_json()
+    value = ns["place_type_value"]
+    assert ns["CLASSIFICATION"] == "classification"
+    assert value('{"facilities": {"main_category": "Hotel"}}', "facilities", "main_category") == ("Hotel", "OK", 1)
+    assert value('{"facilities": {"classification": {"main_category": ["Hotel", "Villa"]}}}',
+                 "facilities", "main_category") == ("Hotel", "OK", 2)
+    # Đường dẫn trực tiếp thắng classification.
+    assert value('{"f": {"m": "A", "classification": {"m": "B"}}}', "f", "m") == ("A", "OK", 1)
+    assert value('{"f": {"m": " Hotel "}}', "f", "m") == (" Hotel ", "OK", 1)
+    assert value('{"f": {"m": []}}', "f", "m") == (None, "NOT_STRING", 0)
+    assert value('{"f": {"m": [1]}}', "f", "m") == (None, "NOT_STRING", 1)
+    assert value('{"f": {"m": 1}}', "f", "m") == (None, "NOT_STRING", 0)
+    assert value('{"f": {"m": null}}', "f", "m") == (None, "NO_VALUE", 0)
+    assert value('{"f": "x"}', "f", "m") == (None, "NO_VALUE", 0)
+    assert value('{"g": {"m": "A"}}', "f", "m") == (None, "NO_VALUE", 0)
+    assert value('{"f": {"m": "A"}}', None, "m") == (None, "NO_VALUE", 0)
+    assert value('{"f": {"m": "A"}}', "f", None) == (None, "NO_VALUE", 0)
+    assert value('["A"]', "f", "m") == (None, "NO_VALUE", 0)
+    assert value(None, "f", "m") == (None, "NULL_JSON", 0)
+    assert value("{", "f", "m") == (None, "INVALID_JSON", 0)
+
+
+def test_entity_sector_label_min_before_join():
+    build = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entitybuild")
+    dictionary = _func(build, "_dictionary")
+    label = dictionary[dictionary.index("sector_en ="):dictionary.index("return")]
+    # D-97: nhãn ngành = min(business_sector) trên mọi dòng en (cả hai is_category), gộp trước join.
+    assert 'F.col("lang") == "en"' in label
+    assert "is_category" not in label
+    assert 'groupBy(F.col("business_sector_code").alias("business_sector"))' in label
+    assert 'F.min("business_sector").alias("_sector_label")' in label
+    assert "F.broadcast(sector_en)" in dictionary
+    for name in ("_google", "_partner_place", "_partner"):
+        assert "sector_en" in _func(build, name).splitlines()[0]
+
+
+def test_entity_no_estimate_or_category_group():
+    build = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entitybuild")
+    assert _assign(build, "ESTIMATE_COLS") == ()
+    assert _assign(build, "CATEGORY_COLS") == ("business_sector", "business_category", "business_category_code")
+    for token in ("main_category_of", "OTHER_GROUP", "ESTIMATE_TYPES", '"category_group"', "range_low_min",
+                  "avg_range_min", "candidate_best_time_code", "canonical_candidate", "business_category_vi"):
+        assert token not in build
+    assert 'F.col("is_active")' not in build
+
+
+def test_entity_fallback_rules():
+    build = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entitybuild")
+    assert _assign(build, "OTHER") == "other"
+    google = _func(build, "_google")
+    # D-92: không khớp -> ngành google = other; nhãn = nhãn ngành; mã = ngành.
+    assert 'F.coalesce(pick("business_sector"), F.lit(OTHER))' in google
+    assert 'F.coalesce(pick("business_category"), F.col("_sector_label"), F.lit(OTHER))' in google
+    assert 'F.coalesce(pick("business_category_code"), F.col("business_sector"))' in google
+    assert "QualityGateError" in google
+    partner = _func(build, "_partner")
+    assert 'F.coalesce(F.col("_pc.business_category_code"), F.col("business_sector"))' in partner
+    assert 'F.coalesce(F.col("_pc.business_category"), F.col("_sector_label"), F.col("business_sector"))' in partner
+    for metric in ("partner_place_matched", "partner_place_fallback", "partner_sector_null"):
+        assert metric in build
+    place = _func(build, "_partner_place")
+    assert place.count("QualityGateError") >= 2
+    assert '"category_group_code", "enum_group_code"' in place
+    assert "category_code_without_label" in build
+    assert '("place_type_fallback", "business_category_code <=> business_sector")' in build
+    assert "partner_primary_type_unmatched" not in build
+
+
+def test_setup_entity_edges_switched():
+    plan = _nb_cell("NB_SETUP_POI_ENTITY.ipynb", "a1setupplan")
+    assert 'DICT_FQ = "lh_vv_silver.dbo.slv_ref_dictionary_amenities"' in plan
+    assert '"slv_ref_dictionary_amenities"' in plan
+    assert "ref_dictionary_place_type -> slv_poi_entity_non_enrich" in plan
+    assert "ref_dictionary_amenities -> slv_poi_amenity" in plan
+    nb = json.loads((ROOT / "notebooks" / "NB_SETUP_POI_ENTITY.ipynb").read_text(encoding="utf-8"))
+    ids = {cell.get("id") for cell in nb["cells"]}
+    assert not ids & {"a1setupseed", "a1setupmerge"}
+    edges = _nb_cell("NB_SETUP_POI_ENTITY.ipynb", "a1setupedges")
+    for pair in _ENTITY_UPSERTS | _ENTITY_RETIRES:
+        assert '("%s", "%s")' % pair in edges
+    assert not any(src.startswith("ref_dictionary") for src, _trg in _ENTITY_UPSERTS)
+    check = _edge_precheck("NB_SETUP_POI_ENTITY.ipynb")
+    old = [_edge("ref_dictionary_place_type", "slv_poi_entity_non_enrich")]
+    assert check(old, _ENTITY_UPSERTS, _ENTITY_RETIRES) == []
+    assert check([_edge("ref_dictionary_amenities", "slv_poi_amenity")], _AMENITY_UPSERTS, _AMENITY_RETIRES) == []

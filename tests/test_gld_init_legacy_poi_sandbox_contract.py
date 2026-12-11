@@ -1,4 +1,4 @@
-"""Contract checks for the hand-run gld_init sandbox. No Spark."""
+"""Contract checks for the hand-run gld_init sandbox (D-12: p_scope = gld_init of NB_SETUP_LEGACY_GOLD_POI). No Spark."""
 import ast
 import json
 import re
@@ -72,7 +72,7 @@ def test_init_specs_six_gld_init_tables():
     assert tables == list(SIX)
     bound = namespace["bind"]("ws")
     assert [spec["fq"] for spec in bound] == [f"ws.lh_vv_gold.dbo.{name}" for name in SIX]
-    for name in ("NB_SETUP_GLD_INIT_DDL.ipynb", "NB_SETUP_GLD_INIT_LEGACY_POI.ipynb"):
+    for name in ("NB_SETUP_GLD_INIT_DDL.ipynb", "NB_SETUP_LEGACY_GOLD_POI.ipynb"):
         assert "slv_init" not in _code(_notebook(name))
 
 
@@ -104,7 +104,7 @@ def test_init_helpers_verbatim():
 
 
 def test_init_keys_match_map_writes():
-    main = _cell(_notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb"), "gilmain")
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     for spec in _specs()["INIT_SPECS"]:
         fq = FQ_OF[spec["table"]]
         match = re.search(rf"write_insert_only\(\s*{fq},", main)
@@ -134,93 +134,147 @@ def test_init_no_destructive_or_ctrl_sql():
         assert token not in text
 
 
-def test_map_constants_target_gld_init():
-    legacy = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
-    sandbox = _notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb")
-    const = _cell(sandbox, "gilconst")
-    for name in SIX:
-        assert f"gld_init_{name[len('gld_init_'):]}" in const
-        assert f".lh_vv_gold.dbo.{name}" in const
-    assert "INIT_TARGETS" in const
-    assert 'OLD = "sgr_visitvn_prd_batch.lh_vv_gold.dbo"' in const
-    assert 'DICT_FQ = f"{TARGET_WS}.lh_vv_silver.dbo.ref_dictionary_amenities"' in const
-    assert "PL =" not in const
-    assert _cell(sandbox, "gilparams") == _cell(legacy, "lgpparams")
+def _scope_ns(scope: str, target: str) -> dict:
+    """Chạy cell lgpconst với tham số giả; trả namespace (D-12)."""
+    namespace = {"p_scope": scope, "p_target_ws": target}
+    exec(_cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpconst"), namespace)  # noqa: S102
+    return namespace
 
 
-def test_map_no_operating_target_or_lock():
-    text = _code(_notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb"))
-    for token in (
-        "gld_srv_", '"gld_poi_legacy_id_map', ".gld_poi_legacy_id_map", "flow_lock",
-        "PL_VV_", "ctrl_", "saveAsTable", ".write.", "DROP", "DELETE", "TRUNCATE",
-    ):
-        assert token not in text
+def test_d12_scope_targets_and_sources():
+    init = _scope_ns("gld_init", "sgr_visitvn_dev")
+    assert init["TARGETS"] == tuple(f"sgr_visitvn_dev.lh_vv_gold.dbo.{name}" for name in SIX)
+    assert init["SOURCES"] == ("sgr_visitvn_dev",)
+    assert init["USE_LOCK"] is False
+    gld = _scope_ns("gld", "sgr_visitvn_dev")
+    assert gld["SOURCES"] == ("sgr_visitvn_prd_batch", "sgr_visitvn_dev")
+    assert gld["USE_LOCK"] is True and gld["PL"] == "PL_VV_TRANS_SLV_TO_GLD_30M"
+    assert all(".lh_vv_gold.dbo.gld_" in fq and "gld_init_" not in fq for fq in gld["TARGETS"])
+    assert gld["TARGETS"][0].endswith(".gld_poi_legacy_id_map")
+    prd = _scope_ns("gld", "sgr_visitvn_prd_batch")
+    assert prd["SOURCES"] == ("sgr_visitvn_prd_batch",)
+    assert gld["DICT_FQ"] == "sgr_visitvn_dev.lh_vv_silver.dbo.slv_ref_dictionary_amenities"
+    for bad in ("", "x", "GLD"):
+        try:
+            _scope_ns(bad, "sgr_visitvn_dev")
+        except RuntimeError:
+            continue
+        raise AssertionError(bad)
+    assert 'p_scope = ""' in _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpparams")
 
 
-def test_map_write_guard_allowlist():
-    main = _cell(_notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb"), "gilmain")
-    assert "if fq not in INIT_TARGETS:" in main
-    check = "missing = [fq for fq in (*INIT_TARGETS, DICT_FQ) if not table_exists(fq)]"
+def test_d12_write_guard_lock_and_missing_tables():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert "if fq not in TARGETS:" in main
+    assert "if USE_LOCK:\n        refresh_flow_lock(PL, EXEC)" in main
+    assert 'if p_mode == "RUN" and USE_LOCK:' in main
+    check = "missing = [fq for fq in (*TARGETS, DICT_FQ) if not table_exists(fq)]"
     assert check in main
-    assert main.index(check) < main.index('EXEC = "gil-"')
+    assert main.index(check) < main.index("EXEC = (")
+    assert '"gil-" if SCOPE == "gld_init" else "lgp-"' in main
+    for token in ("ctrl_", "saveAsTable", ".write.", "DROP", "TRUNCATE"):
+        assert token not in main
 
 
-def test_map_rerun_skips_unchanged_serving_rows():
-    """Second RUN must not UPDATE an unchanged LEGACY_INIT row, so version and updated_at stay."""
-    legacy = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
-    sandbox = _notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb")
-    assert _cell(sandbox, "gilpure") == _cell(legacy, "lgppure")
-    main = _cell(sandbox, "gilmain")
+def test_d12_source_priority_and_pins():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert "PINS[ws] = {t: int(given[t])" in main
+    assert 'by_legacy = ids.join(higher_legacy, "legacy_poi_id", "left_semi")' in main
+    assert 'by_new = ids.where(F.col("_new").isNotNull()).join(higher_new, "_new", "left_semi")' in main
+    assert 'own = df.join(WIN[ws], "poi_id", "left_semi")' in main
+    assert 'orphan = df.join(ALL_MASTER, "poi_id", "left_anti")' in main
+    assert main.index("ALL_MASTER = ") < main.index('pm_pin = old("poi_master")')
+    assert '"source_stats": SOURCE_STATS' in main
+
+
+def test_d12_rerun_skips_unchanged_and_soft_deletes():
+    """Second RUN must not UPDATE an unchanged LEGACY_INIT row; missing rows are soft-deleted; deleted rows revive."""
+    pure = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
     namespace = {"quote_name": lambda fq: fq}
-    exec(_func(_cell(legacy, "lgppure"), "legacy_upsert_sql"), namespace)  # noqa: S102
-    exec(_func(main, "_legacy_change_predicate"), namespace)  # noqa: S102
-    cols = ["poi_id", "poi_name", "row_hash", "updated_at", "created_at", "load_origin"]
-    pk = ("poi_id",)
-    guard = namespace["_legacy_change_predicate"](cols, pk)
-    assert "updated_at" not in guard
-    assert "poi_name" in guard and "row_hash" in guard
-    base = namespace["legacy_upsert_sql"]("ws.lh_vv_gold.dbo.gld_init_srv_poi_info", "v", cols, pk)
-    needle = "WHEN MATCHED AND t.`load_origin` = 'LEGACY_INIT' THEN UPDATE SET "
-    sql = base.replace(needle, needle.replace(" THEN UPDATE SET ", f" AND ({guard}) THEN UPDATE SET "), 1)
-    assert f"AND ({guard}) THEN UPDATE SET " in sql
-    assert "t.`updated_at` = s.`updated_at`" in sql
-    assert "NOT (t.`updated_at` <=> s.`updated_at`)" not in sql
-    assert "_legacy_change_predicate(df.columns, pk, keep_cols)" in main
+    exec(_func(pure, "legacy_upsert_sql"), namespace)  # noqa: S102
+    cols = ["poi_id", "poi_name", "row_hash", "updated_at", "created_at", "deleted_at", "load_origin"]
+    sql = namespace["legacy_upsert_sql"]("ws.lh_vv_gold.dbo.gld_init_srv_poi_info", "v", cols, ("poi_id",), False, (), True)
+    matched = sql.split("WHEN MATCHED AND t.`load_origin` = 'LEGACY_INIT' AND (", 1)[1].split(") THEN UPDATE SET", 1)[0]
+    assert "NOT (t.`poi_name` <=> s.`poi_name`)" in matched and "NOT (t.`row_hash` <=> s.`row_hash`)" in matched
+    assert "updated_at" not in matched
+    assert "t.`deleted_at` IS NOT NULL" in matched
+    assert "t.`deleted_at` = NULL" in sql.split("THEN UPDATE SET", 1)[1].split("WHEN NOT MATCHED", 1)[0]
+    gone = ("WHEN NOT MATCHED BY SOURCE AND t.`load_origin` = 'LEGACY_INIT' AND t.`deleted_at` IS NULL "
+            "THEN UPDATE SET t.`deleted_at` = current_timestamp()")
+    assert gone in sql
+    assert "DELETE" not in sql
+    plain = namespace["legacy_upsert_sql"]("ws.lh_vv_gold.dbo.t", "v", cols, ("poi_id",))
+    assert "NOT MATCHED BY SOURCE" not in plain
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert "legacy_upsert_sql(fq, view, df.columns, pk, claim_null, keep_cols, True)" in main
+    for name in ("info", "multi_lang", "review", "media", "amenity"):
+        assert f'summary["{name}"]["soft_delete_n"] = stale_count(' in main
     for fq in ("INFO_FQ", "ML_FQ", "REV_FQ", "MEDIA_FQ", "AMENITY_FQ"):
         assert re.search(rf"write_insert_only\(\s*{fq},[\s\S]{{0,400}}True", main)
 
 
-def test_sandbox_vi_key_block_and_no_conflict_branches():
-    notebook = _notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb")
-    main = _cell(notebook, "gilmain")
-    pure = _cell(notebook, "gilpure")
-    block = """    vi_rows = (mp.where(F.col("lang") == "vi")
-               .select(F.col("legacy_poi_id").alias("poi_id"), F.col("poi_id").alias("_new"), "source_name"))
-    vi_collision_n = vi_rows.groupBy("_new").count().where("count > 1").count()
-    arrived = old("poi_master").where(F.col("lang") == "vi").select("poi_id", "created_at")
-    vi_order = Window.partitionBy("_new").orderBy(F.col("created_at").desc_nulls_last(), F.col("poi_id").desc())
-    vi_key = (vi_rows.join(arrived, "poi_id", "left")
-              .withColumn("_rn", F.row_number().over(vi_order))
-              .where(F.col("_rn") == 1)
-              .select("poi_id", "_new", "source_name"))"""
-    assert block in main
+def test_d12_map_sync_hard_deletes_lost_rows():
+    pure = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
+    namespace = {"quote_name": lambda fq: fq}
+    exec(_func(pure, "map_sync_sql"), namespace)  # noqa: S102
+    cols = ["legacy_poi_id", "lang", "poi_id", "poi_id_status"]
+    sql = namespace["map_sync_sql"]("ws.lh_vv_gold.dbo.gld_poi_legacy_id_map", "v", cols, ("legacy_poi_id",))
+    assert "ON t.`legacy_poi_id` = s.`legacy_poi_id`" in sql
+    assert "WHEN MATCHED AND (NOT (t.`lang` <=> s.`lang`) OR NOT (t.`poi_id` <=> s.`poi_id`)" in sql
+    assert "WHEN NOT MATCHED THEN INSERT" in sql
+    assert sql.endswith("WHEN NOT MATCHED BY SOURCE THEN DELETE")
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert 'write_insert_only(MAP_FQ, map_src.select(*id_cols), ("legacy_poi_id",), "map", "map", map_sync=True)' in main
+    assert '"lost_n": lost_n' in main and '"field_drift_n": drift_n - lost_n' in main
+    assert "map_rows = map_src.select(*id_cols)" in main
+
+
+def test_d12_vi_key_block_once():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert main.count("F.row_number().over(vi_order)") == 1
-    assert main.index(block) < main.index('stage = "destination"')
     lost = 'mp = mp.join(vi_lost, "legacy_poi_id", "left_anti")'
     assert main.index(lost) < main.index('stage = "destination"')
-    assert "single_payload" not in main and "single_payload" not in pure
-    assert "USER_DECISION" not in main
-    for token in (
-        'F.size("_cmp") == 1', 'F.size("_vi") <= 1', 'F.size("_n") == 1',
-        'F.size("_e") == 1', 'F.size("_f") == 1', 'F.max("blob_url")',
-    ):
-        assert token not in main
+    assert "single_payload" not in main and "USER_DECISION" not in main
 
 
-def test_map_logic_cells_verbatim():
-    legacy = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
-    sandbox = _notebook("NB_SETUP_GLD_INIT_LEGACY_POI.ipynb")
-    assert _cell(sandbox, "gilhours") == _cell(legacy, "lgphours")
-    assert _cell(sandbox, "gilpure") == _cell(legacy, "lgppure")
-    assert _marked(_cell(sandbox, "gilmain")) == _marked(_cell(legacy, "lgpmain"))
-    assert re.search(r"write_insert_only\(MAP_FQ,", _cell(sandbox, "gilmain"))
+def test_d12_multi_lang_parents_after_run_state():
+    """Cha multi_lang = trạng thái info sau RUN: dòng hồi sinh là cha, dòng LEGACY_INIT bị xoá mềm thì không."""
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    block = main.split("parents = (", 1)[1].split("detail = old(", 1)[0]
+    assert 'info_src.select("poi_id").join(node_any, "poi_id", "left_anti")' in block
+    assert 'not_legacy & F.col("deleted_at").isNull()' in block
+    assert 'not_legacy = ~F.col("load_origin").eqNullSafe(F.lit("LEGACY_INIT"))' in main
+    assert 'where("deleted_at IS NULL").select("poi_id")\n               .union(info_new' not in main
+
+
+def test_gate201_claim_skips_pipeline_soft_deleted_rows():
+    pure = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
+    namespace = {"quote_name": lambda fq: fq}
+    exec(_func(pure, "legacy_upsert_sql"), namespace)  # noqa: S102
+    cols = ["media_id", "poi_id", "row_hash", "updated_at", "created_at", "deleted_at", "load_origin"]
+    sql = namespace["legacy_upsert_sql"]("ws.lh_vv_gold.dbo.gld_srv_poi_media_gallery", "v", cols,
+                                         ("media_id", "poi_id"), True, (), True)
+    claim = next(line for line in sql.splitlines() if "t.`load_origin` IS NULL" in line)
+    assert "t.`deleted_at` IS NULL" in claim and "t.`row_hash` = s.`row_hash`" in claim
+    assert "t.`load_origin` = 'LEGACY_INIT'" in claim.split("UPDATE SET", 1)[1]
+
+
+def test_gate202_run_requires_full_pins_and_pinned_dictionary():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert 'DICT_KEY = "slv_ref_dictionary_amenities"' in main
+    assert 'if p_mode == "RUN":\n    complete = set(PINS_IN) == PIN_KEYS' in main
+    assert "set(PINS_IN[ws]) == set(LEGACY_TABLES)" in main
+    assert 'raise RuntimeError(f"RUN cần p_pin_json = pins của PLAN' in main
+    assert 'DICT = spark.sql(f"SELECT * FROM {quote_name(DICT_FQ)} VERSION AS OF {PINS[DICT_KEY]}").cache()' in main
+    assert "spark.table(DICT_FQ)" not in main
+    assert main.count("DICT.where(") == 3
+    assert main.index("DICT = spark.sql(") < main.index('EXEC = (')
+    assert main.index("complete = set(PINS_IN)") < main.index("acquire_flow_lock")
+
+
+def test_d12_map_src_has_own_lineage():
+    """map_rows = map_src; map_src không được dựng từ pm, nếu không pm.join(mp) là self-join (lang ambiguous)."""
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert 'map_src = (old("poi_master").select(F.col("poi_id").alias("legacy_poi_id"), "lang",' in main
+    assert "map_src = (pm.select(" not in main
+    assert main.index("map_rows = map_src.select(*id_cols)") < main.index('rows = pm.join(mp, pm["poi_id"] == mp["legacy_poi_id"])')

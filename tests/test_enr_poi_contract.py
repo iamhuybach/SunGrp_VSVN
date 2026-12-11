@@ -90,6 +90,27 @@ INFO_INPUTS = tuple(s for s in INFO_ACTIVE if s not in HOURS_OFF) + (
     "slv_enr_poi_info_multi_lang", "slv_enr_poi_destination",
 )
 REVIEW_INPUTS = ("slv_3p_poi_review", "slv_enr_poi_review_multi_lang")
+# 20261210-amenity-consumer-cutover (§5.4): bỏ bảy cột phân loại cũ và service_flag; thêm business_category_code
+# ngay sau business_category; bỏ vai trò amenity (cạnh 78 tắt).
+CUTOVER_DROPPED = (
+    "business_category_vi", "category_group", "range_low_min", "range_high_min", "avg_range_min",
+    "candidate_best_time_code", "canonical_candidate", "service_flag",
+)
+
+
+def _cutover(cols):
+    out = []
+    for name, dtype in cols:
+        if name in CUTOVER_DROPPED:
+            continue
+        out.append((name, dtype))
+        if name == "business_category":
+            out.append(("business_category_code", "STRING"))
+    return out
+
+
+INFO_CUT = _cutover(INFO)
+INFO_INPUTS_CUT = tuple(s for s in INFO_INPUTS if s != "slv_poi_amenity")
 EDGES = [
     (1, "slv_pn_business_services", "slv_pn_poi", "RECOMPUTE", "NB_SLV_PN_POI", 1),
     (2, "slv_pn_business_service_i18ns", "slv_pn_poi", "RECOMPUTE", "NB_SLV_PN_POI", 1),
@@ -244,7 +265,11 @@ def test_info_patch_cell_guards():
 def test_info_select_matches_ddl():
     info = _cell("NB_ENR_POI_INFO.ipynb", "36415d3b")
     block = info.split("# BEGIN_INFO_SELECT", 1)[1].split("# END_INFO_SELECT", 1)[0]
-    assert re.findall(r'\.alias\("(\w+)"\)', block) + ["created_at", "updated_at"] == [name for name, _dtype in INFO]
+    assert re.findall(r'\.alias\("(\w+)"\)', block) + ["created_at", "updated_at"] == [name for name, _dtype in INFO_CUT]
+    # Nguồn sự thật DDL sau cutover: amcutpy TABLE_COLS (= init_tables), bỏ cột kỹ thuật lib.
+    amcut = _assign(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), "TABLE_COLS")["lh_vv_gold.enr.gld_enr_poi_info"]
+    tech = {"row_hash", "deleted_at"}
+    assert [(n, t) for n, t in amcut if n not in tech] == INFO_CUT
 
 
 def test_info_spec_inputs_match_active_edges():
@@ -254,7 +279,7 @@ def test_info_spec_inputs_match_active_edges():
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SPEC" for t in node.targets)
     )
     inputs = next(kw.value for kw in spec.keywords if kw.arg == "inputs")
-    assert {elt.value for elt in inputs.values} == set(INFO_INPUTS)
+    assert {elt.value for elt in inputs.values} == set(INFO_INPUTS_CUT)
     landing = {src for _seq, src, _schema, trg, *_rest in FLAG_EDGES if trg == "gld_enr_poi_info"}
     assert (set(INFO_ACTIVE) - set(HOURS_OFF)) | landing == set(INFO_INPUTS)
     for name in ('"slv_3p_poi"', '"slv_3p_poi_address"', '"slv_3p_poi_contact"'):
@@ -578,7 +603,7 @@ def test_info_removed_columns_absent():
     for name in ("time_to_spend", "best_time", "cost_vnd"):
         assert not re.search(rf"\b{name}\b", code)
     assert "cost" in code
-    assert [name for name, _dtype in INFO] == re.findall(r'\.alias\("(\w+)"\)', info.split("# BEGIN_INFO_SELECT", 1)[1].split("# END_INFO_SELECT", 1)[0]) + ["created_at", "updated_at"]
+    assert [name for name, _dtype in INFO_CUT] == re.findall(r'\.alias\("(\w+)"\)', info.split("# BEGIN_INFO_SELECT", 1)[1].split("# END_INFO_SELECT", 1)[0]) + ["created_at", "updated_at"]
 
 
 def test_review_flow_inactive_cell():
@@ -722,7 +747,9 @@ def test_enr_seed_merge_load_mode():
     rows = namespace["PIPELINE_CONFIG_ROWS"]
     targets = {"gld_enr_poi_info", "gld_enr_poi_review"}
     chosen = [row for row in rows if row[4] in targets]
-    assert len(chosen) == 11
+    # 20261210-amenity-consumer-cutover: bỏ cạnh slv_poi_amenity -> gld_enr_poi_info (78).
+    assert len(chosen) == 10
+    assert not any(row[2] == "slv_poi_amenity" and row[4] == "gld_enr_poi_info" for row in chosen)
     assert all(row[7] == "RECOMPUTE" for row in chosen)
     assert all(row[5] == 0 for row in chosen if row[4] == "gld_enr_poi_review")
     assert all(row[7] != "APPEND" for row in rows)
@@ -822,3 +849,25 @@ def test_enr_poi_info_ignores_destination_ids():
     assert _assign(source, "REQUIRED_COLS")["destination"] == ("poi_id",)
     assert "destination_id" not in source
 
+
+
+def test_enr_drops_estimates_and_service_flag():
+    info = _cell("NB_ENR_POI_INFO.ipynb", "36415d3b")
+    code = "\n".join(line for line in info.splitlines() if not line.strip().startswith("#"))
+    for name in CUTOVER_DROPPED + ("_service_flag", "service_flags"):
+        assert not re.search(rf"\b{name}\b", code), name
+    assert '"amenity"' not in code
+    assert "json_text_null" not in code and "avg_range_min_unfixed" not in code
+    required = _assign(info.split("# BEGIN_INFO_PURE", 1)[1].split("# END_INFO_PURE", 1)[0], "REQUIRED_COLS")
+    assert "amenity" not in required
+    assert "business_category_code" in required["entity"]
+    assert not {"avg_range_min", "canonical_candidate"} & set(required["entity"])
+
+
+def test_enr_business_category_code_after_business_category():
+    info = _cell("NB_ENR_POI_INFO.ipynb", "36415d3b")
+    block = info.split("# BEGIN_INFO_SELECT", 1)[1].split("# END_INFO_SELECT", 1)[0]
+    names = re.findall(r'\.alias\("(\w+)"\)', block)
+    at = names.index("business_category")
+    assert names[at + 1] == "business_category_code"
+    assert 'F.col("e.business_category_code").alias("business_category_code")' in block

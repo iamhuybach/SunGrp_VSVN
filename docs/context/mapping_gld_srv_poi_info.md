@@ -28,6 +28,9 @@ Lakehouse.schema: `lh_vv_gold.dbo`.
 - `is_active` (D-1): `true` mọi dòng build trả. Dòng đã xoá mềm trước khi có cột (không còn trong build) giữ NULL. Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống (cập nhật toàn bộ một lần).
 - `price_level`, `price_min`, `price_max`: LEFT JOIN 1-1 `slv_3p_poi_price` theo `poi_id`, mọi nguồn, không lọc `source_name`. Không có dòng thì null. Hơn một dòng cùng `poi_id` thì dừng, không chọn dòng. Giữ kiểu nguồn `int` và `decimal(18,2)`, có type guard. Metric `price_matched`. Không thuộc `required_inputs`.
 - `old_address`, `price_level`, `price_min`, `price_max` chỉ ở gold. PostgreSQL và API không có các cột này, cùng `story` và `local_tips` của `gld_srv_poi_multi_lang`. Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống.
+- `business_category_code` (20261210-amenity-consumer-cutover): 1-1 từ `slv_poi_entity_non_enrich.business_category_code`, mọi nguồn. `ENT_COLS` nối cột này ở cuối (không chèn, vì `ENT_COLS[:5]` dùng theo vị trí); `OUT_COLS` đặt sau `cover_blob_url`. Cột thêm bằng `ADD COLUMN` (`NB_CREATE_DDL` cell `amcutpy`), nên vật lý nằm cuối bảng (sau `load_origin`); mọi lần nạp theo tên cột. Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống. Dòng `LEGACY_INIT` lấy mã theo AD-9 option A (D-07) của `NB_SETUP_LEGACY_GOLD_POI`. PostgreSQL `apps.srv_poi_info.business_category_code text` chỉ thêm ở Phase B, cùng bản phát hành API của task T3.
+- `business_category` theo D-92/D-97 của entity: khớp place type thì `enum_label` (`lang = en`) của dòng từ điển `is_category = true`; không khớp thì nhãn ngành D-97 (`min(business_sector)` theo `business_sector_code`, `lang = en`), không có nhãn thì `other` (google) hoặc `business_sector` (partner). `business_category_code` không khớp thì bằng `business_sector`.
+- `ENTITY_OUT_COLS` theo `OUT_COLS` mới của entity: bỏ `business_category_vi`, `category_group`, `range_low_min`, `range_high_min`, `avg_range_min`, `candidate_best_time_code`, `canonical_candidate`; thêm `business_category_code` sau `business_category`. `FROM_ENTITY` không đổi (`full_address`, `ward`, `city`, `lat`, `lng`).
 
 ### 1.6 Grain và địa chỉ đã chốt — 20261116-enr-lang-destination-from-bronze
 
@@ -79,6 +82,7 @@ Người dùng chốt ngày 2026-11-16. §1.1 và §1.2 theo notebook sau task n
 | slv_3p_poi_price.price_max | decimal(18,2) | Chỉ gold. LEFT JOIN theo poi_id, mọi nguồn; không có dòng thì null; hơn một dòng thì dừng | price_max |
 | slv_poi_media_info.media_id | string | LEFT JOIN dòng is_cover = true cùng poi_id; không có dòng thì null | cover_id |
 | slv_poi_media_info.blob_url | string | cùng dòng cover với cover_id, transform 1-1; không có dòng thì null | cover_blob_url |
+| slv_poi_entity_non_enrich.business_category_code | string | transform 1-1 | business_category_code |
 | | timestamp | field hệ thống | created_at |
 | | timestamp | field hệ thống | updated_at |
 

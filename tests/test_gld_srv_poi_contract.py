@@ -278,7 +278,13 @@ def test_build_columns_match_ddl():
     }
     for table, cols in pairs.items():
         fq = "lh_vv_gold.dbo." + table
-        assert list(cols) + list(TECH) == [name for name, _dtype in gold[fq]]
+        expected = [name for name, _dtype in gold[fq]]
+        if table == "gld_srv_poi_info":
+            # 20261210-amenity-consumer-cutover (§5.6): ADD COLUMN business_category_code cuối bảng (amcutpy).
+            expected = expected[:-len(TECH)] + ["business_category_code"] + expected[-len(TECH):]
+        assert list(cols) + list(TECH) == expected
+    amcut = _assign(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), "ADD_COLS")
+    assert amcut[INFO_FQ] == ("business_category_code", "STRING")
 
 
 def test_review_node_spec():
@@ -764,7 +770,7 @@ def test_info_price_rule():
     assert _assign(source, "PRICE_TYPES") == {"price_level": "int", "price_min": "decimal(18,2)", "price_max": "decimal(18,2)"}
     out = _assign(source, "OUT_COLS")
     assert out[out.index("review_count") + 1: out.index("review_count") + 4] == ("price_level", "price_min", "price_max")
-    assert out[-2:] == ("cover_id", "cover_blob_url")
+    assert out[-3:] == ("cover_id", "cover_blob_url", "business_category_code")
     assert 'pr = ctx.input("price")' in source
     assert "poi_id có hơn một dòng" in source
     assert '.join(price, "poi_id", "left")' in source

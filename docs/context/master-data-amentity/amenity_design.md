@@ -358,7 +358,7 @@ Bỏ khỏi cột và khóa: `amenity_raw`, `amenity`, `amenity_en`, `amenity_vi
 | `NB_GLD_SRV_POI_AMENITY` | `OUT_COLS`, `pk` như `slv_poi_amenity` |
 | `NB_ENR_POI_INFO` (cell `36415d3b`) | Bỏ cột output `business_category_vi`; bỏ `avg_range_min`, `canonical_candidate` khỏi `REQUIRED_COLS["entity"]`; bỏ `service_flags`, `_service_flag` và cột `service_flag`; bỏ kiểm tra `avg_range_min_unfixed`, `service_flag IS NULL`. Nếu notebook không còn đọc cột nào của `slv_poi_amenity` ngoài `poi_id` thì gỡ input đó |
 | `NB_GLD_SRV_POI_INFO` (`srvinfobuild`) | Như bảng trên |
-| `NB_SETUP_GLD_INIT_LEGACY_POI`, `NB_SETUP_LEGACY_GOLD_POI` | Khớp token với `enum_map_value` và `enum_label` (`lang` in `en`, `vi`) đọc từ các dòng live `is_category = false` của `slv_ref_dictionary_amenities`, không đọc L1; giữ đủ ba cách khớp hiện hành; output như `gld_srv_poi_amenity` (D-49, D-77) |
+| `NB_SETUP_LEGACY_GOLD_POI` (`p_scope` `gld_init` / `gld`, D-12) | Khớp token với `enum_map_value` và `enum_label` (`lang` in `en`, `vi`) đọc từ các dòng live `is_category = false` của `slv_ref_dictionary_amenities`, không đọc L1; giữ đủ ba cách khớp hiện hành; output như `gld_srv_poi_amenity` (D-49, D-77) |
 | `NB_SETUP_GLD_INIT_DDL` | DDL `gld_init_srv_poi_amenity` cùng cột với `gld_srv_poi_amenity` mới; DDL bảng init của `gld_srv_poi_info` thêm `business_category_code` (D-95) |
 | `NB_SETUP_INITIAL_DDL`, `NB_CREATE_DDL`, `NB_SETUP_POI_ENTITY`, `NB_SETUP_POI_AMENITY` | DDL `slv_pm_*`, `slv_ref_dictionary_amenities`, `slv_poi_amenity` mới; `business_category_code` ở `slv_poi_entity_non_enrich`, `gld_enr_poi_info`, `gld_srv_poi_info`; bỏ DDL và seed của `ref_dictionary_*` |
 | `sql/postgres/gld_srv_serve.pg.sql` | `apps.srv_poi_amenity` theo bảng trên, PK (`poi_id`, `enum_group_code`, `enum_code`, `lang`); `apps.srv_poi_info` thêm `business_category_code text` (D-95) |
@@ -406,7 +406,7 @@ Phần này là việc của task implement; `runtime-runbook.md` của task đ�
 4. Dựng từ điển với hai edge sang consumer ở trạng thái inactive; đối chiếu với từ điển cũ (dòng `is_category = true` với place type mỗi POI, dòng `is_category = false` với dòng amenity mỗi POI). Dừng để người dùng duyệt.
 5. Dừng lịch của flow 15M và flow gold; chờ khóa `wm_flow__*` trống.
 6. Triển khai notebook consumer; chuyển edge; tạo lại các bảng đổi khóa hoặc bỏ cột (`slv_poi_amenity`, `gld_srv_poi_amenity`, `apps.srv_poi_amenity`; đổi cột ở `slv_poi_entity_non_enrich`, `gld_enr_poi_info`, `gld_srv_poi_info`, `apps.srv_poi_info`) và xóa dòng `wm_e__` của chúng. `apps.srv_poi_amenity` đổi cùng bản phát hành API (D-17): phụ thuộc cứng.
-7. Chạy các flow; kiểm tra; chạy lại `NB_SETUP_GLD_INIT_LEGACY_POI` và `NB_SETUP_LEGACY_GOLD_POI` (D-19).
+7. Chạy các flow; kiểm tra; chạy lại `NB_SETUP_LEGACY_GOLD_POI` với `p_scope = gld_init` rồi `gld` (D-19, D-12).
 8. Chỉ gỡ `ref_dictionary_amenities`, `ref_dictionary_place_type` sau khi kiểm tra xong, có bước rollback và forward-recovery trong runbook (D-40).
 
 **Rollback** trước bước 8: triển khai lại notebook cũ, bật lại edge cũ, tạo lại bảng dạng cũ, để `RECOMPUTE` dựng lại từ silver. **Forward recovery:** sửa map hoặc giá trị trên portal, hoặc sửa node, rồi chạy lại; không sửa tay bảng nào.

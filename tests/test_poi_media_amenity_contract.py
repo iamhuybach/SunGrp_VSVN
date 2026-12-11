@@ -8,15 +8,15 @@ ROOT = Path(__file__).resolve().parents[1]
 TECH = ("row_hash", "created_at", "updated_at", "deleted_at")
 INT_COLS = {"display_order", "width_px", "height_px"}
 BOOL_COLS = {"is_cover", "is_active"}
+# 20261210-amenity-consumer-cutover (§5.2): khoá mới (poi_id, enum_group_code, enum_code, lang).
 AMENITY_COLS = [
     ("poi_id", "STRING NOT NULL", None),
-    ("business_sector", "STRING NOT NULL", None),
-    ("amenity_group", "STRING NOT NULL", None),
-    ("amenity_raw", "STRING NOT NULL", None),
-    ("amenity", "STRING", None),
-    ("amenity_en", "STRING", None),
-    ("amenity_vi", "STRING", None),
-    ("service_flags", "STRING", None),
+    ("business_sector", "STRING", None),
+    ("enum_group_code", "STRING NOT NULL", None),
+    ("enum_code", "STRING NOT NULL", None),
+    ("lang", "STRING NOT NULL", None),
+    ("amenity_group", "STRING", None),
+    ("enum_label", "STRING", None),
     ("row_hash", "STRING", None),
     ("created_at", "TIMESTAMP", None),
     ("updated_at", "TIMESTAMP", None),
@@ -40,6 +40,14 @@ def _assign(source, name):
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
             return ast.literal_eval(node.value)
     raise AssertionError(name)
+
+
+CUTOVER_FQ = ("lh_vv_silver.dbo.slv_poi_amenity", "lh_vv_gold.dbo.gld_srv_poi_amenity")
+CUTOVER_LEGACY = ("load_origin",)  # cột chỉ có ở bảng gold đang chạy (giữ khi tạo lại, D-04)
+
+
+def _amcut():
+    return _exec_names(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), {"PROPS", "TABLE_COLS"})
 
 
 def _exec_names(source, names):
@@ -92,7 +100,7 @@ def test_node_specs():
     assert gallery["write_mode"] == "MERGE"
     assert amenity["trg_tbl"] == "gld_srv_poi_amenity"
     assert amenity["inputs"] == {"amenity": "slv_poi_amenity"}
-    assert amenity["pk"] == ("poi_id", "business_sector", "amenity_group", "amenity_raw")
+    assert amenity["pk"] == ("poi_id", "enum_group_code", "enum_code", "lang")
     assert amenity["required_inputs"] == ("amenity",)
     assert "unique_checks" not in amenity and "block_checks" not in amenity and "soft_delete_set" not in amenity
     assert amenity["write_mode"] == "MERGE"
@@ -103,7 +111,9 @@ def test_build_columns_match_ddl():
     exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), init)  # noqa: S102
     specs = {item["fq"]: item for item in init["TABLE_SPECS"]}
     media = _exec_names(_cell("NB_CREATE_DDL.ipynb", "mediaddlpy"), {"MEDIA_COLS", "TABLE_COLS"})
-    amenity = _exec_names(_cell("NB_CREATE_DDL.ipynb", "amenddlpy"), {"AMENITY_COLS", "TABLE_COLS"})
+    # Sau cutover, DDL hiện hành của gld_srv_poi_amenity là amcutpy (amenddlpy là lịch sử).
+    amenity = {"TABLE_COLS": {fq: [c for c in cols if c[0] not in CUTOVER_LEGACY]
+                              for fq, cols in _amcut()["TABLE_COLS"].items()}}
     silver_cols = _assign(_cell("NB_SLV_POI_MEDIA_INFO.ipynb", "slvmediabuild"), "OUT_COLS")
     gallery_cols = _assign(_cell("NB_GLD_SRV_POI_MEDIA_GALLERY.ipynb", "srvgallerybuild"), "OUT_COLS")
     amenity_cols = _assign(_cell("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild"), "OUT_COLS")
@@ -138,7 +148,16 @@ def test_ddl_parity_create_vs_init():
         fn = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "_create_sql")
         exec(ast.unparse(fn), env)  # noqa: S102
         for fq, cols in env["TABLE_COLS"].items():
+            if fq in CUTOVER_FQ:
+                continue  # bản lịch sử; amcutpy tạo lại bảng
             assert env["_create_sql"](fq, cols) == init["create_sql"](specs[fq])
+    source = _cell("NB_CREATE_DDL.ipynb", "amcutpy")
+    env = _amcut()
+    fn = next(node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef) and node.name == "_create_sql")
+    exec(ast.unparse(fn), env)  # noqa: S102
+    for fq in CUTOVER_FQ:
+        cols = [c for c in env["TABLE_COLS"][fq] if c[0] not in CUTOVER_LEGACY]
+        assert env["_create_sql"](fq, cols) == init["create_sql"](specs[fq])
 
 
 def test_edges_create_vs_init():
@@ -169,7 +188,7 @@ def test_edges_create_vs_init():
     assert len(seen) == len(set(seen)) == 5
 
 
-def test_amenity_untouched():
+def test_amenity_cutover_edges():
     init = {}
     exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), init)  # noqa: S102
     spec = next(item for item in init["TABLE_SPECS"] if item["fq"] == "lh_vv_silver.dbo.slv_poi_amenity")
@@ -185,14 +204,12 @@ def test_amenity_untouched():
          1, 1, "RECOMPUTE", None, None, None),
         ("PL_VV_TRANS_SLV_TO_ENR_15M", "lh_vv_silver.dbo", "slv_poi_entity_non_enrich", "lh_vv_silver.dbo", "slv_poi_amenity",
          1, 1, "RECOMPUTE", None, None, None),
-        ("PL_VV_TRANS_SLV_TO_ENR_15M", "lh_vv_silver.dbo", "ref_dictionary_amenities", "lh_vv_silver.dbo", "slv_poi_amenity",
-         1, 1, "RECOMPUTE", None, None, None),
         ("PL_VV_TRANS_SLV_TO_ENR_15M", "lh_vv_silver.dbo", "slv_pn_business_services", "lh_vv_silver.dbo", "slv_poi_amenity",
          1, 1, "RECOMPUTE", None, None, None),
             ("PL_VV_TRANS_SLV_TO_ENR_15M", "lh_vv_silver.dbo", "slv_pn_business_service_i18ns", "lh_vv_silver.dbo", "slv_poi_amenity",
              1, 1, "RECOMPUTE", None, None, None),
             ("PL_VV_TRANS_SLV_TO_ENR_15M", "lh_vv_silver.dbo", "slv_ref_dictionary_amenities", "lh_vv_silver.dbo", "slv_poi_amenity",
-             0, 1, "RECOMPUTE", None, None, None),
+             1, 1, "RECOMPUTE", None, None, None),
         ]
     for cid in ("mediaddlpy", "amenddlpy"):
         edges = _assign(_cell("NB_CREATE_DDL.ipynb", cid), "EDGES_ON")

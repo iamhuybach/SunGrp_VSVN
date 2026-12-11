@@ -1,6 +1,6 @@
 # Mapping gold cũ sang năm bảng gold mới
 
-Nguồn cũ: `sgr_visitvn_prd_batch.lh_vv_gold.dbo`. Đích: `<p_target_ws>.lh_vv_gold.dbo`. Đây là mapping của lần init `NB_SETUP_LEGACY_GOLD_POI`. Pipeline định kỳ vẫn đọc silver, không đọc bảng này.
+Đích: `<p_target_ws>.lh_vv_gold.dbo`. Đây là mapping của lần init `NB_SETUP_LEGACY_GOLD_POI`. Nguồn cũ theo `p_scope` (D-12, 20261210-amenity-consumer-cutover): `gld` với đích `sgr_visitvn_prd_batch` đọc `sgr_visitvn_prd_batch.lh_vv_gold.dbo`; `gld` với đích khác đọc `sgr_visitvn_prd_batch` rồi gold cũ của đích, POI cũ có ở prd thắng và cùng `poi_id` mới thì prd thắng; `gld_init` đọc gold cũ của đích. Dòng `LEGACY_INIT` không còn trong nguồn bị xoá mềm; dòng map lệch nguồn được ghi lại, dòng map mất nguồn bị xoá cứng. Pipeline định kỳ vẫn đọc silver, không đọc bảng này.
 
 Mỗi cột của năm bảng gold mới có một dòng. Cột ghi `Không nạp` là cột gold cũ không có giá trị tương ứng, nên dòng init để NULL. Lần chạy sau cập nhật dòng `load_origin = LEGACY_INIT` và không sửa dòng do pipeline ghi. Pipeline MERGE nhận dòng `LEGACY_INIT` của POI đã có silver, rồi giá trị của pipeline thay giá trị init.
 
@@ -167,4 +167,4 @@ Không đọc để nạp: `poi_detail`, `poi_review`, `poi_rating`, `ai_poi`, `
 
 ## Sandbox gld_init_*
 
-`NB_SETUP_GLD_INIT_LEGACY_POI` áp dụng đúng mapping này. Đích là `<p_target_ws>.lh_vv_gold.dbo.gld_init_*`, cùng cột với bảng gốc. Từ điển là `<p_target_ws>.lh_vv_silver.dbo.ref_dictionary_amenities`. Không pipeline nào đọc hoặc ghi các bảng này.
+`NB_SETUP_LEGACY_GOLD_POI` với `p_scope = gld_init` áp dụng đúng mapping này (D-12 gộp `NB_SETUP_GLD_INIT_LEGACY_POI`). Đích là `<p_target_ws>.lh_vv_gold.dbo.gld_init_*`, cùng cột với bảng gốc. Từ điển là `<p_target_ws>.lh_vv_silver.dbo.slv_ref_dictionary_amenities`. Không pipeline nào đọc hoặc ghi các bảng này.

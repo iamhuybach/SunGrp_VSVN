@@ -10,8 +10,6 @@ EXCLUDED = {
     "init_cfg_partner",
     "init_cfg_3p",
     "init_registry_pure",
-    "init_seed_place_type",
-    "init_seed_amenity",
 }
 ORPHAN_GATE_EDGES = (
     ("PL_VV_TRANS_SLV_TO_GLD_30M", "lh_vv_silver.dbo", "slv_3p_poi", "lh_vv_gold.dbo",
@@ -206,6 +204,36 @@ def parse_creates(sql: str) -> dict:
     return specs
 
 
+AMCUT_NAMES = {
+    "CFG", "WM", "ENR", "FLOWS", "LEASE_MINUTES", "BAK", "PROPS", "DICT_FQ", "EDGE_SWITCH", "WM_TARGETS",
+    "TABLE_COLS", "OLD_NAMES", "ADD_COLS", "DROP_ONLY",
+}
+OLD_DICT_RE = re.compile(r"(?<!slv_)ref_dictionary_(amenities|place_type)")
+OWNER_COL = ("load_origin", "STRING")
+
+
+def _amcut() -> dict:
+    return _exec_assigns(_cell(_notebook("NB_CREATE_DDL.ipynb"), "amcutpy"), AMCUT_NAMES)
+
+
+def _cut_init_cols() -> dict:
+    """Cột init_tables mong đợi cho các bảng amcutpy tạo lại (gld_srv_poi_amenity bỏ load_origin của lib)."""
+    out = {}
+    for fq, cols in _amcut()["TABLE_COLS"].items():
+        if fq == "lh_vv_gold.dbo.gld_srv_poi_amenity":
+            assert cols[-1] == OWNER_COL
+            cols = cols[:-1]
+        out[fq] = [(name, dtype, None) for name, dtype in cols]
+    return out
+
+
+def _with_added(fq: str, cols: list) -> list:
+    """Chèn cột ADD_COLS của amcutpy ngay sau cover_blob_url (thứ tự init_tables)."""
+    name, dtype = _amcut()["ADD_COLS"][fq]
+    at = [col[0] for col in cols].index("cover_blob_url") + 1
+    return list(cols[:at]) + [(name, dtype)] + list(cols[at:])
+
+
 def _specs():
     namespace: dict = {}
     exec(_by_id(_initial())["init_tables"], namespace)  # noqa: S102 - pure table spec cell
@@ -295,7 +323,7 @@ def test_table_inventory_matches_sources():
         "AMENITY_COLS", "MAP_COLS", "POLICY_COLS", "DICT_COLS", "TABLE_COLS",
     })["TABLE_COLS"])
     assert {spec["fq"] for spec in specs} == found
-    assert len(specs) == 30
+    assert len(specs) == 28
     plan = _by_id(_initial())["init_plan"]
     assert f"len(fqs) != {len(specs)}" in plan
     assert f"TABLE_SPECS cần {len(specs)} fq duy nhất" in plan
@@ -311,11 +339,18 @@ def test_columns_match_sources():
     parsed.update(parse_creates(_cell(_notebook("NB_SETUP_POI_ENTITY.ipynb"), "a1setupddl")))
     parsed.update(parse_creates(_cell(_notebook("NB_SETUP_POI_AMENITY.ipynb"), "c1setupddl")))
     pipe = "lh_vv_ctrl.dbo.ctrl_mng_pipeline_config"
+    cut = _cut_init_cols()
+    added = _amcut()["ADD_COLS"]
+    for fq, cols in cut.items():
+        assert by_fq[fq]["cols"] == cols
+        assert by_fq[fq]["props"] == PROPS and by_fq[fq]["partition"] is None
     assert parsed[pipe]["cols"] == by_fq[pipe]["cols"][:-1]
     assert by_fq[pipe]["cols"][-1] == ("nb_name", "STRING", None)
     for fq, source in parsed.items():
         if fq == pipe:
             continue
+        if fq in cut:
+            assert source["cols"] == cut[fq]
         assert by_fq[fq]["cols"] == source["cols"]
         assert by_fq[fq]["partition"] == source["partition"]
     flag = _cell(ddl, "enrflagpy")
@@ -323,7 +358,7 @@ def test_columns_match_sources():
     rev = _assign(_cell(ddl, "srvrevpy"), "TABLE_COLS")
     info_cols = _assign(_cell(ddl, "rvi18nenrpy"), "INFO_COLS")
     tech = [(name, dtype, None) for name, dtype in _assign(_cell(ddl, "enrmergepy"), "TECH_ADD")]
-    assert by_fq["lh_vv_gold.enr.gld_enr_poi_info"]["cols"] == [(col, dtype, None) for col, dtype in info_cols] + tech
+    assert "lh_vv_gold.enr.gld_enr_poi_info" in cut and info_cols
     assert by_fq["lh_vv_gold.enr.gld_enr_poi_review"]["cols"] == [
         (col, dtype, None) for col, dtype in _assign(flag, "REVIEW_COLS")
     ] + tech
@@ -338,7 +373,7 @@ def test_columns_match_sources():
         "lh_vv_gold.dbo.gld_srv_poi_multi_lang",
     }
     for fq, cols in _assign(flag, "LANDING_COLS").items():
-        if fq in rewritten:
+        if fq in rewritten or fq in cut:
             continue
         if fq == dest:
             cols = poidest[fq]
@@ -349,10 +384,16 @@ def test_columns_match_sources():
         assert by_fq[fq]["cols"] == [(col, dtype, None) for col, dtype in cols]
         assert by_fq[fq]["props"] == PROPS
     gold = _assign(srv, "GOLD_COLS")
-    gold["lh_vv_gold.dbo.gld_srv_poi_info"] = _assign(_cell(ddl, "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
+    gold["lh_vv_gold.dbo.gld_srv_poi_info"] = _with_added(
+        "lh_vv_gold.dbo.gld_srv_poi_info",
+        _assign(_cell(ddl, "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"],
+    )
+    assert "lh_vv_gold.dbo.gld_srv_poi_info" in added
     gold["lh_vv_gold.dbo.gld_srv_poi_multi_lang"] = ml_cols["lh_vv_gold.dbo.gld_srv_poi_multi_lang"]
     gold["lh_vv_gold.dbo.gld_srv_poi_review"] = poidest["lh_vv_gold.dbo.gld_srv_poi_review"]
     for fq, cols in gold.items():
+        if fq in cut:
+            continue
         if fq == "lh_vv_gold.dbo.gld_srv_poi_multi_lang":
             names = [col[0] for col in by_fq[fq]["cols"]]
             assert "cost" in names and "cost_vnd" not in names
@@ -364,6 +405,8 @@ def test_columns_match_sources():
         ("amenddlpy", {"AMENITY_COLS", "TABLE_COLS"}),
     ):
         for fq, cols in _exec_assigns(_cell(ddl, cell_id), names)["TABLE_COLS"].items():
+            if fq in cut:
+                continue
             assert by_fq[fq]["cols"] == [(col, dtype, None) for col, dtype in cols]
             assert by_fq[fq]["props"] == PROPS
     offer = "lh_vv_gold.dbo.gld_srv_product_offer"
@@ -394,7 +437,6 @@ def test_poi_entity_columns_derived():
     extract = _cell(_notebook("NB_LIB_EXTRACT_RAWDATA.ipynb"), "b756d39b")
     transform = _cell(_notebook("NB_LIB_TRANSFORM_SLV_GLD.ipynb"), "9ff87eee")
     build = _cell(_notebook("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb"), "b1entitybuild")
-    place = _cell(_notebook("NB_SETUP_POI_ENTITY.ipynb"), "a1setupddl")
     snap = _exec_assigns(extract, {"AUDIT_COLUMNS", "SNAPSHOT_TECH_COLUMNS"})
     tech = _exec_assigns(transform, {"TECH_COLUMNS", "TECH_NAMES"})
     poi_cols = _assign(build, "POI_COLS")
@@ -402,7 +444,7 @@ def test_poi_entity_columns_derived():
     address_cols = _assign(build, "ADDRESS_COLS")
     category = _assign(build, "CATEGORY_COLS")
     estimate_cols = _assign(build, "ESTIMATE_COLS")
-    expected_types = {name: dtype for name, dtype, _nullable in _assign(place, "EXPECTED")}
+    expected_types = {name: dtype for name, dtype in _amcut()["TABLE_COLS"][spec["fq"]]}
     names = set(tech["TECH_NAMES"])
     snap_names = {name for name, _dtype in snap["SNAPSHOT_TECH_COLUMNS"]}
     address = {
@@ -447,7 +489,8 @@ def test_poi_entity_columns_derived():
     assert (snap_names - kept).isdisjoint({name for name, _dtype, _comment in spec["cols"]})
     assert _assign(build, "POI_COLS") == poi_cols
     assert _assign(build, "ADDRESS_COLS") == address_cols
-    assert category == ("business_sector", "business_category", "business_category_vi", "category_group")
+    assert category == ("business_sector", "business_category", "business_category_code")
+    assert estimate_cols == ()
     assert "create_sql" in namespace
 
 
@@ -488,13 +531,13 @@ def test_registry_rows_valid():
 
 
 def test_ref_seed_blocks_identical():
+    # 20261210-amenity-consumer-cutover: hai khối seed từ điển cũ đã bỏ ở cả ba notebook.
     initial = _by_id(_initial())
-    place = _cell(_notebook("NB_SETUP_POI_ENTITY.ipynb"), "a1setupseed")
-    amenity = _cell(_notebook("NB_SETUP_POI_AMENITY.ipynb"), "c1setupseed")
-    assert _marker(initial["init_seed_place_type"], "# BEGIN_PLACE_TYPE_SEED", "# END_PLACE_TYPE_SEED") == place.strip()
-    assert _marker(initial["init_seed_amenity"], "# BEGIN_AMENITY_SEED", "# END_AMENITY_SEED") == amenity.strip()
-    assert "PLACE_TYPE_ROWS = list(SEED_ROWS)" in initial["init_seed_place_type"]
-    assert "AMENITY_ROWS = list(SEED_ROWS)" in initial["init_seed_amenity"]
+    assert "init_seed_place_type" not in initial and "init_seed_amenity" not in initial
+    for name, prefix in (("NB_SETUP_POI_ENTITY.ipynb", "a1setupseed"), ("NB_SETUP_POI_AMENITY.ipynb", "c1setupseed")):
+        assert not any(str(cell.get("id", "")).startswith(prefix) for cell in _notebook(name)["cells"])
+    for marker in ("BEGIN_PLACE_TYPE_SEED", "BEGIN_AMENITY_SEED", "PLACE_TYPE_ROWS", "AMENITY_ROWS"):
+        assert not any(marker in text for text in initial.values()), marker
 
 
 def _sql_string(token: str):
@@ -602,12 +645,16 @@ def test_pipeline_config_rows_match_sources():
     expected.extend(ORPHAN_GATE_EDGES)
     expected.append((enr, silver, "slv_pm_amenity", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
     expected.append((enr, silver, "slv_pm_amenity_map_source", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
-    expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_entity_non_enrich", 0, 1, "RECOMPUTE", None, None, None))
-    expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_amenity", 0, 1, "RECOMPUTE", None, None, None))
+    expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_entity_non_enrich", 1, 1, "RECOMPUTE", None, None, None))
+    expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_amenity", 1, 1, "RECOMPUTE", None, None, None))
+    # 20261210-amenity-consumer-cutover: seed mới không có 3 cạnh amcutpy tắt (EDGE_SWITCH sau = 0).
+    retired = {(src, trg) for src, trg, _before, after in _amcut()["EDGE_SWITCH"] if after == 0}
+    assert len(retired) == 3
+    expected = [row for row in expected if not (row[0] == enr and (row[2], row[4]) in retired)]
     namespace: dict = {}
     exec(_by_id(_initial())["init_seed_ctrl"], namespace)  # noqa: S102
     assert namespace["PIPELINE_CONFIG_ROWS"] == expected
-    assert len(expected) == 105
+    assert len(expected) == 102
 
 
 def test_cms_seed_rows_present():
@@ -746,7 +793,10 @@ def test_flag_patch_create_matches_init():
         "lh_vv_silver.dbo.slv_enr_poi_info_multi_lang",
         "lh_vv_silver.dbo.slv_enr_poi_destination",
     }
+    cut = _cut_init_cols()
     for fq, cols in contracts.items():
+        if fq in cut:  # bảng amcutpy tạo lại: test_amcut_specs_equal_init_tables
+            continue
         if fq in rewritten:
             spec = next(item for item in specs if item["fq"] == fq)
             names = [col[0] for col in spec["cols"]]
@@ -784,8 +834,9 @@ def test_gld_srv_patch_create_matches_init():
     poidest = _assign(_cell(_notebook("NB_CREATE_DDL.ipynb"), "poidestpy"), "TABLE_COLS")
     contracts = {fq: cols for fq, cols in env["GOLD_COLS"].items()}
     contracts[dest] = poidest[dest]
-    contracts["lh_vv_gold.dbo.gld_srv_poi_info"] = _assign(
-        _cell(_notebook("NB_CREATE_DDL.ipynb"), "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
+    contracts["lh_vv_gold.dbo.gld_srv_poi_info"] = _with_added("lh_vv_gold.dbo.gld_srv_poi_info", _assign(
+        _cell(_notebook("NB_CREATE_DDL.ipynb"), "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"])
+    cut = _cut_init_cols()
     contracts["lh_vv_gold.dbo.gld_srv_poi_multi_lang"] = _assign(
         _cell(_notebook("NB_CREATE_DDL.ipynb"), "mlexppy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_multi_lang"]
     rewritten = {
@@ -793,6 +844,8 @@ def test_gld_srv_patch_create_matches_init():
         "lh_vv_gold.dbo.gld_srv_poi_multi_lang",
     }
     for fq, cols in contracts.items():
+        if fq in cut:
+            continue
         if fq in rewritten:
             spec = next(item for item in specs if item["fq"] == fq)
             names = [col[0] for col in spec["cols"]]
@@ -916,7 +969,7 @@ def test_gld_srv_patch_guards():
 
 
 def test_enr_initial_edge_state():
-    from test_enr_poi_contract import INFO_INPUTS
+    from test_enr_poi_contract import INFO_INPUTS_CUT
 
     seed = _by_id(_initial())["init_seed_ctrl"]
     namespace: dict = {}
@@ -934,7 +987,8 @@ def test_enr_initial_edge_state():
         src for _pl, _ss, src, _ts, trg, active_flag, *_rest in rows
         if trg == "gld_enr_poi_review" and active_flag == 1
     }
-    assert active == set(INFO_INPUTS)
+    assert active == set(INFO_INPUTS_CUT)
+    assert "slv_poi_amenity" not in active
     assert review_active == set()
     assert not any(row[0] == "PL_VV_TRANS_SLV_TO_SLV_1H" for row in rows)
     assert not any(src in removed or trg in removed for _pl, _ss, src, _ts, trg, *_rest in rows)
@@ -963,7 +1017,9 @@ def test_enr_15p_dag_order():
     }
     assert ("slv_poi_entity_non_enrich", "slv_poi_amenity") in active
     assert ("slv_poi_entity_non_enrich", "gld_enr_poi_info") in active
-    assert ("slv_poi_amenity", "gld_enr_poi_info") in active
+    assert ("slv_poi_amenity", "gld_enr_poi_info") not in active
+    assert ("slv_ref_dictionary_amenities", "slv_poi_entity_non_enrich") in active
+    assert ("slv_ref_dictionary_amenities", "slv_poi_amenity") in active
 
 
 OLD_SUFFIX_RE = re.compile(r"(?<![A-Za-z0-9])PL_\w*?_(?:15|30)P\b|(?<![A-Za-z0-9_])ENR_(?:15|30)P\b|`_(?:15|30)P`")
@@ -1176,3 +1232,259 @@ def test_pmddlpy_self_contained():
     assert [nullable for _name, _dtype, nullable in dictionary[:15]] == [False] * 15
     assert [nullable for _name, _dtype, nullable in dictionary[15:]] == [True] * 4
     assert cell.count("TBLPROPERTIES") == 1
+
+
+# --- 20261210-amenity-consumer-cutover -------------------------------------------------------------------
+
+CUT_FQS = (
+    "lh_vv_silver.dbo.slv_poi_entity_non_enrich",
+    "lh_vv_silver.dbo.slv_poi_amenity",
+    "lh_vv_gold.enr.gld_enr_poi_info",
+    "lh_vv_gold.dbo.gld_srv_poi_amenity",
+)
+CUT_EDGES = (
+    ("ref_dictionary_amenities", "slv_poi_amenity", 1, 0),
+    ("ref_dictionary_place_type", "slv_poi_entity_non_enrich", 1, 0),
+    ("slv_poi_amenity", "gld_enr_poi_info", 1, 0),
+    ("slv_ref_dictionary_amenities", "slv_poi_entity_non_enrich", 0, 1),
+    ("slv_ref_dictionary_amenities", "slv_poi_amenity", 0, 1),
+)
+CONSUMER_NOTEBOOKS = (
+    "NB_SLV_POI_ENTITY_NON_ENRICH.ipynb",
+    "NB_SLV_POI_AMENITY.ipynb",
+    "NB_ENR_POI_INFO.ipynb",
+    "NB_GLD_SRV_POI_AMENITY.ipynb",
+    "NB_GLD_SRV_POI_INFO.ipynb",
+    "NB_SETUP_LEGACY_GOLD_POI.ipynb",
+)
+
+
+def _code(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not line.strip().startswith("#"))
+
+
+def _seed_rows() -> list:
+    namespace: dict = {}
+    exec(_by_id(_initial())["init_seed_ctrl"], namespace)  # noqa: S102
+    return namespace["PIPELINE_CONFIG_ROWS"]
+
+
+def test_no_ref_dictionary_specs_or_seed():
+    specs, _namespace = _specs()
+    assert len(specs) == 28
+    assert not any(OLD_DICT_RE.search(spec["fq"]) for spec in specs)
+    assert any(spec["fq"] == "lh_vv_silver.dbo.slv_ref_dictionary_amenities" for spec in specs)
+    initial = _by_id(_initial())
+    assert "init_seed_place_type" not in initial and "init_seed_amenity" not in initial
+    for cell_id in ("init_plan", "init_seed_write", "init_verify", "init_exit", "init_md", "init_tables"):
+        assert not OLD_DICT_RE.search(initial[cell_id]), cell_id
+    assert "len(fqs) != 28" in initial["init_plan"]
+    ids = [cell.get("id") for cell in _notebook("NB_CREATE_DDL.ipynb")["cells"]]
+    assert "dictseedmd" not in ids and "dictseedpy" not in ids
+
+
+def test_cutover_edge_state_in_seed():
+    assert _amcut()["EDGE_SWITCH"] == CUT_EDGES
+    enr = "PL_VV_TRANS_SLV_TO_ENR_15M"
+    rows = _seed_rows()
+    for src, trg, _before, after in CUT_EDGES:
+        got = [row for row in rows if row[0] == enr and row[2] == src and row[4] == trg]
+        if after == 0:
+            assert got == [], (src, trg)
+        else:
+            assert len(got) == 1 and got[0][5] == 1 and got[0][1] == got[0][3] == "lh_vv_silver.dbo", (src, trg)
+    assert not any(OLD_DICT_RE.search(row[2]) or OLD_DICT_RE.search(row[4]) for row in rows)
+
+
+def test_amcut_cell_contract():
+    ddl = _notebook("NB_CREATE_DDL.ipynb")
+    ids = [cell.get("id") for cell in ddl["cells"]]
+    at = ids.index("pmedgepy")
+    assert ids[at + 1:at + 5] == ["amcutmd", "amcutpy", "amdictdropmd", "amdictdroppy"]
+    cut = _amcut()
+    assert cut["FLOWS"] == ("PL_VV_TRANS_SLV_TO_ENR_15M", "PL_VV_TRANS_SLV_TO_GLD_30M", "PL_VV_TRANS_SLV_TO_GLD_1H")
+    assert cut["ENR"] == cut["FLOWS"][0] and cut["LEASE_MINUTES"] == 90
+    assert cut["BAK"] == "_bak_20261210"
+    assert cut["DICT_FQ"] == "lh_vv_silver.dbo.slv_ref_dictionary_amenities"
+    assert cut["WM_TARGETS"] == tuple(fq.rsplit(".", 1)[1] for fq in CUT_FQS)
+    assert tuple(cut["TABLE_COLS"]) == CUT_FQS
+    assert set(cut["OLD_NAMES"]) == set(CUT_FQS) | set(cut["DROP_ONLY"])
+    assert cut["DROP_ONLY"] == ("lh_vv_gold.dbo.gld_init_srv_poi_amenity",)
+    assert cut["ADD_COLS"] == {
+        "lh_vv_gold.dbo.gld_srv_poi_info": ("business_category_code", "STRING"),
+        "lh_vv_gold.dbo.gld_init_srv_poi_info": ("business_category_code", "STRING"),
+    }
+    for fq, cols in cut["TABLE_COLS"].items():
+        assert {name for name, _dtype in cols} != set(cut["OLD_NAMES"][fq]), fq
+    cell = _cell(ddl, "amcutpy")
+    code = _code(cell)
+    # Khoá: lấy theo FLOWS, khi NULL hoặc lease quá hạn (quy tắc lib); nhả trong finally.
+    assert "for pl in FLOWS:\n        held[pl] = _acquire(pl)" in code
+    assert "AND (lock_exec_id IS NULL OR {EXPIRED_SQL})" in code
+    assert 'EXPIRED_SQL = f"coalesce(lock_at < current_timestamp() - INTERVAL {LEASE_MINUTES} MINUTES, true)"' in code
+    assert "finally:\n    _release(held)" in code
+    assert code.rstrip().endswith("_release(held)")
+    # Thứ tự: kiểm tra -> sao lưu -> đổi cạnh -> xoá wm_e__ -> DROP/CREATE -> ALTER -> DROP_ONLY -> hậu kiểm.
+    main = code[code.index("held = {}"):]
+    order = [
+        'raise RuntimeError("Dừng trước khi ghi: "',
+        "_backup(fq)",
+        'spark.sql(f"UPDATE {CFG} SET is_active',
+        'spark.sql(f"DELETE FROM {WM} WHERE {WM_PREFIX_SQL}")',
+        'spark.sql(f"DROP TABLE {fq}")',
+        "spark.sql(_create_sql(fq, cols))",
+        'spark.sql(f"ALTER TABLE {fq} ADD COLUMNS',
+        "for fq in DROP_ONLY:\n        if _state",
+        "after = _snapshot(pairs)",
+    ]
+    positions = [main.index(token) for token in order]
+    assert positions == sorted(positions)
+    assert main.index("held[pl] = _acquire(pl)") < main.index('raise RuntimeError("Dừng trước khi ghi: "')
+    # Mỗi lệnh ghi bảng hoặc ctrl ngay sau _refresh() (trừ ghi manifest lên chính backup vừa tạo).
+    lines = code.splitlines()
+    writes = [i for i, line in enumerate(lines)
+              if re.search(r'spark\.sql\((f?"(CREATE TABLE|DROP TABLE|ALTER TABLE|DELETE FROM)|_create_sql)', line)
+              and "TBLPROPERTIES" not in line]
+    writes += [i for i, line in enumerate(lines) if 'spark.sql(f"UPDATE {CFG}' in line]
+    assert len(writes) == 7
+    for i in writes:
+        assert lines[i - 1].strip() == "_refresh()", lines[i]
+    # wm_e__ theo tiền tố chính xác, không LIKE; DROP chỉ hai chỗ trên bảng liệt kê.
+    assert "substr(watermark_id, 1, {len(p)}) = '{p}'" in code and 'f"wm_e__{t}__"' in code
+    assert "LIKE" not in code.upper().replace("UNLIKE", "")
+    assert code.count("DROP TABLE") == 2 and "IF EXISTS" not in code
+    for token in ("TRUNCATE", "RESTORE", "columnMapping", "INSERT INTO", "MERGE INTO", 'mode("overwrite")', "replaceWhere"):
+        assert token not in code, token
+    assert "WHERE pl_name = '{ENR}' AND ({pairs})" in code
+
+
+def _fn(code, name):
+    tree = ast.parse(code)
+    return next(ast.unparse(n) for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+
+
+def test_amcut_backup_manifest():
+    """GATE-001 (D-10): backup chụp đúng version, mang manifest; chỉ dùng khi manifest khớp; kiểm lại ngay trước DROP/ALTER."""
+    code = _code(_cell(_notebook("NB_CREATE_DDL.ipynb"), "amcutpy"))
+    cut = _exec_assigns(_cell(_notebook("NB_CREATE_DDL.ipynb"), "amcutpy"), {"BAK_KEYS"})
+    assert cut["BAK_KEYS"] == ("vv.bak.src_fq", "vv.bak.src_version", "vv.bak.schema_hash", "vv.bak.rows", "vv.bak.attempt")
+    backup = _fn(code, "_backup")
+    assert "VERSION AS OF {v}" in backup and "SET TBLPROPERTIES" in backup
+    assert backup.index("_refresh()") < backup.index("CREATE TABLE") < backup.index("SET TBLPROPERTIES")
+    issue = _fn(code, "_bak_issue")
+    for token in ("BAK_KEYS", "vv.bak.rows", "vv.bak.schema_hash", "vv.bak.src_version", "_version(fq)", "_schema_hash(fq)"):
+        assert token in issue, token
+    assert "hashlib.sha256" in _fn(code, "_schema_hash")
+    main = code[code.index("held = {}"):]
+    for token in ('spark.sql(f"DROP TABLE {fq}")', 'spark.sql(f"ALTER TABLE {fq} ADD COLUMNS'):
+        for at in [m.start() for m in re.finditer(re.escape(token), main)]:
+            assert main.rfind("_require_bak(fq)", 0, at) > main.rfind("for fq", 0, at), token
+    assert "_count(fq + BAK) != _count(fq)" not in code
+
+
+def test_amcut_lock_release_and_init_tables():
+    """GATE-002, GATE-003 (D-10)."""
+    code = _code(_cell(_notebook("NB_CREATE_DDL.ipynb"), "amcutpy"))
+    release = _fn(code, "_release")
+    assert "try:" in release and "except Exception" in release and "errors.append" in release
+    assert "lock_exec_id = '{LOCK}'" in release.split("left =", 1)[1] and "raise RuntimeError" in release
+    cut = _exec_assigns(_cell(_notebook("NB_CREATE_DDL.ipynb"), "amcutpy"), {"INFO_REQUIRED", "INIT_SET"})
+    assert cut["INFO_REQUIRED"] == "lh_vv_gold.dbo.gld_srv_poi_info"
+    assert cut["INIT_SET"] == ("lh_vv_gold.dbo.gld_init_srv_poi_info", "lh_vv_gold.dbo.gld_init_srv_poi_amenity")
+    assert "if not _exists(INFO_REQUIRED):" in code
+    assert "init_absent = all(not _exists(fq) and before[\"backups\"][fq] is None for fq in INIT_SET)" in code
+    assert "skipped" not in code and "bỏ qua ADD COLUMN" not in code
+    assert "not (fq in INIT_SET and init_absent)" in code
+
+
+def test_amcut_specs_equal_init_tables():
+    specs, namespace = _specs()
+    by_fq = {spec["fq"]: spec for spec in specs}
+    cut = _amcut()
+    env: dict = {}
+    cell = _cell(_notebook("NB_CREATE_DDL.ipynb"), "amcutpy")
+    tree = ast.parse(cell)
+    env["PROPS"] = cut["PROPS"]
+    exec(ast.unparse(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_create_sql"], type_ignores=[])), env)  # noqa: S102
+    assert cut["PROPS"] == PROPS
+    for fq, cols in _cut_init_cols().items():
+        assert by_fq[fq]["cols"] == cols, fq
+        assert env["_create_sql"](fq, [(name, dtype) for name, dtype, _c in cols]) == namespace["create_sql"](by_fq[fq])
+    assert cut["TABLE_COLS"]["lh_vv_gold.dbo.gld_srv_poi_amenity"][-1] == OWNER_COL
+    amen = [name for name, _dtype in cut["TABLE_COLS"]["lh_vv_silver.dbo.slv_poi_amenity"]]
+    assert amen == [name for name, _dtype in cut["TABLE_COLS"]["lh_vv_gold.dbo.gld_srv_poi_amenity"]][:-1]
+    for fq in ("lh_vv_silver.dbo.slv_poi_amenity", "lh_vv_gold.dbo.gld_srv_poi_amenity"):
+        not_null = [name for name, dtype in cut["TABLE_COLS"][fq] if "NOT NULL" in dtype]
+        assert not_null == ["poi_id", "enum_group_code", "enum_code", "lang"]
+    for fq in ("lh_vv_silver.dbo.slv_poi_entity_non_enrich", "lh_vv_gold.enr.gld_enr_poi_info"):
+        names = [name for name, _dtype in cut["TABLE_COLS"][fq]]
+        assert names[names.index("business_category") + 1] == "business_category_code"
+        for gone in ("business_category_vi", "category_group", "range_low_min", "range_high_min", "avg_range_min",
+                     "candidate_best_time_code", "canonical_candidate", "service_flag"):
+            assert gone not in names
+    info = [name for name, _dtype, _c in by_fq["lh_vv_gold.dbo.gld_srv_poi_info"]["cols"]]
+    assert info[info.index("cover_blob_url") + 1] == "business_category_code"
+
+
+def test_amdictdrop_cell_contract():
+    cell = _cell(_notebook("NB_CREATE_DDL.ipynb"), "amdictdroppy")
+    code = _code(cell)
+    env = _exec_assigns(cell, {"ENR", "WID", "BAK", "OLD_DICTS", "OLD_NAMES_T", "NEW_DICT", "CONSUMERS", "EDGE_POST",
+                               "BAK_KEYS", "LEASE_MINUTES", "CONSUMER_FQ"})
+    cut = _amcut()
+    assert env["ENR"] == cut["ENR"] and env["WID"] == f"wm_flow__{cut['ENR']}" and env["BAK"] == cut["BAK"]
+    assert env["EDGE_POST"] == tuple((src, trg, after) for src, trg, _before, after in cut["EDGE_SWITCH"])
+    assert env["OLD_DICTS"] == ("lh_vv_silver.dbo.ref_dictionary_amenities", "lh_vv_silver.dbo.ref_dictionary_place_type")
+    assert env["OLD_NAMES_T"] == tuple(fq.rsplit(".", 1)[1] for fq in env["OLD_DICTS"])
+    assert env["NEW_DICT"] == cut["DICT_FQ"].rsplit(".", 1)[1]
+    assert env["CONSUMERS"] == ("slv_poi_entity_non_enrich", "slv_poi_amenity")
+    assert set(env["CONSUMER_FQ"].values()) <= set(cut["TABLE_COLS"])
+    assert env["BAK_KEYS"] == _exec_assigns(_cell(_notebook("NB_CREATE_DDL.ipynb"), "amcutpy"), {"BAK_KEYS"})["BAK_KEYS"]
+    assert env["LEASE_MINUTES"] == 90 and "AND (lock_exec_id IS NULL OR {EXPIRED_SQL})" in code
+    order = [
+        "AND (lock_exec_id IS NULL OR {EXPIRED_SQL})",
+        "try:",
+        "_post_cutover_runs(trg)",
+        'raise RuntimeError("Dừng trước khi ghi: "',
+        'spark.sql(f"CREATE TABLE {fq}{BAK} AS SELECT * FROM {fq} VERSION AS OF {v}")',
+        "SET TBLPROPERTIES",
+        'spark.sql(f"DROP TABLE {fq}")',
+        "finally:",
+    ]
+    main = code[code.index("prev = spark.sql"):]
+    positions = [main.index(token) for token in order]
+    assert positions == sorted(positions)
+    lines = code.splitlines()
+    for i, line in enumerate(lines):
+        if 'spark.sql(f"CREATE TABLE' in line or 'spark.sql(f"DROP TABLE' in line:
+            assert lines[i - 1].strip() == "_refresh()", line
+    assert code.count("DROP TABLE") == 1 and "for fq in OLD_DICTS:" in code
+    assert main.rfind("_bak_issue(fq)", 0, main.index('spark.sql(f"DROP TABLE {fq}")')) > main.index("SET TBLPROPERTIES")
+    assert "_release(prev[\"status\"])" in code[code.index("finally:"):]
+    for token in ("TRUNCATE", "DELETE FROM", "UPDATE {CFG}", "INSERT INTO", "MERGE INTO", "LIKE"):
+        assert token not in code, token
+    assert code.count("ALTER TABLE") == 1 and "ALTER TABLE {fq}{BAK} SET TBLPROPERTIES" in code
+
+
+def test_amdictdrop_checks_every_post_cutover_success():
+    """GATE-005 (D-10): không chọn "lần cuối" theo ended_at; mọi SUCCESS sau khi tạo bảng consumer mới phải đọc từ điển mới."""
+    code = _code(_cell(_notebook("NB_CREATE_DDL.ipynb"), "amdictdroppy"))
+    runs = _fn(code, "_post_cutover_runs")
+    assert "DESCRIBE HISTORY {CONSUMER_FQ[trg]}" in runs and "F.col('version').asc()" in runs
+    assert "F.col('status') == 'SUCCESS'" in runs and "F.col('started_at') > F.lit(first['timestamp'])" in runs
+    assert "LIMIT" not in runs and "ended_at" not in code
+    # GATE-101: lệnh Delta DESCRIBE HISTORY không được nằm trong subquery hay so với TIMESTAMP literal tự định dạng.
+    assert not re.search(r"FROM\s*\(\s*DESCRIBE", code, re.I)
+    assert "TIMESTAMP '" not in code
+    assert "if not rows:" in code and "if bad:" in code
+    release = _fn(code, "_release")
+    assert "except Exception" in release and "raise RuntimeError" in release
+
+
+def test_no_consumer_reads_old_dictionaries():
+    for name in CONSUMER_NOTEBOOKS:
+        for cell in _notebook(name)["cells"]:
+            assert not OLD_DICT_RE.search(_text(cell)), (name, cell.get("id"))
+    for name in ("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "NB_SLV_POI_AMENITY.ipynb"):
+        text = "\n".join(_text(cell) for cell in _notebook(name)["cells"] if cell["cell_type"] == "code")
+        assert "slv_ref_dictionary_amenities" in text, name

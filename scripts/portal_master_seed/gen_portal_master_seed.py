@@ -441,14 +441,44 @@ def collect_place_maps(gg: dict, values: list[AmenityValue]) -> list[MapRow]:
     return rows
 
 
+# 20261210-amenity-consumer-cutover (D-09): NB_SLV_POI_AMENITY không còn tập khớp ghim cứng (D-43).
+# Bản chụp nguyên văn TYPE_MATCH và JSON_MATCH của cell d1amenmatch tại commit 04a827c; seed sinh ra không đổi.
+PINNED_MATCH_SOURCE = """\
+TYPE_MATCH = frozenset({
+    ("accommodation", "general_amenities", "swimming_pool"),
+    ("accommodation", "general_amenities", "hot_spring"),
+    ("accommodation", "general_amenities", "sauna"),
+    ("accommodation", "general_amenities", "garden"),
+    ("accommodation", "general_amenities", "botanical_garden"),
+    ("accommodation", "general_amenities", "meeting_rooms"),
+    ("f_n_b", "specialty_tags", "food_stand"),
+    ("f_n_b", "specialty_tags", "street_food_gathering"),
+    ("f_n_b", "specialty_tags", "seafood_restaurant"),
+    ("f_n_b", "specialty_tags", "oyster_bar_restaurant"),
+    ("f_n_b", "specialty_tags", "steakhouse"),
+    ("f_n_b", "specialty_tags", "bakery"),
+    ("f_n_b", "specialty_tags", "pastry_shop"),
+    ("f_n_b", "specialty_tags", "cake_shop"),
+})
+JSON_MATCH = frozenset({
+    ("accommodation", "general_amenities", "json_type in ('vietnamese_restaurant', 'chinese_restaurant', 'japanese_restaurant', 'korean_restaurant', 'thai_restaurant', 'french_restaurant', 'italian_restaurant', 'pizza_restaurant', 'american_restaurant', 'european_restaurant', 'british_restaurant', 'german_restaurant', 'spanish_restaurant', 'greek_restaurant', 'steak_house', 'portuguese_restaurant', 'austrian_restaurant', 'bavarian_restaurant', 'belgian_restaurant', 'danish_restaurant', 'dutch_restaurant', 'scandinavian_restaurant', 'swiss_restaurant', 'polish_restaurant', 'romanian_restaurant', 'russian_restaurant', 'ukrainian_restaurant', 'croatian_restaurant', 'czech_restaurant', 'hungarian_restaurant', 'australian_restaurant', 'californian_restaurant', 'tex_mex_restaurant', 'fish_and_chips_restaurant', 'basque_restaurant', 'irish_restaurant', 'soul_food_restaurant', 'southwestern_us_restaurant', 'eastern_european_restaurant', 'indian_restaurant', 'north_indian_restaurant', 'south_indian_restaurant', 'indonesian_restaurant', 'malaysian_restaurant', 'filipino_restaurant', 'cambodian_restaurant', 'burmese_restaurant', 'tibetan_restaurant', 'taiwanese_restaurant', 'afghani_restaurant', 'african_restaurant', 'ethiopian_restaurant', 'moroccan_restaurant', 'lebanese_restaurant', 'israeli_restaurant', 'persian_restaurant', 'turkish_restaurant', 'middle_eastern_restaurant', 'mediterranean_restaurant', 'mexican_restaurant', 'latin_american_restaurant', 'south_american_restaurant', 'brazilian_restaurant', 'argentinian_restaurant', 'colombian_restaurant', 'chilean_restaurant', 'peruvian_restaurant', 'cuban_restaurant', 'caribbean_restaurant', 'hawaiian_restaurant', 'asian_restaurant', 'asian_fusion_restaurant', 'mongolian_barbecue_restaurant', 'pakistani_restaurant', 'bangladeshi_restaurant', 'sri_lankan_restaurant', 'fusion_restaurant', 'bistro', 'bakery', 'cake_shop', 'pastry_shop', 'dessert_restaurant', 'dessert_shop', 'donut_shop', 'ice_cream_shop', 'confectionery', 'chocolate_shop', 'bar', 'pub', 'night_club', 'cocktail_bar', 'wine_bar', 'lounge_bar', 'sports_bar', 'hookah_bar', 'irish_pub', 'beer_garden', 'karaoke', 'fast_food_restaurant', 'meal_takeaway', 'sandwich_shop', 'deli', 'snack_bar', 'burrito_restaurant', 'taco_restaurant', 'chicken_restaurant', 'kebab_shop', 'gyro_restaurant', 'shawarma_restaurant', 'hamburger_restaurant', 'vegan_restaurant', 'vegetarian_restaurant', 'seafood_restaurant', 'oyster_bar_restaurant', 'coffee_shop', 'cafe', 'coffee_roastery', 'coffee_stand', 'tea_house', 'juice_shop', 'hot_pot_restaurant', 'barbecue_restaurant', 'bar_and_grill', 'korean_barbecue_restaurant', 'noodle_shop', 'ramen_restaurant', 'chinese_noodle_restaurant', 'fine_dining_restaurant', 'buffet_restaurant', 'brunch_restaurant', 'breakfast_restaurant', 'halal_restaurant', 'gastropub', 'brewpub', 'brewery', 'winery', 'restaurant', 'food_court', 'cafeteria', 'diner')"),
+    ("accommodation", "general_amenities", "json_type in ('bar', 'pub', 'night_club', 'cocktail_bar', 'wine_bar', 'lounge_bar', 'sports_bar', 'hookah_bar', 'irish_pub', 'beer_garden', 'karaoke')"),
+    ("accommodation", "general_amenities", "json_type in ('spa', 'day_spa', 'wellness_center', 'massage', 'skin_care_clinic', 'acupuncture_clinic', 'ayurvedic_clinic', 'hair_salon', 'hair_care', 'nail_salon', 'beauty_salon', 'barber_shop')"),
+    ("accommodation", "general_amenities", "json_type in ('gym', 'fitness_center', 'sports_club', 'recreation_center', 'yoga_studio', 'pilates_studio')"),
+    ("accommodation", "general_amenities", "json_type = 'electric_vehicle_charging_station'"),
+    ("attraction", "facilities_and_services", "json_type in ('historical_landmark', 'archaeological_site', 'ruins', 'castle', 'palace', 'monument', 'sculpture', 'lighthouse')"),
+    ("attraction", "facilities_and_services", "json_type = 'art_gallery'"),
+    ("attraction", "facilities_and_services", "json_type = 'planetarium'"),
+    ("attraction", "facilities_and_services", "json_type in ('church', 'hindu_temple', 'mosque', 'synagogue', 'buddhist_temple', 'place_of_worship')"),
+    ("attraction", "facilities_and_services", "json_type in ('restaurant', 'cafe', 'coffee_shop')"),
+    ("attraction", "facilities_and_services", "json_type = 'gift_shop'"),
+    ("f_n_b", "specialty_tags", "json_type in ('bar', 'pub', 'night_club', 'cocktail_bar', 'wine_bar', 'lounge_bar', 'sports_bar', 'hookah_bar', 'irish_pub', 'beer_garden', 'karaoke')"),
+})
+"""
+
+
 def _notebook_source(root: Path) -> str:
-    path = root / "notebooks" / "NB_SLV_POI_AMENITY.ipynb"
-    notebook = json.loads(path.read_text(encoding="utf-8"))
-    for cell in notebook["cells"]:
-        text = "".join(cell.get("source", []))
-        if "TYPE_MATCH = frozenset" in text:
-            return text
-    raise ValueError("Không thấy TYPE_MATCH trong NB_SLV_POI_AMENITY")
+    return PINNED_MATCH_SOURCE
 
 
 def _frozenset_body(source: str, name: str) -> str:

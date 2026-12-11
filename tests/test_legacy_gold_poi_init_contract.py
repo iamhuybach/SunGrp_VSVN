@@ -91,21 +91,22 @@ def test_legacy_upsert_updates_only_legacy_rows():
     assert "WHEN NOT MATCHED THEN INSERT" in sql
     assert "t.`poi_name` = s.`poi_name`" in update
     assert "created_at" not in update
-    assert "deleted_at" not in update
+    # D-12: deleted_at chỉ được đặt NULL (hồi sinh dòng LEGACY_INIT đã xoá mềm), không chép từ nguồn.
+    assert "t.`deleted_at` = s.`deleted_at`" not in update and "t.`deleted_at` = NULL" in update
     assert "load_origin" not in update
     plain = namespace["legacy_upsert_sql"](
         "sgr_visitvn_dev.lh_vv_gold.dbo.t", "v", ["poi_id", "row_hash", "load_origin"], ("poi_id",))
     claimed = namespace["legacy_upsert_sql"](
         "sgr_visitvn_dev.lh_vv_gold.dbo.t", "v", ["poi_id", "row_hash", "load_origin"], ("poi_id",), True)
     assert "load_origin IS NULL" not in plain
-    assert "t.`load_origin` IS NULL AND t.`row_hash` = s.`row_hash`" in claimed
+    assert "t.`load_origin` IS NULL AND t.`deleted_at` IS NULL AND t.`row_hash` = s.`row_hash`" in claimed
     assert "t.`load_origin` = 'LEGACY_INIT'" in claimed
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert '"info", "info", True, keep_cols=("destination_id",))' in main
     assert '"multi_lang", True)' in main
     assert 'display["experiences"].alias("experience")' in main
     assert '"media", "media", True, True)' in main
-    assert 'MEDIA_FQ = f"{TARGET_WS}.lh_vv_gold.dbo.gld_srv_poi_media_gallery"' in _cell(
+    assert 'MEDIA_FQ = f"{TARGET_WS}.lh_vv_gold.dbo.{PREFIX}srv_poi_media_gallery"' in _cell(
         _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpconst")
 
 
@@ -122,13 +123,15 @@ def test_init_target_workspace_param():
     constants = _cell(notebook, "lgpconst")
     assert 'p_target_ws = ""' in _cell(notebook, "lgpparams")
     assert "sgr_visitvn_dev" not in constants
-    assert 'OLD = "sgr_visitvn_prd_batch.lh_vv_gold.dbo"' in constants
+    # D-12: nguồn theo p_scope; prd_batch là nguồn ưu tiên của luồng gld.
+    assert 'PRD_WS = "sgr_visitvn_prd_batch"' in constants
+    assert 'OLD_OF = {ws: f"{ws}.lh_vv_gold.dbo" for ws in SOURCES}' in constants
     for name in ("MAP_FQ", "INFO_FQ", "ML_FQ", "REV_FQ", "AMENITY_FQ", "MEDIA_FQ", "DICT_FQ"):
         assert f'{name} = f"{{TARGET_WS}}.' in constants
     main = _cell(notebook, "lgpmain")
     assert "sgr_visitvn_dev" not in main
     assert "_workspace_name() != TARGET_WS" in main
-    assert 'fq.startswith(TARGET_WS + ".")' in main
+    assert "if fq not in TARGETS:" in main
     assert 'F.col("_s_legacy_poi_id").isNotNull()' in main
     assert "LEGACY_INIT:{EXEC}" in main
     assert "isinstance(raw, dict)" in main
@@ -162,11 +165,16 @@ def test_amenity_enum_values_and_dictionary_join():
     assert namespace["amenity_enum_values"](flag) == ["true\x1fparkingOptions.freeStreetParking"]
     assert namespace["amenity_enum_values"]("{") == []
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
-    assert "ref_dictionary_amenities" in _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpconst")
-    assert 'F.col("e._token") == F.col("d._en")' in main
-    assert 'F.col("e._path") == F.col("d._raw")' in main
-    assert 'F.lower(F.trim(F.col("e.business_sector"))) == F.col("d._sector")' in main
-    assert '"amenity", "amenity", True)' in main
+    const = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpconst")
+    assert 'lh_vv_silver.dbo.slv_ref_dictionary_amenities"' in const
+    assert ".ref_dictionary_amenities" not in const
+    # 20261210-amenity-consumer-cutover Appendix C: raw / label / flag trên dòng is_category = false.
+    assert '~F.col("is_category")' in main
+    assert '(tok == F.col("d._raw"))' in main
+    assert 'F.col("d.lang").isin("en", "vi") & (tok == F.col("d._label"))' in main
+    assert r'F.element_at(F.split(path, "\\."), -1) == F.col("d._raw")' in main
+    assert '(F.lower(F.trim(F.col("e.business_sector"))) == F.col("d._sector"))' in main
+    assert '("poi_id", "enum_group_code", "enum_code", "lang"), "amenity", "amenity", True)' in main
 
 
 def _hours_span(text: str) -> str:
@@ -305,7 +313,8 @@ def test_init_ml_poi_name_per_lang():
     assert 'F.col("_pm_name").alias("poi_name")' in main
     assert "ml_src = picked.dropDuplicates()" in main
     assert "name_conflict_n" not in main
-    assert "chạy lgpnamepy của NB_CREATE_DDL trước" in main
+    assert 'ddl_hint("lgpnamepy")' in main
+    assert 'return f"chạy {cell} của NB_CREATE_DDL trước"' in _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpconst")
 
 
 def test_poi_name_ddl_cell_contract():
@@ -326,8 +335,8 @@ def test_init_enriched_pins_and_types():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert '"ai_enriched_poi"' in main
     assert "AI_TYPES" in main and "local_tips_or_neighborhood" in main
-    assert main.index("AI_TYPES") < main.index('EXEC = "lgp-"')
-    assert "chạy oldpricepy của NB_CREATE_DDL trước" in main
+    assert main.index("AI_TYPES") < main.index('EXEC = (')
+    assert 'ddl_hint("oldpricepy")' in main
 
 
 def test_init_enriched_metrics_no_stop():
@@ -370,8 +379,9 @@ def test_init_destination_unchanged_guard():
     assert 'if p_mode == "RUN" and summary["info"]["destination_changed_n"] > 0:' not in main
     assert 'keep_cols=("destination_id",)' in main
     assert "pin không khớp map đã ghi" not in main
-    assert 'write_insert_only(MAP_FQ, map_src, ("legacy_poi_id",), "map", "map")' in main
-    assert "map_rows = stored.unionByName(fresh_only" in main
+    # D-12: map ghi theo nguồn (map_sync_sql); dòng lệch ghi lại, dòng mất nguồn xoá cứng.
+    assert 'write_insert_only(MAP_FQ, map_src.select(*id_cols), ("legacy_poi_id",), "map", "map", map_sync=True)' in main
+    assert "map_rows = map_src.select(*id_cols)" in main
     source = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
     namespace = {"quote_name": lambda fq: fq}
     exec(_func(source, "legacy_upsert_sql"), namespace)  # noqa: S102
@@ -389,7 +399,7 @@ def test_init_destination_unchanged_guard():
 def test_init_ml_review_summary():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert '"ref_review_summary": "string"' in main
-    assert main.index("chạy srvmlrevpy của NB_CREATE_DDL trước") < main.index('EXEC = "lgp-"')
+    assert main.index('ddl_hint("srvmlrevpy")') < main.index('EXEC = (')
     rs = main.split("rs = (ai.join", 1)[1].split("if ml_src.count() != n_ml:", 1)[0]
     assert '.where("review_summary IS NOT NULL").dropDuplicates()' in rs
     assert 'F.when(F.trim(F.col("_rs")) != ""' in rs
@@ -426,7 +436,7 @@ def test_init_vi_key_losers_left_out():
     assert lost in main
     assert main.index(lost) < main.index('stage = "destination"')
     assert main.count("map_rows.where(\"poi_id_status = 'OK'\")") == 1
-    assert 'write_insert_only(MAP_FQ, map_src,' in main
+    assert 'write_insert_only(MAP_FQ, map_src.select(*id_cols),' in main
 
 
 def test_init_no_conflict_branches():
@@ -465,7 +475,8 @@ def test_init_media_one_row_is_cover():
 
 def test_init_amenity_label_drop_full_key():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
-    assert 'F.struct("amenity", "amenity_en", "amenity_vi")).over(am_w)' in main
+    assert 'am_key = ["poi_id", "enum_group_code", "enum_code", "lang"]' in main
+    assert 'F.struct("business_sector", "amenity_group", "enum_label")).over(am_w)' in main
     assert '"label_drop_n"' in main
     assert "single_payload(hit" not in main
 
@@ -473,4 +484,25 @@ def test_init_amenity_label_drop_full_key():
 def test_init_dup_key_reported_every_target():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert main.count('"dup_key_n"') >= 5
+
+
+def _all_code(name: str) -> str:
+    return "\n".join("".join(c["source"]) for c in _notebook(name)["cells"] if c["cell_type"] == "code")
+
+
+def test_legacy_category_code_other_fallback_d11():
+    """D-07 + D-11 (A1): `other` là ngành fallback được nhận; ngành ngoài từ điển khác vẫn dừng RUN; không alias, giữ nhãn."""
+    for name in ("NB_SETUP_LEGACY_GOLD_POI.ipynb",):
+        code = _all_code(name)
+        assert 'LEGACY_FALLBACK_SECTORS = ("other",)' in code
+        # tour & activities sửa ở dữ liệu nguồn: không ánh xạ nhãn ngành trong code.
+        assert "LEGACY_SECTOR_ALIAS" not in code and "sector_alias_n" not in code
+        assert 'sector_norm = F.lower(F.trim("business_sector"))' in code
+        assert '.otherwise(F.coalesce(F.col("_code"), F.col("_sector_norm"))))' in code
+        assert '.where(~F.col("_sector").isin(*LEGACY_FALLBACK_SECTORS))' in code
+        assert '"sector_fallback_n"' in code
+        assert 'if p_mode == "RUN" and summary["info"]["category_code"]["sector_not_in_dict"]:' in code
+        assert 'info_src = info_src.drop("_sector_norm")' in code
+        # A1: nhãn business_category cũ không bị ghi đè.
+        assert 'withColumn("business_category"' not in code
 

@@ -25,6 +25,9 @@
 -- DB đã có apps.srv_poi_legacy_id_map trước 20261201-practical-info-echo-input-id và thiếu lang: chạy tay
 --   ALTER TABLE apps.srv_poi_legacy_id_map ADD COLUMN lang text, ADD COLUMN legacy_ingestion_source text, ADD COLUMN source_id text, ADD COLUMN source_name text;
 --   ADD COLUMN đặt cột ở cuối bảng: thứ tự vật lý khác CREATE TABLE dưới đây. Nạp dữ liệu phải theo tên cột.
+-- DB đã có bảng trước 20261210-amenity-consumer-cutover: chỉ chạy trong cửa sổ phát hành API của task poi-amenity-api-enum-fields, theo runtime-runbook.md của task cutover, sau khi có cấu hình Copy Job và danh sách đối tượng phụ thuộc (P02 A, C). Một transaction:
+--   ALTER TABLE apps.srv_poi_info ADD COLUMN business_category_code text;
+--   apps.srv_poi_amenity đổi khóa (poi_id, enum_group_code, enum_code, lang): sao lưu bảng trước, DROP đối tượng phụ thuộc, DROP TABLE apps.srv_poi_amenity, chạy đúng khối CREATE TABLE apps.srv_poi_amenity dưới đây, tạo lại đối tượng phụ thuộc.
 
 BEGIN;
 
@@ -61,6 +64,7 @@ CREATE TABLE apps.srv_poi_info (
     review_count integer,
     cover_id text,
     cover_blob_url text,
+    business_category_code text,
     row_hash text,
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
@@ -89,19 +93,18 @@ CREATE TABLE apps.srv_poi_multi_lang (
 
 CREATE TABLE apps.srv_poi_amenity (
     poi_id text NOT NULL,
-    business_sector text NOT NULL,
-    amenity_group text NOT NULL,
-    amenity_raw text NOT NULL,
-    amenity text,
-    amenity_en text,
-    amenity_vi text,
-    service_flags text,
+    business_sector text,
+    enum_group_code text NOT NULL,
+    enum_code text NOT NULL,
+    lang text NOT NULL,
+    amenity_group text,
+    enum_label text,
     row_hash text,
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
     deleted_at timestamp without time zone,
     ingestion_ts timestamp without time zone,
-    PRIMARY KEY (poi_id, business_sector, amenity_group, amenity_raw)
+    PRIMARY KEY (poi_id, enum_group_code, enum_code, lang)
 );
 
 CREATE TABLE apps.srv_poi_media_gallery (
