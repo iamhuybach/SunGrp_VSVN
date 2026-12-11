@@ -28,9 +28,12 @@ Lakehouse.schema: `lh_vv_gold.dbo`.
 - `is_active` (D-1): `true` mọi dòng build trả. Dòng đã xoá mềm trước khi có cột (không còn trong build) giữ NULL. Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống (cập nhật toàn bộ một lần).
 - `price_level`, `price_min`, `price_max`: LEFT JOIN 1-1 `slv_3p_poi_price` theo `poi_id`, mọi nguồn, không lọc `source_name`. Không có dòng thì null. Hơn một dòng cùng `poi_id` thì dừng, không chọn dòng. Giữ kiểu nguồn `int` và `decimal(18,2)`, có type guard. Metric `price_matched`. Không thuộc `required_inputs`.
 - `old_address`, `price_level`, `price_min`, `price_max` chỉ ở gold. PostgreSQL và API không có các cột này, cùng `story` và `local_tips` của `gld_srv_poi_multi_lang`. Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống.
-- `business_category_code` (20261210-amenity-consumer-cutover): 1-1 từ `slv_poi_entity_non_enrich.business_category_code`, mọi nguồn. `ENT_COLS` nối cột này ở cuối (không chèn, vì `ENT_COLS[:5]` dùng theo vị trí); `OUT_COLS` đặt sau `cover_blob_url`. Cột thêm bằng `ADD COLUMN` (`NB_CREATE_DDL` cell `amcutpy`), nên vật lý nằm cuối bảng (sau `load_origin`); mọi lần nạp theo tên cột. Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống. Dòng `LEGACY_INIT` lấy mã theo AD-9 option A (D-07) của `NB_SETUP_LEGACY_GOLD_POI`. PostgreSQL `apps.srv_poi_info.business_category_code text` chỉ thêm ở Phase B, cùng bản phát hành API của task T3.
-- `business_category` theo D-92/D-97 của entity: khớp place type thì `enum_label` (`lang = en`) của dòng từ điển `is_category = true`; không khớp thì nhãn ngành D-97 (`min(business_sector)` theo `business_sector_code`, `lang = en`), không có nhãn thì `other` (google) hoặc `business_sector` (partner). `business_category_code` không khớp thì bằng `business_sector`.
-- `ENTITY_OUT_COLS` theo `OUT_COLS` mới của entity: bỏ `business_category_vi`, `category_group`, `range_low_min`, `range_high_min`, `avg_range_min`, `candidate_best_time_code`, `canonical_candidate`; thêm `business_category_code` sau `business_category`. `FROM_ENTITY` không đổi (`full_address`, `ward`, `city`, `lat`, `lng`).
+- `business_sector` và `business_category` là mã, không phải nhãn (20261211-d13-label-code-contract, thay ghi chú `business_category_code` của 20261210-amenity-consumer-cutover). Nhãn theo `lang` nằm ở `gld_srv_poi_multi_lang.business_sector_label` / `business_category_label`.
+  - Dòng node: `business_sector` = entity `business_sector` (đã là mã từ điển hoặc `other`, D-07). `business_category` = entity `business_category_code` (D-92/D-97: mã place type khớp; không khớp thì bằng mã ngành). `ENT_COLS[4]` = `business_category_code` alias `business_category`; không còn cột `business_category_code` cuối `ENT_COLS`/`OUT_COLS`.
+  - Dòng `LEGACY_INIT` (`NB_SETUP_LEGACY_GOLD_POI`): `business_category` = mã tính theo AD-9 option A (D-07 task cutover) rồi bỏ cột mã. `business_sector` = `lower(trim(poi_master.business_sector))` của dòng được chọn, rỗng thì NULL (A-3, D-10), cùng chuẩn hoá tra D-07 dùng, nên `info.business_sector` và `amenity.business_sector` cùng mã từ điển. PLAN báo `summary.info.category_code.sector_normalized_n`.
+  - Không bảng gold info, `gld_init_srv_poi_info`, `OUT_COLS`, đầu ra legacy hay `apps.srv_poi_info` nào có cột `business_category_code`. Bảng đích còn cột này thì node và legacy dừng: chạy `d13py` của `NB_CREATE_DDL` (sao lưu `_bak_20261211`, tạo lại bảng, `business_category` ← `business_category_code` cũ). `row_hash` cũ được giữ, nên lần chạy kế tiếp tính lại mọi dòng đúng một lần.
+  - PostgreSQL: Phase B `ALTER TABLE apps.srv_poi_info DROP COLUMN IF EXISTS business_category_code`; `apps.srv_poi_info.business_category` đổi từ nhãn sang mã ở chu kỳ Copy Job đầu tiên, nên API mới (T3) phải deploy trước khi bật Copy Job.
+- `ENTITY_OUT_COLS` theo `OUT_COLS` mới của entity: bỏ `business_category_vi`, `category_group`, `range_low_min`, `range_high_min`, `avg_range_min`, `candidate_best_time_code`, `canonical_candidate`; thêm `business_category_code` sau `business_category`. `ENTITY_OUT_COLS` vẫn chép entity, nên vẫn có `business_category_code`. `FROM_ENTITY` không đổi (`full_address`, `ward`, `city`, `lat`, `lng`).
 
 ### 1.6 Grain và địa chỉ đã chốt — 20261116-enr-lang-destination-from-bronze
 
@@ -49,8 +52,8 @@ Người dùng chốt ngày 2026-11-16. §1.1 và §1.2 theo notebook sau task n
 | slv_poi_entity_non_enrich.poi_id | string | transform 1-1 | poi_id |
 | slv_poi_entity_non_enrich.poi_name | string | transform 1-1 | poi_name |
 | slv_poi_entity_non_enrich.source_name | string | transform 1-1 | source_name |
-| slv_poi_entity_non_enrich.business_sector | string | transform 1-1 | business_sector |
-| slv_poi_entity_non_enrich.business_category | string | transform 1-1 | business_category |
+| slv_poi_entity_non_enrich.business_sector | string | transform 1-1 (mã ngành). Legacy: lower(trim(poi_master.business_sector)), rỗng thì null | business_sector |
+| slv_poi_entity_non_enrich.business_category_code | string | transform 1-1 (mã loại, không phải nhãn). Legacy: mã AD-9 option A | business_category |
 | slv_poi_entity_non_enrich.types_json | string | transform 1-1 | subcategory_tags |
 | slv_enr_poi_destination.destination_id | string | partner chưa có dòng destination: null; còn lại transform 1-1. Giá trị là strapi_document_id theo silver | destination_id |
 | slv_enr_poi_destination.destination_name | string | partner chưa có dòng destination: null; còn lại chuỗi JSON mảng, cùng thứ tự, kể cả null | destination_name |
@@ -82,7 +85,6 @@ Người dùng chốt ngày 2026-11-16. §1.1 và §1.2 theo notebook sau task n
 | slv_3p_poi_price.price_max | decimal(18,2) | Chỉ gold. LEFT JOIN theo poi_id, mọi nguồn; không có dòng thì null; hơn một dòng thì dừng | price_max |
 | slv_poi_media_info.media_id | string | LEFT JOIN dòng is_cover = true cùng poi_id; không có dòng thì null | cover_id |
 | slv_poi_media_info.blob_url | string | cùng dòng cover với cover_id, transform 1-1; không có dòng thì null | cover_blob_url |
-| slv_poi_entity_non_enrich.business_category_code | string | transform 1-1 | business_category_code |
 | | timestamp | field hệ thống | created_at |
 | | timestamp | field hệ thống | updated_at |
 

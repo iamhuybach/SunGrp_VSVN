@@ -1,0 +1,149 @@
+# Verification 2026-12-11 10:45:11 — FAIL
+Files (20): docs/context/mapping_gld_srv_poi_amenity.md, docs/context/mapping_gld_srv_poi_info.md, docs/context/mapping_gld_srv_poi_multi_lang.md, notebooks/NB_CREATE_DDL.ipynb, notebooks/NB_GLD_SRV_POI_AMENITY.ipynb, notebooks/NB_GLD_SRV_POI_INFO.ipynb, notebooks/NB_GLD_SRV_POI_MULTI_LANG.ipynb, notebooks/NB_SETUP_GLD_INIT_DDL.ipynb, notebooks/NB_SETUP_INITIAL_DDL.ipynb, notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb, notebooks/NB_SETUP_POI_AMENITY.ipynb, notebooks/NB_SLV_POI_AMENITY.ipynb, sql/postgres/gld_srv_serve.pg.sql, tests/test_gld_init_legacy_poi_sandbox_contract.py, tests/test_gld_srv_poi_contract.py, tests/test_initial_ddl_contract.py, tests/test_legacy_gold_poi_init_contract.py, tests/test_poi_amenity_contract.py, tests/test_poi_media_amenity_contract.py, tests/test_srv_poi_serving_contract.py
+
+## ruff: FAIL
+B905 `zip()` without an explicit `strict=` parameter
+    --> tests\test_gld_srv_poi_contract.py:1011:36
+     |
+1009 |         select = d13["fill_select"](new, fill)
+1010 |         assert len(select) == len(new)
+1011 |         for (name, dtype), expr in zip(new, select):
+     |                                    ^^^^^^^^^^^^^^^^
+1012 |             src = fill.get(name, name)
+1013 |             if src is None:
+     |
+help: Add explicit value for parameter `strict=`
+
+Found 1 error.
+No fixes available (1 hidden fix can be enabled with the `--unsafe-fixes` option).
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: PASS
+All Finished!
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 38%]
+........................................................................ [ 51%]
+........................................................................ [ 64%]
+........................................................................ [ 76%]
+........................................................................ [ 89%]
+..........................................................               [100%]
+562 passed in 8.03s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+
+# Verification 2026-12-11 10:45:25 — PASS
+Files (20): docs/context/mapping_gld_srv_poi_amenity.md, docs/context/mapping_gld_srv_poi_info.md, docs/context/mapping_gld_srv_poi_multi_lang.md, notebooks/NB_CREATE_DDL.ipynb, notebooks/NB_GLD_SRV_POI_AMENITY.ipynb, notebooks/NB_GLD_SRV_POI_INFO.ipynb, notebooks/NB_GLD_SRV_POI_MULTI_LANG.ipynb, notebooks/NB_SETUP_GLD_INIT_DDL.ipynb, notebooks/NB_SETUP_INITIAL_DDL.ipynb, notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb, notebooks/NB_SETUP_POI_AMENITY.ipynb, notebooks/NB_SLV_POI_AMENITY.ipynb, sql/postgres/gld_srv_serve.pg.sql, tests/test_gld_init_legacy_poi_sandbox_contract.py, tests/test_gld_srv_poi_contract.py, tests/test_initial_ddl_contract.py, tests/test_legacy_gold_poi_init_contract.py, tests/test_poi_amenity_contract.py, tests/test_poi_media_amenity_contract.py, tests/test_srv_poi_serving_contract.py
+
+## ruff: PASS
+All checks passed!
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: PASS
+All Finished!
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 38%]
+........................................................................ [ 51%]
+........................................................................ [ 64%]
+........................................................................ [ 76%]
+........................................................................ [ 89%]
+..........................................................               [100%]
+562 passed in 8.30s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+
+# Verification 2026-12-11 10:45:41 — PASS
+Files (20): docs/context/mapping_gld_srv_poi_amenity.md, docs/context/mapping_gld_srv_poi_info.md, docs/context/mapping_gld_srv_poi_multi_lang.md, notebooks/NB_CREATE_DDL.ipynb, notebooks/NB_GLD_SRV_POI_AMENITY.ipynb, notebooks/NB_GLD_SRV_POI_INFO.ipynb, notebooks/NB_GLD_SRV_POI_MULTI_LANG.ipynb, notebooks/NB_SETUP_GLD_INIT_DDL.ipynb, notebooks/NB_SETUP_INITIAL_DDL.ipynb, notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb, notebooks/NB_SETUP_POI_AMENITY.ipynb, notebooks/NB_SLV_POI_AMENITY.ipynb, sql/postgres/gld_srv_serve.pg.sql, tests/test_gld_init_legacy_poi_sandbox_contract.py, tests/test_gld_srv_poi_contract.py, tests/test_initial_ddl_contract.py, tests/test_legacy_gold_poi_init_contract.py, tests/test_poi_amenity_contract.py, tests/test_poi_media_amenity_contract.py, tests/test_srv_poi_serving_contract.py
+
+## ruff: PASS
+All checks passed!
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: PASS
+All Finished!
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 38%]
+........................................................................ [ 51%]
+........................................................................ [ 64%]
+........................................................................ [ 76%]
+........................................................................ [ 89%]
+..........................................................               [100%]
+562 passed in 8.34s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+
+# Verification 2026-12-11 11:05:28 — PASS
+Files (20): docs/context/mapping_gld_srv_poi_amenity.md, docs/context/mapping_gld_srv_poi_info.md, docs/context/mapping_gld_srv_poi_multi_lang.md, notebooks/NB_CREATE_DDL.ipynb, notebooks/NB_GLD_SRV_POI_AMENITY.ipynb, notebooks/NB_GLD_SRV_POI_INFO.ipynb, notebooks/NB_GLD_SRV_POI_MULTI_LANG.ipynb, notebooks/NB_SETUP_GLD_INIT_DDL.ipynb, notebooks/NB_SETUP_INITIAL_DDL.ipynb, notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb, notebooks/NB_SETUP_POI_AMENITY.ipynb, notebooks/NB_SLV_POI_AMENITY.ipynb, sql/postgres/gld_srv_serve.pg.sql, tests/test_gld_init_legacy_poi_sandbox_contract.py, tests/test_gld_srv_poi_contract.py, tests/test_initial_ddl_contract.py, tests/test_legacy_gold_poi_init_contract.py, tests/test_poi_amenity_contract.py, tests/test_poi_media_amenity_contract.py, tests/test_srv_poi_serving_contract.py
+
+## ruff: PASS
+All checks passed!
+
+## sqlfluff[sparksql]: SKIP
+no relevant files
+
+## sqlfluff[postgres]: PASS
+All Finished!
+
+## json+pipeline: SKIP
+no relevant files
+
+## toml: SKIP
+no relevant files
+
+## pytest: PASS
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 38%]
+........................................................................ [ 50%]
+........................................................................ [ 63%]
+........................................................................ [ 76%]
+........................................................................ [ 88%]
+................................................................         [100%]
+568 passed in 8.71s
+
+## maven: SKIP
+no relevant files
+
+## task-state: PASS
+

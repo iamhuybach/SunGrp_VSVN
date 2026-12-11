@@ -174,7 +174,9 @@ def test_amenity_enum_values_and_dictionary_join():
     assert 'F.col("d.lang").isin("en", "vi") & (tok == F.col("d._label"))' in main
     assert r'F.element_at(F.split(path, "\\."), -1) == F.col("d._raw")' in main
     assert '(F.lower(F.trim(F.col("e.business_sector"))) == F.col("d._sector"))' in main
-    assert '("poi_id", "enum_group_code", "enum_code", "lang"), "amenity", "amenity", True)' in main
+    # 20261211-d13-label-code-contract (A-4): khoá ghi đổi tên theo gold mới.
+    assert '("poi_id", "amenity_group", "amenity", "lang"), "amenity", "amenity", True)' in main
+    assert '("poi_id", "enum_group_code", "enum_code", "lang"), "amenity", "amenity", True)' not in main
 
 
 def _hours_span(text: str) -> str:
@@ -475,8 +477,14 @@ def test_init_media_one_row_is_cover():
 
 def test_init_amenity_label_drop_full_key():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
-    assert 'am_key = ["poi_id", "enum_group_code", "enum_code", "lang"]' in main
-    assert 'F.struct("business_sector", "amenity_group", "enum_label")).over(am_w)' in main
+    # 20261211-d13-label-code-contract (A-5): bỏ khoá theo khoá nguồn đủ 4 cột (src_key), tập giá trị thêm
+    # category_group_code, category_group; khoá ghi (am_key) là khoá gold mới.
+    assert 'src_key = ["poi_id", "enum_group_code", "enum_code", "lang"]' in main
+    assert "am_w = Window.partitionBy(*src_key)" in main
+    assert ('F.struct("business_sector", "amenity_group", "enum_label",\n'
+            '                                                   "category_group_code", "category_group")).over(am_w)') in main
+    assert 'label_drop_n = hit.where(F.col("_labels_n") > 1).select(*src_key).dropDuplicates().count()' in main
+    assert 'am_key = ["poi_id", "amenity_group", "amenity", "lang"]' in main
     assert '"label_drop_n"' in main
     assert "single_payload(hit" not in main
 
@@ -502,7 +510,163 @@ def test_legacy_category_code_other_fallback_d11():
         assert '.where(~F.col("_sector").isin(*LEGACY_FALLBACK_SECTORS))' in code
         assert '"sector_fallback_n"' in code
         assert 'if p_mode == "RUN" and summary["info"]["category_code"]["sector_not_in_dict"]:' in code
-        assert 'info_src = info_src.drop("_sector_norm")' in code
-        # A1: nhãn business_category cũ không bị ghi đè.
-        assert 'withColumn("business_category"' not in code
+        # [SỬA 11/12] 20261211-d13-label-code-contract (D-07, D-10, A-3): A1 bị thay. business_category = mã vừa
+        # tính, bỏ cột business_category_code; nhãn cũ chỉ còn ở multi_lang (D-06).
+        assert 'info_src = info_src.drop("_sector_norm")' not in code
+        assert code.count('withColumn("business_category"') == 1
+        assert '(info_src.withColumn("business_category", F.col("business_category_code"))' in code
+        assert '.drop("business_category_code", "_sector_norm"))' in code
 
+
+
+# 20261211-d13-label-code-contract (architecture §9, §10, §23).
+LABEL_BEGIN, LABEL_END = "# BEGIN_LABEL_RULE", "# END_LABEL_RULE"
+
+
+def _label_block(notebook: str, cell_id: str) -> str:
+    source = _cell(_notebook(notebook), cell_id)
+    assert source.count(LABEL_BEGIN) == 1 and source.count(LABEL_END) == 1, (notebook, cell_id)
+    return source[source.index(LABEL_BEGIN):source.index(LABEL_END) + len(LABEL_END)]
+
+
+def _label_ns() -> dict:
+    namespace: dict = {}
+    exec(_label_block("NB_SETUP_LEGACY_GOLD_POI.ipynb", "lgppure"), namespace)  # noqa: S102 - hằng số và def
+    return namespace
+
+
+def test_d13_label_rule_block_identical():
+    node = _label_block("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild")
+    legacy = _label_block("NB_SETUP_LEGACY_GOLD_POI.ipynb", "lgppure")
+    assert node == legacy
+    for name in ("label_relations", "_rel_join", "with_labels"):
+        assert f"\ndef {name}(" in node
+    # Cả hai notebook chỉ có một định nghĩa (không bản thứ hai ngoài khối).
+    for notebook in ("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "NB_SETUP_LEGACY_GOLD_POI.ipynb"):
+        code = "\n".join("".join(c["source"]) for c in _notebook(notebook)["cells"] if c["cell_type"] == "code")
+        assert code.count("def with_labels(") == 1 and code.count("def label_relations(") == 1, notebook
+    # Legacy truyền nhãn business_category cũ theo (poi_id, lang) làm legacy_col (D-06); node không truyền.
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    assert 'lab = with_labels(lab, sec, cat, "_sc", "_cc", "_old_cat")' in main
+    assert 'raise RuntimeError("multi_lang guard: label join changed rows")' in main
+    assert '"label": ml_label,' in main
+    for key in ("sector_label_missing_n", "category_label_missing_n", "en_fallback_n", "category_from_legacy_n"):
+        assert f'"{key}"' in main, key
+    assert '.groupBy("poi_id", "lang")\n               .agg(F.min("_oc").alias("_old_cat")' in main
+
+
+def test_d13_label_precedence_constants():
+    ns = _label_ns()
+    assert ns["OTHER_CODE"] == "other" and ns["FALLBACK_LANG"] == "en"
+    # A-2 / D-09: ngành lang -> en -> 'other'; loại (ngành, mã, lang) -> mã-là-ngành lang -> nhãn legacy -> en -> 'other'.
+    assert ns["SECTOR_LABEL_ORDER"] == ("_sec_lang", "_sec_en", "_sec_other")
+    assert ns["CATEGORY_LABEL_ORDER"] == ("_cat_lang", "_catsec_lang", "_cat_legacy", "_cat_en", "_catsec_en", "_cat_other")
+    assert ns["LABEL_DICT_COLS"] == ("business_sector_code", "business_sector", "enum_code", "enum_label", "lang",
+                                     "is_category")
+    block = _label_block("NB_SETUP_LEGACY_GOLD_POI.ipynb", "lgppure")
+    # Mỗi ô nhãn join đúng quan hệ và khoá.
+    for line in (
+        'out = _rel_join(df, sec, "_sec_lang", [("_k_code", s), ("_k_lang", lang)])',
+        'out = _rel_join(out, sec, "_sec_en", [("_k_code", s), ("_k_lang", en)])',
+        'out = _rel_join(out, cat, "_cat_lang", [("_k_sector", s), ("_k_code", c), ("_k_lang", lang)])',
+        'out = _rel_join(out, cat, "_cat_en", [("_k_sector", s), ("_k_code", c), ("_k_lang", en)])',
+        'out = _rel_join(out, sec, "_catsec_lang", [("_k_code", c), ("_k_lang", lang)])',
+        'out = _rel_join(out, sec, "_catsec_en", [("_k_code", c), ("_k_lang", en)])',
+        '.withColumn("_sec_other", F.when(s == OTHER_CODE, F.lit(OTHER_CODE)))',
+        '.withColumn("_cat_other", F.when(c == OTHER_CODE, F.lit(OTHER_CODE)))',
+        'F.coalesce(*[F.col(x) for x in SECTOR_LABEL_ORDER])',
+        'F.coalesce(*[F.col(x) for x in CATEGORY_LABEL_ORDER])',
+        '.drop(*SECTOR_LABEL_ORDER, *CATEGORY_LABEL_ORDER))',
+    ):
+        assert line in block, line
+    # Nhãn legacy chỉ khi có mã và nhãn cũ không rỗng; quan hệ gộp về khoá duy nhất trước join (D-97).
+    assert 'F.when(c.isNotNull() & (F.trim(F.col(legacy_col)) != ""), F.col(legacy_col))' in block
+    assert block.count(".agg(F.min(") == 2 and 'd.where(F.col("is_category"))' in block
+    assert block.count('"left"') == 1
+
+
+def test_d13_legacy_amenity_key_renamed():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    stage = main[main.index("dictionary = (DICT.where("):]
+    assert '"amenity_group", "enum_label", "category_group_code", "category_group",' in stage
+    for alias in ('F.col("category_group_code").alias("category_group")',
+                  'F.col("enum_group_code").alias("amenity_group")', 'F.col("enum_code").alias("amenity")',
+                  'F.col("category_group").alias("category_group_label")',
+                  'F.col("amenity_group").alias("amenity_group_label")',
+                  'F.col("enum_label").alias("amenity_label")'):
+        assert stage.count(alias) == 1, alias
+    assert 'am_key = ["poi_id", "amenity_group", "amenity", "lang"]' in stage
+    assert stage.index("am_src = (hit.where(") < stage.index("am_key = [")
+    assert 'stale_count(am_src, AMENITY_FQ, am_key)' in stage
+    assert '"dup_key_n": am_src.groupBy(*am_key).count()' in stage
+    spec_source = _cell(_notebook("NB_SETUP_GLD_INIT_DDL.ipynb"), "gidspecs")
+    assert "\"key\": ('poi_id', 'amenity_group', 'amenity', 'lang')" in spec_source
+
+
+def test_d13_legacy_info_drops_code_column():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    for line in (
+        'sector_code = F.when(sector_blank, F.lit(None).cast("string")).otherwise(F.lower(F.trim("business_sector")))',
+        # GATE-004: sector_normalized_n và guard số dòng trong một aggregate.
+        'F.sum(F.when(~F.col("business_sector").eqNullSafe(sector_code), 1).otherwise(0)).alias("norm")).first()',
+        'summary["info"]["category_code"]["sector_normalized_n"] = int(irow["norm"] or 0)',
+        'info_src = (info_src.withColumn("business_category", F.col("business_category_code"))',
+        '.withColumn("business_sector", sector_code)',
+        '.drop("business_category_code", "_sector_norm"))',
+    ):
+        assert line in main, line
+    drop_at = main.index('.drop("business_category_code", "_sector_norm"))')
+    assert main.index("irow = info_src.agg(") < drop_at < main.index('if int(irow["rows"]) != n_before:', drop_at)
+    # Mã ngành/loại của multi_lang lấy theo info sau RUN: node sống giữ mã của node, còn lại lấy info_src.
+    assert 'node_codes = (spark.table(INFO_FQ).where("load_origin IS NULL AND deleted_at IS NULL")' in main
+    assert '.join(node_codes.select("poi_id"), "poi_id", "left_anti"))' in main
+    spec_source = _cell(_notebook("NB_SETUP_GLD_INIT_DDL.ipynb"), "gidspecs")
+    assert "('business_category_code'" not in spec_source.split("# BEGIN_GLD_INIT_SPECS", 1)[1]
+
+
+def test_d13_legacy_schema_guard_hint():
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    guards = (
+        'if "business_category_code" in table_columns(INFO_FQ):',
+        'if "business_category_label" not in table_columns(ML_FQ):',
+        'if "amenity" not in table_columns(AMENITY_FQ):',
+    )
+    last_owner = main.index('raise RuntimeError(f"{fq} chưa có load_origin string: " + ddl_hint("legacyidpy"))')
+    first_read = main.index("DICT = spark.sql(")
+    for guard in guards:
+        at = main.index(guard)
+        assert last_owner < at < first_read, guard
+        assert 'ddl_hint("d13py")' in main[at:at + 250].split("\nif ", 1)[0], guard
+    assert main.count('ddl_hint("d13py")') == 3
+    assert 'dict_missing = [c for c in (*LABEL_DICT_COLS, "category_group_code", "category_group") if c not in DICT.columns]' in main
+
+
+def test_d13_gate004_multi_lang_label_dag_materialized_once():
+    """GATE-004: DAG nhãn multi_lang persist một lần, một aggregate cho guard + metric, unpersist sau ghi và ở finally."""
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    stage = main[main.index('stage = "multi_lang"\n    ML_PAY'):main.index('stage = "review"')]
+    persist = 'lab = with_labels(lab, sec, cat, "_sc", "_cc", "_old_cat").persist(StorageLevel.MEMORY_AND_DISK)'
+    assert stage.count(persist) == 1 and stage.count(".persist(") == 1
+    assert "CACHED.append(lab)" in stage
+    # Một aggregate trên lab: số dòng (guard) + metric nhãn + metric điền giá trị; không action riêng nào khác trên lab.
+    agg = stage[stage.index("lrow = lab.agg("):stage.index(").first()", stage.index("lrow = lab.agg("))]
+    for alias in ("rows", "s_miss", "c_miss", "en", "legacy", "name_n", "story_n", "tips_n", "rs_n"):
+        assert f'.alias("{alias}")' in agg, alias
+    assert stage.count("lab.agg(") == 1 and "lab.count()" not in stage
+    guard = 'if int(lrow["rows"]) != n_lab:\n        raise RuntimeError("multi_lang guard: label join changed rows")'
+    assert stage.index(persist) < stage.index("lrow = lab.agg(") < stage.index(guard)
+    for removed in ('ml_src.where("poi_name IS NOT NULL").count()', 'ml_src.where("story IS NOT NULL").count()',
+                    'ml_src.where("local_tips IS NOT NULL").count()',
+                    'ml_src.where("review_summary IS NOT NULL").count()', '"candidates": ml_src.count()',
+                    "before_parent - ml_src.count()"):
+        assert removed not in stage, removed
+    assert '"candidates": n_lab' in stage and '"no_parent_n": before_parent - n_lab' in stage
+    # Unpersist sau consumer cuối (ghi multi_lang), trước stage sau.
+    write = stage.index('written = write_insert_only(ML_FQ, to_target(ml_src, ML_FQ, batch_ts)')
+    assert write < stage.index("lab.unpersist()")
+    assert stage.count("lab.unpersist()") == 1
+    # Lỗi giữa chừng: finally giải phóng CACHED trước khi nhả khoá, lỗi dọn cache không che lỗi chính.
+    assert main.index("CACHED = []") < main.index("try:\n    if p_mode == \"RUN\" and USE_LOCK:")
+    tail = main[main.rindex("finally:"):]
+    assert tail.index("for cached_df in CACHED:") < tail.index("if locked:")
+    assert "cached_df.unpersist()" in tail and 'summary["unpersist_error"]' in tail

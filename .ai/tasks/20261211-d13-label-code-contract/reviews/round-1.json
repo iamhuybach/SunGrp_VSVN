@@ -1,0 +1,49 @@
+{
+  "round": 1,
+  "verdict": "FIX_REQUIRED",
+  "findings": [
+    {
+      "id": "GATE-001",
+      "severity": "P0"
+    },
+    {
+      "id": "GATE-002",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-003",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-004",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-005",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "docs/context/mapping_gld_srv_poi_amenity.md": "f7dde4ead6ddcc3a7ab19694778d065e151d473a700824d7be6b6e8676ecedd2",
+    "docs/context/mapping_gld_srv_poi_info.md": "bf92c6f64956f2061afb1cf99c76cb8acb1e019c80c20370aecd99920233d134",
+    "docs/context/mapping_gld_srv_poi_multi_lang.md": "b8ad9377101f636fd2ea1aea028dd4dc2f7718b12db56aac4c0e954b9188fc25",
+    "notebooks/NB_CREATE_DDL.ipynb": "dee8a6f45e2ddc6b78f517fcca8fb5d49a3fa72959f93fb84349cf3f7e8a5885",
+    "notebooks/NB_GLD_SRV_POI_AMENITY.ipynb": "0d2c5f3235abe9be5edc74d30eaa6cb1f54b29ba10dc0b2a2d187ecb62601b1e",
+    "notebooks/NB_GLD_SRV_POI_INFO.ipynb": "b1a4c5ac4485d0f55af368bee972fb42300048e673efae847d76d68f4c42fe71",
+    "notebooks/NB_GLD_SRV_POI_MULTI_LANG.ipynb": "82401de348b0bc18ef77fa28f187b29699f9d22885ca8cc2ccbd01114256d0e0",
+    "notebooks/NB_SETUP_GLD_INIT_DDL.ipynb": "0f05db6f3a4e152fd4c242d9f5ee4caab8b77d38d1a1e476ff080a45f00e9d0e",
+    "notebooks/NB_SETUP_INITIAL_DDL.ipynb": "488c8ee99afe3b33d085129104dc4cfe971adb25eb094a4e5ee27b7eb63f4f04",
+    "notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb": "e4a793cf291466d763599c9836fc63c82cc0becc2f1dd348cbd750840a5b9e43",
+    "notebooks/NB_SETUP_POI_AMENITY.ipynb": "eb0444365ca31ed7a29881d16159ad3887fc9ab7ea33ea2394ba910daabba433",
+    "notebooks/NB_SLV_POI_AMENITY.ipynb": "9ccfceafaa4bea1d76504616acf344d4a4fb4e6ab033f3b30b734a9fc0c4207b",
+    "sql/postgres/gld_srv_serve.pg.sql": "d1b1a295dbc2f9ed72c0628f50d83c5f125551ee6f53cbf9fd5ec7d2dd93e455",
+    "tests/test_gld_init_legacy_poi_sandbox_contract.py": "d2b07f3bc2de53cba19f797f20d27254a220c01b327e0b2f68eebc1e017a94e5",
+    "tests/test_gld_srv_poi_contract.py": "965f1703d5effe1f42bfd6ca70795d1195e2cff97c29d07e082359ac5bfab428",
+    "tests/test_initial_ddl_contract.py": "86398f5174cc2861a33f5917f8aac4b94a25d437917f9aefd68fca02ccb23108",
+    "tests/test_legacy_gold_poi_init_contract.py": "983e966449c080873e19a70a9cfe404742c4b49ac4129c2d09faf1012e3982cc",
+    "tests/test_poi_amenity_contract.py": "b6a2cd40a82fee031949cae64e1fcbd26426993c88ccf5af76702f850057bd03",
+    "tests/test_poi_media_amenity_contract.py": "68425dde65f1551548aa86a508478f0825c290d6aee8abf9428db2fff21f008a",
+    "tests/test_srv_poi_serving_contract.py": "10aa0e747183efc416330bf227df2f455cc76694f65b8cd1277bde011b588f0c"
+  },
+  "elapsed_seconds": 497
+}

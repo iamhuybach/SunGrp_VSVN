@@ -234,6 +234,41 @@ def _with_added(fq: str, cols: list) -> list:
     return list(cols[:at]) + [(name, dtype)] + list(cols[at:])
 
 
+D13_FQS = {
+    "lh_vv_silver.dbo.slv_poi_amenity": "SLV_AM_NEW",
+    "lh_vv_gold.dbo.gld_srv_poi_amenity": "AMENITY_NEW",
+    "lh_vv_gold.dbo.gld_srv_poi_info": "INFO_NEW",
+    "lh_vv_gold.dbo.gld_srv_poi_multi_lang": "ML_NEW",
+}
+
+
+def _d13() -> dict:
+    """20261211-d13-label-code-contract: d13constpy chỉ có hằng số và hàm thuần (exec được)."""
+    namespace: dict = {}
+    exec(_cell(_notebook("NB_CREATE_DDL.ipynb"), "d13constpy"), namespace)  # noqa: S102
+    return namespace
+
+
+def _d13_init_cols() -> dict:
+    """Cột init_tables mong đợi theo d13constpy (bảng gld_srv_* bỏ load_origin cuối, như _cut_init_cols)."""
+    d13 = _d13()
+    out = {}
+    for fq, name in D13_FQS.items():
+        cols = d13[name]
+        if fq.startswith("lh_vv_gold."):
+            assert cols[-1] == OWNER_COL
+            cols = cols[:-1]
+        out[fq] = [(col, dtype, None) for col, dtype in cols]
+    return out
+
+
+def _current_init_cols() -> dict:
+    """amcutpy là lịch sử: bảng d13constpy chuyển tiếp lấy danh sách cột mới (20261211-d13-label-code-contract)."""
+    out = _cut_init_cols()
+    out.update(_d13_init_cols())
+    return out
+
+
 def _specs():
     namespace: dict = {}
     exec(_by_id(_initial())["init_tables"], namespace)  # noqa: S102 - pure table spec cell
@@ -339,20 +374,13 @@ def test_columns_match_sources():
     parsed.update(parse_creates(_cell(_notebook("NB_SETUP_POI_ENTITY.ipynb"), "a1setupddl")))
     parsed.update(parse_creates(_cell(_notebook("NB_SETUP_POI_AMENITY.ipynb"), "c1setupddl")))
     pipe = "lh_vv_ctrl.dbo.ctrl_mng_pipeline_config"
-    cut = _cut_init_cols()
+    cut = _current_init_cols()
     added = _amcut()["ADD_COLS"]
     for fq, cols in cut.items():
         assert by_fq[fq]["cols"] == cols
         assert by_fq[fq]["props"] == PROPS and by_fq[fq]["partition"] is None
     assert parsed[pipe]["cols"] == by_fq[pipe]["cols"][:-1]
     assert by_fq[pipe]["cols"][-1] == ("nb_name", "STRING", None)
-    for fq, source in parsed.items():
-        if fq == pipe:
-            continue
-        if fq in cut:
-            assert source["cols"] == cut[fq]
-        assert by_fq[fq]["cols"] == source["cols"]
-        assert by_fq[fq]["partition"] == source["partition"]
     flag = _cell(ddl, "enrflagpy")
     ml_cols = {**_assign(_cell(ddl, "mlexppy"), "TABLE_COLS"), **_assign(_cell(ddl, "mlsrcpy"), "TABLE_COLS")}
     rev = _assign(_cell(ddl, "srvrevpy"), "TABLE_COLS")
@@ -389,14 +417,18 @@ def test_columns_match_sources():
         _assign(_cell(ddl, "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"],
     )
     assert "lh_vv_gold.dbo.gld_srv_poi_info" in added
+    # 20261211-d13-label-code-contract: DDL trước D-13 (amcutpy ADD_COLS) = d13constpy INFO_OLD bỏ load_origin;
+    # init_tables theo INFO_NEW (vòng `cut` ở trên), nên vòng gold dưới đây bỏ qua bảng này.
+    d13 = _d13()
+    assert d13["INFO_OLD"][:-1] == gold["lh_vv_gold.dbo.gld_srv_poi_info"] and d13["INFO_OLD"][-1] == OWNER_COL
     gold["lh_vv_gold.dbo.gld_srv_poi_multi_lang"] = ml_cols["lh_vv_gold.dbo.gld_srv_poi_multi_lang"]
     gold["lh_vv_gold.dbo.gld_srv_poi_review"] = poidest["lh_vv_gold.dbo.gld_srv_poi_review"]
     for fq, cols in gold.items():
-        if fq in cut:
-            continue
         if fq == "lh_vv_gold.dbo.gld_srv_poi_multi_lang":
             names = [col[0] for col in by_fq[fq]["cols"]]
             assert "cost" in names and "cost_vnd" not in names
+            continue
+        if fq in cut:
             continue
         assert by_fq[fq]["cols"] == [(col, dtype, None) for col, dtype in cols]
         assert by_fq[fq]["props"] == PROPS
@@ -415,6 +447,15 @@ def test_columns_match_sources():
     assert by_fq[offer]["props"] == PROPS
     assert by_fq["lh_vv_ctrl.dbo.ctrl_cdc_state"]["partition"] == ["src_tbl"]
     assert by_fq["lh_vv_ctrl.dbo.ctrl_cdc_reject"]["partition"] == ["src_tbl"]
+    # 20261211-d13-label-code-contract: chạy cuối để các kiểm tra trên không bị che khi một DDL nguồn
+    # (NB_SETUP_POI_AMENITY c1setupddl) lệch init_tables.
+    for fq, source in parsed.items():
+        if fq == pipe:
+            continue
+        if fq in cut:
+            assert source["cols"] == cut[fq], fq
+        assert by_fq[fq]["cols"] == source["cols"]
+        assert by_fq[fq]["partition"] == source["partition"]
 
 
 def test_poi_entity_columns_derived():
@@ -647,6 +688,10 @@ def test_pipeline_config_rows_match_sources():
     expected.append((enr, silver, "slv_pm_amenity_map_source", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
     expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_entity_non_enrich", 1, 1, "RECOMPUTE", None, None, None))
     expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_amenity", 1, 1, "RECOMPUTE", None, None, None))
+    # 20261211-d13-label-code-contract: cạnh d13constpy EDGE (từ điển -> multi_lang, GLD_30M) nối cuối seed.
+    d13_pl, d13_src, d13_trg = _d13()["EDGE"]
+    assert d13_pl == gld
+    expected.append((gld, silver, d13_src, "lh_vv_gold.dbo", d13_trg, 1, 1, "RECOMPUTE", None, None, "NB_GLD_SRV_POI_MULTI_LANG"))
     # 20261210-amenity-consumer-cutover: seed mới không có 3 cạnh amcutpy tắt (EDGE_SWITCH sau = 0).
     retired = {(src, trg) for src, trg, _before, after in _amcut()["EDGE_SWITCH"] if after == 0}
     assert len(retired) == 3
@@ -654,7 +699,7 @@ def test_pipeline_config_rows_match_sources():
     namespace: dict = {}
     exec(_by_id(_initial())["init_seed_ctrl"], namespace)  # noqa: S102
     assert namespace["PIPELINE_CONFIG_ROWS"] == expected
-    assert len(expected) == 102
+    assert len(expected) == 103
 
 
 def test_cms_seed_rows_present():
@@ -834,8 +879,12 @@ def test_gld_srv_patch_create_matches_init():
     poidest = _assign(_cell(_notebook("NB_CREATE_DDL.ipynb"), "poidestpy"), "TABLE_COLS")
     contracts = {fq: cols for fq, cols in env["GOLD_COLS"].items()}
     contracts[dest] = poidest[dest]
-    contracts["lh_vv_gold.dbo.gld_srv_poi_info"] = _with_added("lh_vv_gold.dbo.gld_srv_poi_info", _assign(
+    before_d13 = _with_added("lh_vv_gold.dbo.gld_srv_poi_info", _assign(
         _cell(_notebook("NB_CREATE_DDL.ipynb"), "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"])
+    # 20261211-d13-label-code-contract: info trước D-13 = INFO_OLD; init_tables theo INFO_NEW (bỏ load_origin).
+    d13 = _d13()
+    assert d13["INFO_OLD"][:-1] == before_d13
+    contracts["lh_vv_gold.dbo.gld_srv_poi_info"] = d13["INFO_NEW"][:-1]
     cut = _cut_init_cols()
     contracts["lh_vv_gold.dbo.gld_srv_poi_multi_lang"] = _assign(
         _cell(_notebook("NB_CREATE_DDL.ipynb"), "mlexppy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_multi_lang"]
@@ -1407,7 +1456,12 @@ def test_amcut_specs_equal_init_tables():
     env["PROPS"] = cut["PROPS"]
     exec(ast.unparse(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_create_sql"], type_ignores=[])), env)  # noqa: S102
     assert cut["PROPS"] == PROPS
+    d13_cols = _d13_init_cols()
     for fq, cols in _cut_init_cols().items():
+        if fq in d13_cols:
+            # 20261211-d13-label-code-contract: amcutpy là lịch sử với bảng này; init_tables theo d13constpy.
+            assert by_fq[fq]["cols"] != cols, fq
+            continue
         assert by_fq[fq]["cols"] == cols, fq
         assert env["_create_sql"](fq, [(name, dtype) for name, dtype, _c in cols]) == namespace["create_sql"](by_fq[fq])
     assert cut["TABLE_COLS"]["lh_vv_gold.dbo.gld_srv_poi_amenity"][-1] == OWNER_COL
@@ -1422,8 +1476,10 @@ def test_amcut_specs_equal_init_tables():
         for gone in ("business_category_vi", "category_group", "range_low_min", "range_high_min", "avg_range_min",
                      "candidate_best_time_code", "canonical_candidate", "service_flag"):
             assert gone not in names
+    # 20261211-d13-label-code-contract: info không còn business_category_code (D-07, I-3).
     info = [name for name, _dtype, _c in by_fq["lh_vv_gold.dbo.gld_srv_poi_info"]["cols"]]
-    assert info[info.index("cover_blob_url") + 1] == "business_category_code"
+    assert "business_category_code" not in info
+    assert info[info.index("cover_blob_url") + 1] == "row_hash"
 
 
 def test_amdictdrop_cell_contract():
@@ -1488,3 +1544,65 @@ def test_no_consumer_reads_old_dictionaries():
     for name in ("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "NB_SLV_POI_AMENITY.ipynb"):
         text = "\n".join(_text(cell) for cell in _notebook(name)["cells"] if cell["cell_type"] == "code")
         assert "slv_ref_dictionary_amenities" in text, name
+
+
+# 20261211-d13-label-code-contract (architecture §8, §23).
+D13_SLV_AMENITY = [
+    ("poi_id", "STRING NOT NULL"), ("business_sector", "STRING"), ("enum_group_code", "STRING NOT NULL"),
+    ("enum_code", "STRING NOT NULL"), ("lang", "STRING NOT NULL"), ("amenity_group", "STRING"),
+    ("enum_label", "STRING"), ("category_group_code", "STRING"), ("category_group", "STRING"),
+    ("row_hash", "STRING"), ("created_at", "TIMESTAMP"), ("updated_at", "TIMESTAMP"), ("deleted_at", "TIMESTAMP"),
+]
+D13_GLD_AMENITY = [
+    ("poi_id", "STRING NOT NULL"), ("business_sector", "STRING"), ("category_group", "STRING"),
+    ("amenity_group", "STRING NOT NULL"), ("amenity", "STRING NOT NULL"), ("lang", "STRING NOT NULL"),
+    ("category_group_label", "STRING"), ("amenity_group_label", "STRING"), ("amenity_label", "STRING"),
+    ("row_hash", "STRING"), ("created_at", "TIMESTAMP"), ("updated_at", "TIMESTAMP"), ("deleted_at", "TIMESTAMP"),
+]
+D13_ML_LABELS = [("business_sector_label", "STRING"), ("business_category_label", "STRING")]
+
+
+def test_d13_init_tables_target_columns():
+    specs, namespace = _specs()
+    by_fq = {spec["fq"]: spec for spec in specs}
+    ddl = _notebook("NB_CREATE_DDL.ipynb")
+
+    def cols(fq):
+        return [(name, dtype) for name, dtype, _c in by_fq[fq]["cols"]]
+
+    assert cols("lh_vv_silver.dbo.slv_poi_amenity") == D13_SLV_AMENITY
+    assert cols("lh_vv_gold.dbo.gld_srv_poi_amenity") == D13_GLD_AMENITY
+    # multi_lang: danh sách trước D-13 (srvmlrevpy) + 2 nhãn ngay sau review_summary.
+    ml_fq = "lh_vv_gold.dbo.gld_srv_poi_multi_lang"
+    ml_before = _assign(_cell(ddl, "srvmlrevpy"), "TABLE_COLS")[ml_fq]
+    at = [name for name, _dtype in ml_before].index("review_summary") + 1
+    assert cols(ml_fq) == ml_before[:at] + D13_ML_LABELS + ml_before[at:]
+    # info: danh sách trước D-13 (oldpricepy + amcutpy ADD_COLS) bỏ business_category_code.
+    info_fq = "lh_vv_gold.dbo.gld_srv_poi_info"
+    info_before = _with_added(info_fq, _assign(_cell(ddl, "oldpricepy"), "TABLE_COLS")[info_fq])
+    assert ("business_category_code", "STRING") in info_before
+    assert cols(info_fq) == [col for col in info_before if col[0] != "business_category_code"]
+    # d13constpy dựng đúng các bảng này (bảng gld_srv_* thêm load_origin cuối), cùng câu CREATE.
+    d13 = _d13()
+    for fq, expected in _d13_init_cols().items():
+        assert by_fq[fq]["cols"] == expected, fq
+        assert d13["create_sql"](fq, [(n, t) for n, t, _c in expected]) == namespace["create_sql"](by_fq[fq]), fq
+        assert by_fq[fq]["props"] == PROPS and by_fq[fq]["partition"] is None
+
+
+def test_d13_seed_dictionary_edge_multi_lang():
+    rows = _seed_rows()
+    gld, silver, gold = "PL_VV_TRANS_SLV_TO_GLD_30M", "lh_vv_silver.dbo", "lh_vv_gold.dbo"
+    edge = (gld, silver, "slv_ref_dictionary_amenities", gold, "gld_srv_poi_multi_lang",
+            1, 1, "RECOMPUTE", None, None, "NB_GLD_SRV_POI_MULTI_LANG")
+    assert rows.count(edge) == 1
+    assert [r for r in rows if r[2] == edge[2] and r[4] == edge[4]] == [edge]
+    d13 = _d13()
+    assert d13["EDGE"] == (gld, edge[2], edge[4])
+    # Mẫu payload của d13py: cạnh cùng pl/trg từ EDGE_TEMPLATE_SRC phải có trong seed, cùng schema/mode/nb.
+    template = [r for r in rows if r[0] == gld and r[2] == d13["EDGE_TEMPLATE_SRC"] and r[4] == edge[4]]
+    assert len(template) == 1
+    assert (template[0][1], template[0][3], template[0][7], template[0][10]) == (silver, gold, "RECOMPUTE", edge[10])
+    ml_inputs = set(_node_spec_inputs("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild").values())
+    assert {r[2] for r in rows if r[4] == "gld_srv_poi_multi_lang" and r[5] == 1} == ml_inputs
+    assert {r[0] for r in rows if r[4] == "gld_srv_poi_multi_lang"} == {gld}

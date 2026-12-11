@@ -25,9 +25,19 @@
 -- DB đã có apps.srv_poi_legacy_id_map trước 20261201-practical-info-echo-input-id và thiếu lang: chạy tay
 --   ALTER TABLE apps.srv_poi_legacy_id_map ADD COLUMN lang text, ADD COLUMN legacy_ingestion_source text, ADD COLUMN source_id text, ADD COLUMN source_name text;
 --   ADD COLUMN đặt cột ở cuối bảng: thứ tự vật lý khác CREATE TABLE dưới đây. Nạp dữ liệu phải theo tên cột.
--- DB đã có bảng trước 20261210-amenity-consumer-cutover: chỉ chạy trong cửa sổ phát hành API của task poi-amenity-api-enum-fields, theo runtime-runbook.md của task cutover, sau khi có cấu hình Copy Job và danh sách đối tượng phụ thuộc (P02 A, C). Một transaction:
---   ALTER TABLE apps.srv_poi_info ADD COLUMN business_category_code text;
---   apps.srv_poi_amenity đổi khóa (poi_id, enum_group_code, enum_code, lang): sao lưu bảng trước, DROP đối tượng phụ thuộc, DROP TABLE apps.srv_poi_amenity, chạy đúng khối CREATE TABLE apps.srv_poi_amenity dưới đây, tạo lại đối tượng phụ thuộc.
+-- DB đã có bảng trước 20261211-d13-label-code-contract (thay ghi chú của 20261210-amenity-consumer-cutover; D-14 của task đó: apps migrate một lần, thẳng tới schema cuối):
+--   chỉ chạy trong cửa sổ phát hành API của task poi-amenity-api-enum-fields, theo runtime-runbook.md của task 20261211-d13-label-code-contract,
+--   khi Copy Job đang dừng và đã có cấu hình Copy Job (map theo tên cột, khóa amenity mới) cùng danh sách đối tượng phụ thuộc.
+--   Trước transaction: CREATE TABLE apps.srv_poi_amenity_bak_20261211 AS TABLE apps.srv_poi_amenity; CREATE TABLE apps.srv_poi_info_bak_20261211 AS TABLE apps.srv_poi_info;
+--   CREATE TABLE apps.srv_poi_multi_lang_bak_20261211 AS TABLE apps.srv_poi_multi_lang; so số dòng với bảng gốc (GATE-003: giữ nhãn info cũ để rollback).
+--   Một transaction: BEGIN; gỡ đối tượng phụ thuộc theo danh sách; DROP TABLE apps.srv_poi_amenity; chạy đúng khối CREATE TABLE apps.srv_poi_amenity dưới đây;
+--   ALTER TABLE apps.srv_poi_info DROP COLUMN IF EXISTS business_category_code;
+--   ALTER TABLE apps.srv_poi_multi_lang ADD COLUMN business_sector_label text, ADD COLUMN business_category_label text;
+--   tạo lại đối tượng phụ thuộc; COMMIT;
+--   ADD COLUMN đặt hai cột nhãn ở cuối bảng (sau ingestion_ts): thứ tự vật lý khác CREATE TABLE dưới đây. Copy Job phải map theo tên cột.
+--   Sau migration, apps.srv_poi_info.business_category còn nhãn cũ tới khi Copy Job ghi lại dòng đó (DEV không có cột mã để đổi tại chỗ).
+--   Chu kỳ Copy Job đầu phải ghi lại mọi dòng của ba bảng (full reload, hoặc upsert theo khoá sau khi bước chạy ép trên Fabric đã đổi row_hash và updated_at mọi dòng).
+--   Chỉ deploy API mới sau khi R11-D13 đối chiếu md5 (khoá, cột mã/nhãn, row_hash) giữa gold và apps đạt cho cả ba bảng; không đạt: full reload lại bảng lệch rồi đối chiếu lại, hoặc rollback từ bảng _bak_20261211 (GATE-003).
 
 BEGIN;
 
@@ -64,7 +74,6 @@ CREATE TABLE apps.srv_poi_info (
     review_count integer,
     cover_id text,
     cover_blob_url text,
-    business_category_code text,
     row_hash text,
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
@@ -83,6 +92,8 @@ CREATE TABLE apps.srv_poi_multi_lang (
     cost text,
     description text,
     experience text,
+    business_sector_label text,
+    business_category_label text,
     row_hash text,
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
@@ -94,17 +105,19 @@ CREATE TABLE apps.srv_poi_multi_lang (
 CREATE TABLE apps.srv_poi_amenity (
     poi_id text NOT NULL,
     business_sector text,
-    enum_group_code text NOT NULL,
-    enum_code text NOT NULL,
+    category_group text,
+    amenity_group text NOT NULL,
+    amenity text NOT NULL,
     lang text NOT NULL,
-    amenity_group text,
-    enum_label text,
+    category_group_label text,
+    amenity_group_label text,
+    amenity_label text,
     row_hash text,
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
     deleted_at timestamp without time zone,
     ingestion_ts timestamp without time zone,
-    PRIMARY KEY (poi_id, enum_group_code, enum_code, lang)
+    PRIMARY KEY (poi_id, amenity_group, amenity, lang)
 );
 
 CREATE TABLE apps.srv_poi_media_gallery (

@@ -9,6 +9,7 @@ TECH = ("row_hash", "created_at", "updated_at", "deleted_at")
 INT_COLS = {"display_order", "width_px", "height_px"}
 BOOL_COLS = {"is_cover", "is_active"}
 # 20261210-amenity-consumer-cutover (§5.2): khoá mới (poi_id, enum_group_code, enum_code, lang).
+# [SỬA 11/12] 20261211-d13-label-code-contract (A-4): slv_poi_amenity thêm category_group_code, category_group sau enum_label.
 AMENITY_COLS = [
     ("poi_id", "STRING NOT NULL", None),
     ("business_sector", "STRING", None),
@@ -17,6 +18,8 @@ AMENITY_COLS = [
     ("lang", "STRING NOT NULL", None),
     ("amenity_group", "STRING", None),
     ("enum_label", "STRING", None),
+    ("category_group_code", "STRING", None),
+    ("category_group", "STRING", None),
     ("row_hash", "STRING", None),
     ("created_at", "TIMESTAMP", None),
     ("updated_at", "TIMESTAMP", None),
@@ -48,6 +51,27 @@ CUTOVER_LEGACY = ("load_origin",)  # cột chỉ có ở bảng gold đang chạ
 
 def _amcut():
     return _exec_names(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), {"PROPS", "TABLE_COLS"})
+
+
+# 20261211-d13-label-code-contract: DDL hiện hành của hai bảng amenity là d13constpy (amcutpy là lịch sử).
+D13_NAMES = {"lh_vv_silver.dbo.slv_poi_amenity": "SLV_AM_NEW", "lh_vv_gold.dbo.gld_srv_poi_amenity": "AMENITY_NEW"}
+# Silver -> gold: mã trước, nhãn sau (NB_GLD_SRV_POI_AMENITY srvamenitybuild).
+SILVER_TO_GOLD = {
+    "poi_id": "poi_id", "business_sector": "business_sector", "category_group_code": "category_group",
+    "enum_group_code": "amenity_group", "enum_code": "amenity", "lang": "lang", "category_group": "category_group_label",
+    "amenity_group": "amenity_group_label", "enum_label": "amenity_label",
+}
+
+
+def _d13():
+    env: dict = {}
+    exec(_cell("NB_CREATE_DDL.ipynb", "d13constpy"), env)  # noqa: S102 - hằng số và hàm thuần
+    return env
+
+
+def _d13_cols():
+    d13 = _d13()
+    return {fq: [c for c in d13[name] if c[0] not in CUTOVER_LEGACY] for fq, name in D13_NAMES.items()}
 
 
 def _exec_names(source, names):
@@ -100,7 +124,8 @@ def test_node_specs():
     assert gallery["write_mode"] == "MERGE"
     assert amenity["trg_tbl"] == "gld_srv_poi_amenity"
     assert amenity["inputs"] == {"amenity": "slv_poi_amenity"}
-    assert amenity["pk"] == ("poi_id", "enum_group_code", "enum_code", "lang")
+    # 20261211-d13-label-code-contract (A-4): khoá gold đổi tên theo cột mã mới.
+    assert amenity["pk"] == ("poi_id", "amenity_group", "amenity", "lang")
     assert amenity["required_inputs"] == ("amenity",)
     assert "unique_checks" not in amenity and "block_checks" not in amenity and "soft_delete_set" not in amenity
     assert amenity["write_mode"] == "MERGE"
@@ -111,9 +136,8 @@ def test_build_columns_match_ddl():
     exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), init)  # noqa: S102
     specs = {item["fq"]: item for item in init["TABLE_SPECS"]}
     media = _exec_names(_cell("NB_CREATE_DDL.ipynb", "mediaddlpy"), {"MEDIA_COLS", "TABLE_COLS"})
-    # Sau cutover, DDL hiện hành của gld_srv_poi_amenity là amcutpy (amenddlpy là lịch sử).
-    amenity = {"TABLE_COLS": {fq: [c for c in cols if c[0] not in CUTOVER_LEGACY]
-                              for fq, cols in _amcut()["TABLE_COLS"].items()}}
+    # Sau D-13, DDL hiện hành của gld_srv_poi_amenity là d13constpy AMENITY_NEW (amenddlpy, amcutpy là lịch sử).
+    amenity = {"TABLE_COLS": _d13_cols()}
     silver_cols = _assign(_cell("NB_SLV_POI_MEDIA_INFO.ipynb", "slvmediabuild"), "OUT_COLS")
     gallery_cols = _assign(_cell("NB_GLD_SRV_POI_MEDIA_GALLERY.ipynb", "srvgallerybuild"), "OUT_COLS")
     amenity_cols = _assign(_cell("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild"), "OUT_COLS")
@@ -151,13 +175,14 @@ def test_ddl_parity_create_vs_init():
             if fq in CUTOVER_FQ:
                 continue  # bản lịch sử; amcutpy tạo lại bảng
             assert env["_create_sql"](fq, cols) == init["create_sql"](specs[fq])
-    source = _cell("NB_CREATE_DDL.ipynb", "amcutpy")
-    env = _amcut()
-    fn = next(node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef) and node.name == "_create_sql")
-    exec(ast.unparse(fn), env)  # noqa: S102
-    for fq in CUTOVER_FQ:
-        cols = [c for c in env["TABLE_COLS"][fq] if c[0] not in CUTOVER_LEGACY]
-        assert env["_create_sql"](fq, cols) == init["create_sql"](specs[fq])
+    # 20261211-d13-label-code-contract: d13constpy tạo lại / thêm cột cho hai bảng amenity; amcutpy là lịch sử
+    # (dạng của nó = d13constpy *_OLD).
+    d13 = _d13()
+    for fq, cols in _d13_cols().items():
+        assert d13["create_sql"](fq, cols) == init["create_sql"](specs[fq])
+    amcut = _amcut()["TABLE_COLS"]
+    assert amcut["lh_vv_silver.dbo.slv_poi_amenity"] == d13["SLV_AM_OLD"]
+    assert amcut["lh_vv_gold.dbo.gld_srv_poi_amenity"] == d13["AMENITY_OLD"]
 
 
 def test_edges_create_vs_init():
@@ -230,7 +255,13 @@ def test_gold_copy_one_to_one():
     amenity_nb = "\n".join("".join(cell["source"]) for cell in _nb("NB_SLV_POI_AMENITY.ipynb")["cells"])
     match = re.search(r"OUT_COLS = \((.*?)\)", amenity_nb, re.S)
     assert match
-    assert amenity == ast.literal_eval("(" + match.group(1) + ")")
+    # 20261211-d13-label-code-contract: vẫn 1-1 theo dòng và cột, chỉ đổi tên (một select, mã trước nhãn sau).
+    silver_out = ast.literal_eval("(" + match.group(1) + ")")
+    assert set(silver_out) == set(SILVER_TO_GOLD) and len(set(SILVER_TO_GOLD.values())) == len(SILVER_TO_GOLD)
+    assert set(amenity) == {SILVER_TO_GOLD[c] for c in silver_out} and len(amenity) == len(silver_out)
+    gold_src = _cell("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild")
+    for src, trg in SILVER_TO_GOLD.items():
+        assert (f'F.col("{src}").alias("{trg}")' in gold_src) == (src != trg), src
     for name, cid in (
         ("NB_GLD_SRV_POI_MEDIA_GALLERY.ipynb", "srvgallerybuild"),
         ("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild"),

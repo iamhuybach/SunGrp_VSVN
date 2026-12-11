@@ -143,13 +143,17 @@ def test_gold_and_pg_columns_and_types_match():
 
 # 20261210-amenity-consumer-cutover (§15 #26): Java theo sau ở T3 (D-04). Mục này tự hết hạn: khi T3 sửa entity,
 # assert dưới đây fail và T3 phải gỡ mục tương ứng.
+# [SỬA 11/12] 20261211-d13-label-code-contract (D-01: không sửa services/data-serving-service, T3):
+# - srv_poi_info: D-13 bỏ business_category_code khỏi gold, entity chưa từng có cột này -> gỡ mục exclude.
+# - srv_poi_multi_lang: gold thêm business_sector_label, business_category_label; entity T3 chưa có.
+# - srv_poi_amenity: giữ nguyên (entity vẫn dạng trước cutover; gold đổi tiếp theo D-13).
 T3_PENDING = {
     "srv_poi_amenity": {
         "cols": {"poi_id", "business_sector", "amenity_group", "amenity_raw", "amenity", "amenity_en", "amenity_vi",
                  "service_flags", "row_hash", "created_at", "updated_at", "deleted_at"},
         "pk": ("poi_id", "business_sector", "amenity_group", "amenity_raw"),
     },
-    "srv_poi_info": {"exclude": {"business_category_code"}},
+    "srv_poi_multi_lang": {"exclude": {"business_sector_label", "business_category_label"}},
 }
 
 
@@ -180,20 +184,40 @@ def test_entities_match_gold_columns_types_and_keys():
 
 
 AMENITY_ORDER = ["poi_id", "business_sector", "enum_group_code", "enum_code", "lang", "amenity_group", "enum_label"]
+# 20261211-d13-label-code-contract (§8): silver thêm 2 cột sau enum_label; gold mã trước, nhãn sau, khoá mới.
+SLV_AMENITY_ORDER = AMENITY_ORDER + ["category_group_code", "category_group"]
+GLD_AMENITY_ORDER = ["poi_id", "business_sector", "category_group", "amenity_group", "amenity", "lang",
+                     "category_group_label", "amenity_group_label", "amenity_label"]
+GLD_AMENITY_PK = ("poi_id", "amenity_group", "amenity", "lang")
+
+
+def _d13() -> dict:
+    namespace: dict = {}
+    exec(_cell_source("NB_CREATE_DDL.ipynb", "d13constpy"), namespace)  # noqa: S102 - hằng số và hàm thuần
+    return namespace
 
 
 def test_amenity_enum_label_order_across_layers():
     # 20261210-amenity-consumer-cutover: gold spec, amcutpy và PG cùng thứ tự cột; Java là T3.
+    # [SỬA 11/12] 20261211-d13-label-code-contract: amcutpy là lịch sử (dạng cũ = d13constpy *_OLD);
+    # init_tables, d13constpy *_NEW và PG theo thứ tự D-13.
     namespace: dict = {}
     exec(_cell_source("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), namespace)  # noqa: S102
     amcut = _literal(_cell_source("NB_CREATE_DDL.ipynb", "amcutpy"), "TABLE_COLS")
-    for fq in ("lh_vv_silver.dbo.slv_poi_amenity", "lh_vv_gold.dbo.gld_srv_poi_amenity"):
+    d13 = _d13()
+    layers = {
+        "lh_vv_silver.dbo.slv_poi_amenity": (SLV_AMENITY_ORDER, d13["SLV_AM_OLD"], d13["SLV_AM_NEW"]),
+        "lh_vv_gold.dbo.gld_srv_poi_amenity": (GLD_AMENITY_ORDER, d13["AMENITY_OLD"], d13["AMENITY_NEW"]),
+    }
+    for fq, (order, old, new) in layers.items():
         spec = next(item for item in namespace["TABLE_SPECS"] if item["fq"] == fq)
-        assert [col[0] for col in spec["cols"]][:len(AMENITY_ORDER)] == AMENITY_ORDER
+        assert [col[0] for col in spec["cols"]][:len(order)] == order
+        assert [name for name, _t in new][:len(order)] == order
         assert [name for name, _t in amcut[fq]][:len(AMENITY_ORDER)] == AMENITY_ORDER
+        assert amcut[fq] == old
     pg = pg_tables()["srv_poi_amenity"]
-    assert list(pg["cols"])[:len(AMENITY_ORDER)] == AMENITY_ORDER
-    assert pg["pk"] == ("poi_id", "enum_group_code", "enum_code", "lang")
+    assert list(pg["cols"])[:len(GLD_AMENITY_ORDER)] == GLD_AMENITY_ORDER
+    assert pg["pk"] == GLD_AMENITY_PK
 
 
 def test_review_entity_source_name_only():
@@ -280,7 +304,9 @@ def test_info_cover_patch_cell():
 def test_info_cover_build_rule():
     source = _cell_source("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild")
     code = _code(source)
-    assert _literal(source, "OUT_COLS")[-3:] == ("cover_id", "cover_blob_url", "business_category_code")
+    # 20261211-d13-label-code-contract: business_category_code không còn cuối OUT_COLS (I-3).
+    assert _literal(source, "OUT_COLS")[-2:] == ("cover_id", "cover_blob_url")
+    assert "business_category_code" not in _literal(source, "OUT_COLS")
     assert _literal(source, "COVER_COLS") == ("poi_id", "media_id", "blob_url", "is_cover")
     assert 'md = ctx.input("media")' in code
     assert '.where(F.col("is_cover"))' in code
@@ -321,7 +347,10 @@ def test_info_cover_seed_and_init_ddl():
     spec = next(s for s in init["TABLE_SPECS"] if s["fq"] == "lh_vv_gold.dbo.gld_srv_poi_info")
     active = _literal(_cell_source("NB_CREATE_DDL.ipynb", "srvactivepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
     info = _literal(_cell_source("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
-    assert [(c[0], c[1]) for c in spec["cols"]] == _with_category_code(info)
+    # 20261211-d13-label-code-contract: dạng trước D-13 (oldpricepy + amcutpy ADD_COLS) = d13constpy INFO_OLD;
+    # init_tables = oldpricepy (business_category_code đã bỏ).
+    assert _d13()["INFO_OLD"][:-1] == _with_category_code(info)
+    assert [(c[0], c[1]) for c in spec["cols"]] == info
     assert [c for c in info if c not in OLDPRICE_INFO] == active
     cover = _literal(_cell_source("NB_CREATE_DDL.ipynb", "srvcoverpy"), "INFO_COLS")
     poidest_info = _literal(_cell_source("NB_CREATE_DDL.ipynb", "poidestpy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
@@ -383,8 +412,9 @@ def test_destination_name_patch_cell():
 def test_destination_name_and_review_source_across_layers():
     _require_service()
     tables = _literal(_cell_source("NB_CREATE_DDL.ipynb", "poidestpy"), "TABLE_COLS")
-    tables["lh_vv_gold.dbo.gld_srv_poi_info"] = _with_category_code(_literal(
-        _cell_source("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"])
+    # 20261211-d13-label-code-contract: info = oldpricepy (D-13 bỏ cột business_category_code của amcutpy).
+    tables["lh_vv_gold.dbo.gld_srv_poi_info"] = _literal(
+        _cell_source("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")["lh_vv_gold.dbo.gld_srv_poi_info"]
     init: dict = {}
     exec(_cell_source("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), init)  # noqa: S102
     moved = {"lh_vv_silver.dbo.slv_enr_poi_destination"}
@@ -545,3 +575,60 @@ def test_destination_portal_id_silver_only():
         "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
     }
 
+
+
+# 20261211-d13-label-code-contract (architecture §8, §23; FILE: block).
+D13_PG = ("srv_poi_info", "srv_poi_multi_lang", "srv_poi_amenity")
+
+
+def test_d13_pg_matches_gold_minus_gold_only():
+    gold, pg = gold_tables(), pg_tables()
+    for name in D13_PG:
+        expected = [c for c in gold[name]["cols"] if c not in GOLD_ONLY.get(name, set())]
+        at = expected.index("deleted_at") + 1
+        assert list(pg[name]["cols"]) == expected[:at] + list(PG_ONLY) + expected[at:], name
+    assert "business_category_code" not in pg["srv_poi_info"]["cols"]
+    ml = list(pg["srv_poi_multi_lang"]["cols"])
+    assert ml[ml.index("experience") + 1:ml.index("experience") + 3] == ["business_sector_label", "business_category_label"]
+    assert {pg["srv_poi_multi_lang"]["cols"][c] for c in ("business_sector_label", "business_category_label")} == {"text"}
+    for old in ("enum_group_code", "enum_code", "enum_label"):
+        assert old not in pg["srv_poi_amenity"]["cols"]
+
+
+def test_d13_pg_amenity_primary_key():
+    pg = pg_tables()["srv_poi_amenity"]
+    assert pg["pk"] == GLD_AMENITY_PK == gold_tables()["srv_poi_amenity"]["pk"]
+    body = re.search(r"CREATE TABLE apps\.srv_poi_amenity \((.*?)\n\);", PG_DDL.read_text(encoding="utf-8"), re.S).group(1)
+    not_null = [line.strip().split(" ", 1)[0] for line in body.splitlines() if "NOT NULL" in line]
+    assert not_null == list(GLD_AMENITY_PK)
+    assert "    PRIMARY KEY (poi_id, amenity_group, amenity, lang)" in body
+
+
+def test_d13_pg_migration_note_present():
+    text = PG_DDL.read_text(encoding="utf-8")
+    lines = text.split("-- DB đã có bảng trước 20261211-d13-label-code-contract", 1)[1].splitlines()
+    end = next(i for i, line in enumerate(lines[1:], 1) if not line.startswith("--"))
+    note = "\n".join(lines[:end])
+    for token in (
+        "poi-amenity-api-enum-fields",
+        "runtime-runbook.md của task 20261211-d13-label-code-contract",
+        "Copy Job đang dừng",
+        "map theo tên cột",
+        "CREATE TABLE apps.srv_poi_amenity_bak_20261211 AS TABLE apps.srv_poi_amenity",
+        "BEGIN;",
+        "DROP TABLE apps.srv_poi_amenity;",
+        "ALTER TABLE apps.srv_poi_info DROP COLUMN IF EXISTS business_category_code;",
+        "ALTER TABLE apps.srv_poi_multi_lang ADD COLUMN business_sector_label text, ADD COLUMN business_category_label text;",
+        "COMMIT;",
+        "CREATE TABLE apps.srv_poi_info_bak_20261211 AS TABLE apps.srv_poi_info",
+        "CREATE TABLE apps.srv_poi_multi_lang_bak_20261211 AS TABLE apps.srv_poi_multi_lang",
+        # GATE-003: API mới chỉ deploy sau khi Copy Job ghi lại mọi dòng và đối chiếu md5 đạt.
+        "ghi lại mọi dòng của ba bảng",
+        "Chỉ deploy API mới sau khi R11-D13 đối chiếu md5",
+    ):
+        assert token in note, token
+    assert note.index("BEGIN;") < note.index("DROP TABLE apps.srv_poi_amenity;") < note.index("COMMIT;")
+    # Ghi chú cũ của cutover (ADD COLUMN business_category_code, khoá enum_*) đã được thay.
+    assert "ADD COLUMN business_category_code" not in text
+    assert "enum_group_code" not in text
+    assert not re.search(r"(?m)^\s*(ALTER|DROP)\b", text)

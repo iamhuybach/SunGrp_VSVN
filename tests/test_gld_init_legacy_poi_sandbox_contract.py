@@ -267,7 +267,9 @@ def test_gate202_run_requires_full_pins_and_pinned_dictionary():
     assert 'raise RuntimeError(f"RUN cần p_pin_json = pins của PLAN' in main
     assert 'DICT = spark.sql(f"SELECT * FROM {quote_name(DICT_FQ)} VERSION AS OF {PINS[DICT_KEY]}").cache()' in main
     assert "spark.table(DICT_FQ)" not in main
-    assert main.count("DICT.where(") == 3
+    # 20261211-d13-label-code-contract: thêm lần đọc thứ 4 cho khối nhãn multi_lang, vẫn từ DICT đã ghim.
+    assert main.count("DICT.where(") == 4
+    assert 'label_relations(DICT.where(F.col("deleted_at").isNull()))' in main
     assert main.index("DICT = spark.sql(") < main.index('EXEC = (')
     assert main.index("complete = set(PINS_IN)") < main.index("acquire_flow_lock")
 
@@ -278,3 +280,34 @@ def test_d12_map_src_has_own_lineage():
     assert 'map_src = (old("poi_master").select(F.col("poi_id").alias("legacy_poi_id"), "lang",' in main
     assert "map_src = (pm.select(" not in main
     assert main.index("map_rows = map_src.select(*id_cols)") < main.index('rows = pm.join(mp, pm["poi_id"] == mp["legacy_poi_id"])')
+
+
+def test_d13_init_specs_match_init_tables_plus_owner():
+    """20261211-d13-label-code-contract: INIT_SPECS info/multi_lang/amenity = init_tables + load_origin = d13constpy."""
+    init_ns: dict = {}
+    exec(_cell(_notebook("NB_SETUP_INITIAL_DDL.ipynb"), "init_tables"), init_ns)  # noqa: S102
+    by_fq = {spec["fq"]: spec for spec in init_ns["TABLE_SPECS"]}
+    d13: dict = {}
+    exec(_cell(_notebook("NB_CREATE_DDL.ipynb"), "d13constpy"), d13)  # noqa: S102
+    owner = ("load_origin", "STRING")
+    expected = {
+        "gld_init_srv_poi_info": ("gld_srv_poi_info", ("poi_id",), d13["INFO_NEW"]),
+        "gld_init_srv_poi_multi_lang": ("gld_srv_poi_multi_lang", ("poi_id", "lang"), d13["ML_INIT_NEW"]),
+        "gld_init_srv_poi_amenity": ("gld_srv_poi_amenity", ("poi_id", "amenity_group", "amenity", "lang"),
+                                     d13["AMENITY_NEW"]),
+    }
+    specs = {spec["table"]: spec for spec in _specs()["INIT_SPECS"]}
+    for table, (source, key, new_cols) in expected.items():
+        spec = specs[table]
+        assert spec["source"] == source and tuple(spec["key"]) == key, table
+        cols = [(name, dtype) for name, dtype, _comment in spec["cols"]]
+        original = [(name, dtype) for name, dtype, _comment in by_fq[f"lh_vv_gold.dbo.{source}"]["cols"]]
+        assert cols == original + [owner], table
+        assert cols == new_cols, table
+    names = {table: [c[0] for c in spec["cols"]] for table, spec in specs.items()}
+    assert "business_category_code" not in names["gld_init_srv_poi_info"]
+    ml = names["gld_init_srv_poi_multi_lang"]
+    assert ml[ml.index("review_summary") + 1:ml.index("review_summary") + 3] == [
+        "business_sector_label", "business_category_label"]
+    for old in ("enum_group_code", "enum_code", "enum_label"):
+        assert old not in names["gld_init_srv_poi_amenity"]

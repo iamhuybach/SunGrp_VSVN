@@ -224,9 +224,10 @@ def test_node_specs():
     expected = {
         "srvmlbuild": {
             "pk": ("poi_id", "lang"),
+            # 20261211-d13-label-code-contract (A-1): nhãn đọc từ điển, input bắt buộc.
             "inputs": {"multi_lang": "slv_enr_poi_info_multi_lang", "entity": "slv_poi_entity_non_enrich",
-                       "i18n": "slv_pn_business_service_i18ns"},
-            "required_inputs": ("multi_lang", "entity"),
+                       "i18n": "slv_pn_business_service_i18ns", "dict": "slv_ref_dictionary_amenities"},
+            "required_inputs": ("multi_lang", "entity", "dict"),
         },
         "srvinfobuild": {
             "pk": ("poi_id",),
@@ -268,9 +269,12 @@ def test_build_columns_match_ddl():
             item["cols"] for item in init["TABLE_SPECS"] if item["fq"] == ML_FQ)
     ]
     review = _assign(_cell("NB_CREATE_DDL.ipynb", "srvmlrevpy"), "TABLE_COLS")
-    assert ml_spec == review[ML_FQ]
     tips = oldprice[ML_FQ].index(("local_tips", "STRING"))
-    assert ml_spec == oldprice[ML_FQ][:tips + 1] + [("review_summary", "STRING")] + oldprice[ML_FQ][tips + 1:]
+    # 20261211-d13-label-code-contract (A-4): srvmlrevpy là lịch sử; init_tables = srvmlrevpy + 2 nhãn sau review_summary.
+    labels = [("business_sector_label", "STRING"), ("business_category_label", "STRING")]
+    ml_review = oldprice[ML_FQ][:tips + 1] + [("review_summary", "STRING")] + oldprice[ML_FQ][tips + 1:]
+    assert review[ML_FQ] == ml_review
+    assert ml_spec == ml_review[:tips + 2] + labels + ml_review[tips + 2:]
     gold[ML_FQ] = ml_spec
     pairs = {
         "gld_srv_poi_multi_lang": _assign(_cell("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild"), "OUT_COLS"),
@@ -279,12 +283,13 @@ def test_build_columns_match_ddl():
     for table, cols in pairs.items():
         fq = "lh_vv_gold.dbo." + table
         expected = [name for name, _dtype in gold[fq]]
-        if table == "gld_srv_poi_info":
-            # 20261210-amenity-consumer-cutover (§5.6): ADD COLUMN business_category_code cuối bảng (amcutpy).
-            expected = expected[:-len(TECH)] + ["business_category_code"] + expected[-len(TECH):]
+        # 20261211-d13-label-code-contract: amcutpy từng ADD COLUMN business_category_code (cutover §5.6);
+        # D-13 bỏ cột đó, nên info = oldpricepy (không có cột mã).
         assert list(cols) + list(TECH) == expected
     amcut = _assign(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), "ADD_COLS")
     assert amcut[INFO_FQ] == ("business_category_code", "STRING")
+    init_info = [col[0] for col in next(item["cols"] for item in init["TABLE_SPECS"] if item["fq"] == INFO_FQ)]
+    assert init_info == [name for name, _dtype in oldprice[INFO_FQ]]
 
 
 def test_review_node_spec():
@@ -480,7 +485,10 @@ def test_multi_lang_experience_patch():
 def test_multi_lang_experience_rule():
     source = _cell("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild")
     assert _assign(source, "ML_COLS")[-1] == "experience"
-    assert _assign(source, "OUT_COLS")[-4:] == ("experience", "story", "local_tips", "review_summary")
+    # 20261211-d13-label-code-contract: OUT_COLS = BASE_COLS + LABEL_COLS (2 nhãn cuối).
+    assert _assign(source, "BASE_COLS")[-4:] == ("experience", "story", "local_tips", "review_summary")
+    assert _assign(source, "OUT_COLS")[-6:] == ("experience", "story", "local_tips", "review_summary",
+                                                "business_sector_label", "business_category_label")
     rule = 'F.when(partner, F.coalesce(F.col("usps"), F.col("experience"))).otherwise(F.col("experience"))'
     assert rule in source
     assert '("business_service_id", "locale", "bio", "usps")' in source
@@ -502,7 +510,11 @@ def test_multi_lang_i18n_only_branch():
         'ctx.warn("multi_lang_source_name_null", rows.where(F.col("source_name").isNull()).count())',
         'description = F.when(partner, F.coalesce(F.col("bio"), F.col("description"))).otherwise(F.col("description"))',
         'p1 = (rows.withColumn("description", description).withColumn("experience", experience)',
-        "return p1.unionByName(_i18n_only(ctx, ml, i18n, p1.schema))",
+        # 20261211-d13-label-code-contract: union rồi mới gắn nhãn (P1 và P2 cùng BASE_COLS).
+        "rows = p1.unionByName(_i18n_only(ctx, ml, i18n, p1.schema))",
+        '.withColumn("poi_name", poi_name).withColumn("review_summary", review_summary).select(*BASE_COLS))',
+        'out = with_labels(rows.join(codes, "poi_id", "left"), sec, cat, "_sc", "_cc").persist()',
+        "return out.select(*OUT_COLS)",
     ):
         assert line in source
     assert code.count("unionByName") == 1
@@ -515,7 +527,7 @@ def test_multi_lang_i18n_only_branch():
         'only = keyed.join(ml_keys, ["_pid", "_loc"], "left_anti")',
         'F.lit(PARTNER).alias("source_name"), *[F.lit(None).alias(c) for c in MEASURE_COLS],',
         'F.col("bio").alias("description"), F.col("usps").alias("experience"), *I18N_TEXT_COLS)',
-        ".select(*[F.col(c).cast(types[c]).alias(c) for c in OUT_COLS]))",
+        ".select(*[F.col(c).cast(types[c]).alias(c) for c in BASE_COLS]))",
         "ctx.warn(I18N_ONLY_WARN, p2.count())",
     ):
         assert line in branch
@@ -770,7 +782,8 @@ def test_info_price_rule():
     assert _assign(source, "PRICE_TYPES") == {"price_level": "int", "price_min": "decimal(18,2)", "price_max": "decimal(18,2)"}
     out = _assign(source, "OUT_COLS")
     assert out[out.index("review_count") + 1: out.index("review_count") + 4] == ("price_level", "price_min", "price_max")
-    assert out[-3:] == ("cover_id", "cover_blob_url", "business_category_code")
+    # 20261211-d13-label-code-contract: không còn business_category_code cuối OUT_COLS (I-3).
+    assert out[-2:] == ("cover_id", "cover_blob_url")
     assert 'pr = ctx.input("price")' in source
     assert "poi_id có hơn một dòng" in source
     assert '.join(price, "poi_id", "left")' in source
@@ -844,3 +857,285 @@ def test_multi_lang_review_patch_cell():
     acquire = patch.split("held = False", 1)[1].split("issues = []", 1)[0]
     assert acquire.index("held = True") < acquire.index("SELECT lock_exec_id")
 
+
+
+# 20261211-d13-label-code-contract (architecture §8, §11, §12, §23).
+AMENITY_FQ = "lh_vv_gold.dbo.gld_srv_poi_amenity"
+D13_NODES = {
+    INFO_FQ: ("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild", ("poi_id",)),
+    ML_FQ: ("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild", ("poi_id", "lang")),
+    AMENITY_FQ: ("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild", ("poi_id", "amenity_group", "amenity", "lang")),
+}
+OWNER = ("load_origin", "STRING")
+
+
+def _init_tables():
+    init: dict = {}
+    exec(_cell("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), init)  # noqa: S102
+    return {spec["fq"]: [(c[0], c[1]) for c in spec["cols"]] for spec in init["TABLE_SPECS"]}
+
+
+def _init_specs():
+    source = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidspecs")
+    block = source.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0]
+    namespace: dict = {}
+    exec(block, namespace)  # noqa: S102
+    return {spec["table"]: [(c[0], c[1]) for c in spec["cols"]] for spec in namespace["INIT_SPECS"]}
+
+
+def _d13():
+    namespace: dict = {}
+    exec(_cell("NB_CREATE_DDL.ipynb", "d13constpy"), namespace)  # noqa: S102
+    return namespace
+
+
+def _spec_kwargs(source):
+    return {kw.arg: ast.literal_eval(kw.value) for kw in _spec(source).keywords if kw.arg != "build"}
+
+
+def test_d13_node_out_cols_match_ddl():
+    tables = _init_tables()
+    for fq, (notebook, cell_id, pk) in D13_NODES.items():
+        source = _cell(notebook, cell_id)
+        out = _assign(source, "OUT_COLS")
+        assert list(out) + list(TECH) == [name for name, _dtype in tables[fq]], fq
+        kwargs = _spec_kwargs(source)
+        assert kwargs["pk"] == pk, fq
+        assert kwargs["write_mode"] == "MERGE", fq
+        not_null = [name for name, dtype in tables[fq] if "NOT NULL" in dtype]
+        assert not_null == list(pk), fq
+    amenity = _cell("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild")
+    # Một select đổi tên (mã trước, nhãn sau) rồi select(*OUT_COLS).
+    for alias in ('F.col("category_group_code").alias("category_group")',
+                  'F.col("enum_group_code").alias("amenity_group")', 'F.col("enum_code").alias("amenity")',
+                  'F.col("category_group").alias("category_group_label")',
+                  'F.col("amenity_group").alias("amenity_group_label")',
+                  'F.col("enum_label").alias("amenity_label")'):
+        assert amenity.count(alias) == 1, alias
+    assert ").select(*OUT_COLS)" in amenity
+    assert _assign(amenity, "OLD_SCHEMA_COL") == "enum_group_code"
+    assert "if table_exists(ctx.trg_fq) and OLD_SCHEMA_COL in table_columns(ctx.trg_fq):" in amenity
+    ml = _cell("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild")
+    labels = ("business_sector_label", "business_category_label")
+    assert _assign(ml, "LABEL_COLS") == labels
+    assert _assign(ml, "OUT_COLS") == _assign(ml, "BASE_COLS") + labels
+    assert "assert OUT_COLS == BASE_COLS + LABEL_COLS" in ml
+
+
+def test_d13_info_has_no_business_category_code():
+    col = "business_category_code"
+    source = _cell("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild")
+    ent_cols = _assign(source, "ENT_COLS")
+    assert col not in _assign(source, "OUT_COLS")
+    # ENT_COLS[4] là mã của entity, xuất ra thành business_category (D-07).
+    assert ent_cols[4] == col and ent_cols.count(col) == 1
+    assert '*ENT_COLS[:4], F.col("business_category_code").alias("business_category"),' in source
+    assert 'F.col("business_category_code"),' not in source
+    assert _assign(source, "OLD_SCHEMA_COL") == col
+    assert "if table_exists(ctx.trg_fq) and OLD_SCHEMA_COL in table_columns(ctx.trg_fq):" in source
+    assert col not in [name for name, _dtype in _init_tables()[INFO_FQ]]
+    assert col not in [name for name, _dtype in _init_specs()["gld_init_srv_poi_info"]]
+    assert col not in [name for name, _dtype in _d13()["INFO_NEW"]]
+    pg = (ROOT / "sql" / "postgres" / "gld_srv_serve.pg.sql").read_text(encoding="utf-8")
+    info = re.search(r"CREATE TABLE apps\.srv_poi_info \((.*?)\n\);", pg, re.S).group(1)
+    assert col not in info
+    assert "ALTER TABLE apps.srv_poi_info DROP COLUMN IF EXISTS business_category_code;" in pg
+
+
+def test_d13_multi_lang_reads_dictionary():
+    source = _cell("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild")
+    kwargs = _spec_kwargs(source)
+    assert kwargs["inputs"]["dict"] == "slv_ref_dictionary_amenities"
+    assert "dict" in kwargs["required_inputs"]
+    # Từ điển: chỉ dòng live (mặc định của ctx.input), không live_only=False.
+    assert 'd = ctx.input("dict")\n' in source
+    assert '_require(d, LABEL_DICT_COLS, "slv_ref_dictionary_amenities")' in source
+    assert ('_require(ent, ("poi_id", "source_name", "business_sector", "business_category_code"), '
+            '"slv_poi_entity_non_enrich")') in source
+    assert "sec, cat = label_relations(d.select(*LABEL_DICT_COLS))" in source
+    assert ('codes = ent.select("poi_id", F.col("business_sector").alias("_sc"), '
+            'F.col("business_category_code").alias("_cc"))') in source
+    # Node không truyền legacy_col (_cat_legacy = NULL).
+    assert 'with_labels(rows.join(codes, "poi_id", "left"), sec, cat, "_sc", "_cc")' in source
+    assert "if table_exists(ctx.trg_fq) and LABEL_COLS[1] not in table_columns(ctx.trg_fq):" in source
+    for name, value in (("SECTOR_LABEL_MISSING_WARN", "multi_lang_sector_label_missing"),
+                        ("CATEGORY_LABEL_MISSING_WARN", "multi_lang_category_label_missing"),
+                        ("LABEL_EN_FALLBACK_WARN", "multi_lang_label_en_fallback")):
+        assert _assign(source, name) == value
+        assert f"ctx.warn({name}," in source
+
+
+def test_d13constpy_new_cols_equal_installers():
+    d13, tables, specs = _d13(), _init_tables(), _init_specs()
+    rewrite, add = d13["REWRITE"], d13["ADD"]
+    assert set(rewrite) == {INFO_FQ, AMENITY_FQ, "lh_vv_gold.dbo.gld_init_srv_poi_info",
+                            "lh_vv_gold.dbo.gld_init_srv_poi_amenity"}
+    assert set(add) == {"lh_vv_silver.dbo.slv_poi_amenity", ML_FQ, "lh_vv_gold.dbo.gld_init_srv_poi_multi_lang"}
+    new = {fq: cols for fq, (_old, cols, _fill, _key) in rewrite.items()}
+    new.update({fq: d13["with_added"](old, adds) for fq, (old, adds) in add.items()})
+    assert new["lh_vv_silver.dbo.slv_poi_amenity"] == d13["SLV_AM_NEW"]
+    assert new[ML_FQ] == d13["ML_NEW"] and new["lh_vv_gold.dbo.gld_init_srv_poi_multi_lang"] == d13["ML_INIT_NEW"]
+    for fq, cols in new.items():
+        table = fq.rsplit(".", 1)[1]
+        if table.startswith("gld_init_"):
+            assert cols == specs[table], fq
+            assert cols == tables["lh_vv_gold.dbo." + table.replace("gld_init_", "gld_")] + [OWNER], fq
+        elif fq.startswith("lh_vv_gold."):
+            assert cols == tables[fq] + [OWNER], fq
+        else:
+            assert cols == tables[fq], fq
+    # Dạng cũ = installer trước D-13 (amcutpy cho amenity, srvmlrevpy cho multi_lang).
+    amcut = _assign(_cell("NB_CREATE_DDL.ipynb", "amcutpy"), "TABLE_COLS")
+    assert d13["AMENITY_OLD"] == amcut[AMENITY_FQ]
+    assert d13["SLV_AM_OLD"] == amcut["lh_vv_silver.dbo.slv_poi_amenity"]
+    assert d13["ML_OLD"] == _assign(_cell("NB_CREATE_DDL.ipynb", "srvmlrevpy"), "TABLE_COLS")[ML_FQ] + [OWNER]
+    assert d13["INFO_OLD"] == _assign(_cell("NB_CREATE_DDL.ipynb", "oldpricepy"), "TABLE_COLS")[INFO_FQ][:-len(TECH)] + [
+        ("business_category_code", "STRING")] + [(n, t) for n, t in d13["INFO_NEW"][-len(TECH) - 1:]]
+    assert d13["OLD_COLS"] == {**{fq: v[0] for fq, v in rewrite.items()}, **{fq: v[0] for fq, v in add.items()}}
+    assert d13["EDGE"] == ("PL_VV_TRANS_SLV_TO_GLD_30M", "slv_ref_dictionary_amenities", "gld_srv_poi_multi_lang")
+
+
+def test_d13constpy_fill_covers_new_columns():
+    d13 = _d13()
+    for fq, (old, new, fill, key) in d13["REWRITE"].items():
+        old_names, new_names = [n for n, _t in old], [n for n, _t in new]
+        added = [n for n in new_names if n not in old_names]
+        # info không thêm cột (chỉ đổi nghĩa business_category, điền từ mã); amenity thêm cột mới.
+        assert all(name in fill for name in added), fq
+        assert bool(added) == (fq.endswith("_amenity")), fq
+        assert set(fill) <= set(new_names), fq
+        assert all(src is None or src in old_names for src in fill.values()), fq
+        assert set(key) <= set(new_names), fq
+        select = d13["fill_select"](new, fill)
+        assert len(select) == len(new)
+        for (name, dtype), expr in zip(new, select, strict=True):
+            src = fill.get(name, name)
+            if src is None:
+                assert expr == f"CAST(NULL AS {dtype.replace(' NOT NULL', '')}) AS `{name}`", (fq, name)
+            else:
+                assert expr == f"`{src}` AS `{name}`", (fq, name)
+        # Cột khoá NOT NULL không được điền NULL.
+        assert all(fill.get(n, n) is not None for n, t in new if "NOT NULL" in t), fq
+    assert d13["INFO_FILL"] == {"business_category": "business_category_code"}
+    assert d13["AMENITY_FILL"] == {
+        "category_group": None, "amenity_group": "enum_group_code", "amenity": "enum_code",
+        "category_group_label": None, "amenity_group_label": "amenity_group", "amenity_label": "enum_label"}
+    assert d13["AMENITY_KEY"] == ("poi_id", "amenity_group", "amenity", "lang") and d13["INFO_KEY"] == ("poi_id",)
+    for fq, (old, adds) in d13["ADD"].items():
+        names = [n for n, _t in old]
+        for name, _dtype, after in adds:
+            assert name not in names and (after in names or after in [a[0] for a in adds]), (fq, name)
+
+
+def test_d13_rollback_cell_guarded():
+    ids = [cell.get("id") for cell in _nb("NB_CREATE_DDL.ipynb")["cells"]]
+    assert ids[ids.index("amdictdroppy") + 1:] == ["d13md", "d13constpy", "d13py", "d13rbmd", "d13rbpy"]
+    rb = _cell("NB_CREATE_DDL.ipynb", "d13rbpy")
+    guard = 'if CONFIRM != "D13_ROLLBACK":\n    raise RuntimeError('
+    assert '\nCONFIRM = ""\n' in rb and guard in rb
+    first_sql = rb.index("spark.sql(")
+    assert rb.index(guard) < first_sql
+    # Mọi backup hợp lệ trước khi ghi; ghi sau _refresh, trong try/finally nhả khoá.
+    assert rb.index('raise RuntimeError("Dừng trước khi ghi: "') < rb.index('spark.sql(f"UPDATE {CFG} SET is_active = 0')
+    assert rb.index('spark.sql(f"UPDATE {CFG} SET is_active = 0') < rb.index('spark.sql(f"DROP TABLE IF EXISTS {fq}")')
+    assert "finally:\n    _release(held)" in rb
+    assert 'LOCK = "d13rb-"' in rb
+    assert "VERSION AS OF" not in rb and "RESTORE" not in rb
+    # GATE-001: rollback không dựa vào FILL_MARK để quyết định, không gỡ thuộc tính nào; marker mất theo DROP bảng đích.
+    assert "SET TBLPROPERTIES" not in rb and "UNSET TBLPROPERTIES" not in rb
+    main = rb.split("\nheld = {}\n", 1)[1]
+    assert main.index("FILL_MARK") > main.index('raise RuntimeError("Dừng trước khi ghi: "')
+    assert 'marked = [fq for fq in targets if fq in REWRITE and after["marks"][fq] is not None]' in rb
+    d13 = _cell("NB_CREATE_DDL.ipynb", "d13py")
+    assert "CONFIRM" not in d13
+    assert "sau `d13py`, `amcutpy` dừng ở DRIFT; không chạy lại." in _cell("NB_CREATE_DDL.ipynb", "amcutmd")
+
+
+def test_d13_new_state_requires_marker_or_reverify():
+    """GATE-001: schema mới + backup chỉ NEW khi marker khớp manifest, hoặc sau khi kiểm lại count/khoá (NEW_UNMARKED)."""
+    d13 = _d13()
+    assert d13["FILL_MARK"] == "vv.d13.fill_verified"
+    info = {"vv.bak.src_version": "7", "vv.bak.rows": "10"}
+    assert d13["fill_mark"](info) == "7:10"
+    assert d13["fill_mark"](None) is None and d13["fill_mark"]({"vv.bak.src_version": "7", "vv.bak.rows": None}) is None
+    new_state = d13["new_state"]
+
+    def never():
+        raise AssertionError("không được đếm khi marker khớp hoặc không có backup")
+
+    # Môi trường mới (không backup): NEW, không đếm.
+    assert new_state(None, None, None, never, never) == "NEW"
+    # Marker khớp: NEW dù số dòng đã đổi do node chạy sau.
+    assert new_state("7:10", "7:10", 10, never, never) == "NEW"
+    # Không marker (hoặc marker của backup khác): kiểm lại.
+    assert new_state("7:10", None, 10, lambda: 0, never) == "NEW_EMPTY"
+    assert new_state("7:10", None, 10, lambda: 10, lambda: 10) == "NEW_UNMARKED"
+    assert new_state("7:10", "6:10", 10, lambda: 10, lambda: 10) == "NEW_UNMARKED"
+    assert new_state("7:10", None, 10, lambda: 9, lambda: 9) == "DRIFT"
+    assert new_state("7:10", None, 10, lambda: 10, lambda: 9) == "DRIFT"
+    # Backup rỗng: bảng rỗng là đã điền đúng, chỉ cần marker.
+    assert new_state("7:0", None, 0, lambda: 0, lambda: 0) == "NEW_UNMARKED"
+
+
+def test_d13py_marks_fill_only_after_verify():
+    source = _cell("NB_CREATE_DDL.ipynb", "d13py")
+    rw_state = source.split("def _rw_state(", 1)[1].split("\ndef ", 1)[0]
+    assert "return new_state(want, _mark(fq), " in rw_state
+    assert "want = None if info is None else fill_mark(info)" in rw_state
+    mark_fill = source.split("def _mark_fill(", 1)[1].split("\ndef ", 1)[0]
+    check = mark_fill.index("if want is None or n != rows or nk != n:\n        raise RuntimeError(")
+    assert mark_fill.index("n, nk = _count(fq), _key_distinct(fq, key)") < check
+    assert check < mark_fill.index("_refresh()") < mark_fill.index(
+        "spark.sql(f\"ALTER TABLE {fq} SET TBLPROPERTIES ('{FILL_MARK}' = '{want}')\")")
+    # Bước 6: INSERT từ bak rồi _mark_fill; NEW_UNMARKED chỉ kiểm lại + đặt marker; trạng thái khác NEW -> dừng.
+    step6 = source.split("# 6. REWRITE", 1)[1].split("# 7. Cạnh", 1)[0]
+    assert 'if st in ("NEW_EMPTY", "NEW_UNMARKED"):' in step6
+    assert step6.index("SELECT {', '.join(fill_select(cols, fill))} FROM {bak}") < step6.index(
+        "_mark_fill(fq, key, info)")
+    assert 'elif st != "NEW":\n            raise RuntimeError(' in step6
+    assert '"NEW_UNMARKED": "MARK"' in source
+    # Hậu kiểm: mọi bảng REWRITE có backup mang marker khớp manifest.
+    post = source.split("# 8. Hậu kiểm", 1)[1]
+    assert ('unmarked = [fq for fq in REWRITE if after["backups"][fq] is not None\n'
+            '                and after["marks"][fq] != fill_mark(after["backups"][fq])]') in post
+    assert 'if after["edge"] != "DONE" or bad or unmarked:' in post
+    assert "Dừng trước khi ghi" not in post
+
+
+def test_d13py_dictionary_null_safe_precheck():
+    """GATE-002: cg_null_n = 0 và distinct null-safe trên struct, cả hai trước lệnh ghi đầu tiên."""
+    source = _cell("NB_CREATE_DDL.ipynb", "d13py")
+    assert "from pyspark.sql import functions as F" in source
+    assert 'F.countDistinct(F.struct("category_group_code", "category_group"))' in source
+    assert "count(DISTINCT category_group_code, category_group)" not in source
+    assert 'live = spark.table(DICT_FQ).where("deleted_at IS NULL AND is_category = false")' in source
+    assert 'cg_null_n = live.where("category_group_code IS NULL OR category_group IS NULL").count()' in source
+    stop = source.index('raise RuntimeError("Dừng trước khi ghi: "')
+    assert source.index("if cg_null_n != 0:\n            issues.append(") < stop
+    assert source.index("if cg_conflict_n != 0:\n            issues.append(") < stop
+    assert source.count('"cg_null_n": cg_null_n') == 2
+
+
+def _write_positions(source):
+    pattern = re.compile(r'spark\.sql\((?:create_sql\(|f"(?:CREATE TABLE|ALTER TABLE|DROP TABLE|INSERT INTO|UPDATE \{CFG\}))')
+    return [m.start() for m in pattern.finditer(source)]
+
+
+def test_d13_refresh_precedes_every_write():
+    """GATE-005: mỗi lệnh ghi bảng (CTAS, manifest, marker, DROP, CREATE, INSERT, ALTER, cạnh) có _refresh() trong cùng bước."""
+    for cid, n_writes in (("d13py", 8), ("d13rbpy", 4)):
+        source = _cell("NB_CREATE_DDL.ipynb", cid)
+        writes = _write_positions(source)
+        assert len(writes) == n_writes, cid
+        prev = 0
+        for pos in writes:
+            start = max(prev, source.rfind("\ndef ", 0, pos), source.rfind("\n    # ", 0, pos))
+            assert "_refresh()" in source[start:pos], (cid, source[pos:pos + 80])
+            prev = pos + 1
+        refresh = source.split("def _refresh():", 1)[1].split("\ndef ", 1)[0]
+        assert 'raise RuntimeError("mất khoá trước khi ghi")' in refresh
+    d13 = _cell("NB_CREATE_DDL.ipynb", "d13py")
+    for stmt in ("spark.sql(f\"ALTER TABLE {fq}{BAK} SET TBLPROPERTIES", "spark.sql(f\"DROP TABLE {fq}\")",
+                 "spark.sql(f\"ALTER TABLE {fq} SET TBLPROPERTIES ('{FILL_MARK}'"):
+        # Dòng ngay trước lệnh ghi là _refresh().
+        assert d13[:d13.index(stmt)].rsplit("\n", 2)[-2].strip().startswith("_refresh()"), stmt

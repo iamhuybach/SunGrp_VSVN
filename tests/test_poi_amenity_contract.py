@@ -12,6 +12,15 @@ ROOT = Path(__file__).resolve().parents[1]
 OLD_DICT_RE = re.compile(r"(?<!slv_)ref_dictionary_(amenities|place_type)")
 NEW_KEY = ("poi_id", "enum_group_code", "enum_code", "lang")
 NEW_OUT = ("poi_id", "business_sector", "enum_group_code", "enum_code", "lang", "amenity_group", "enum_label")
+# 20261211-d13-label-code-contract (§8, A-4, A-5): silver thêm category_group_code, category_group sau enum_label;
+# gold đổi tên (mã trước, nhãn sau) với khoá (poi_id, amenity_group, amenity, lang).
+D13_SLV_OUT = NEW_OUT + ("category_group_code", "category_group")
+D13_VALUE_COLS = ("business_sector", "amenity_group", "enum_label", "category_group_code", "category_group")
+D13_NULL_CHECK = ("business_sector IS NULL OR amenity_group IS NULL OR enum_label IS NULL"
+                  " OR category_group_code IS NULL OR category_group IS NULL")
+GLD_KEY = ("poi_id", "amenity_group", "amenity", "lang")
+GLD_OUT = ("poi_id", "business_sector", "category_group", "amenity_group", "amenity", "lang",
+           "category_group_label", "amenity_group_label", "amenity_label")
 TECH = ["row_hash", "created_at", "updated_at", "deleted_at"]
 PINNED = ("FLAG_KEYS", "OBJECT_KEYS", "FLAG_MATCH", "TYPE_MATCH", "JSON_MATCH", "resolve_condition",
           "is_legacy_form", "match_conditions", "legacy_blocks_write", "match_coverage", "partner_multi_match")
@@ -84,9 +93,8 @@ def test_amenity_spec_new_key():
         "i18n": "slv_pn_business_service_i18ns",
     }
     assert ast.literal_eval(kw["required_inputs"]) == ("amenity", "entity", "dict", "svc", "i18n")
-    assert ast.literal_eval(kw["block_checks"]) == (
-        ("null_value_cols", "business_sector IS NULL OR amenity_group IS NULL OR enum_label IS NULL"),)
-    assert _assign(build, "OUT_COLS") == NEW_OUT
+    assert ast.literal_eval(kw["block_checks"]) == (("null_value_cols", D13_NULL_CHECK),)
+    assert _assign(build, "OUT_COLS") == D13_SLV_OUT
     assert _match_ns()["AMENITY_KEY"] == NEW_KEY
     assert "KEY = AMENITY_KEY" in build
     assert "value_cols_conflict" in build
@@ -111,7 +119,7 @@ def test_amenity_dict_is_category_false():
     assert 'F.col("business_sector_code").alias("business_sector")' in values
     assert _assign(build, "DICT_COLS") == (
         "source_name", "map_type", "enum_map_value", "enum_group_code", "enum_code", "lang", "is_category",
-        "business_sector_code", "amenity_group", "enum_label")
+        "business_sector_code", "amenity_group", "enum_label", "category_group_code", "category_group")
     assert _assign(build, "GG_MAP_TYPES") == ("gg_bool", "gg_type")
     # Khớp theo (map_type, enum_map_value, business_sector); sector của POI lấy từ entity (D-69).
     assert 'on = ["map_type", "enum_map_value", "business_sector"]' in build
@@ -139,8 +147,10 @@ def test_aggregate_conflicts_cases():
     agg = _match_ns()["aggregate_conflicts"]
 
     def row(poi, code, lang, sector="accommodation", group="general_amenities", label="Pool"):
+        # 20261211-d13-label-code-contract: VALUE_COLS có thêm category_group_code, category_group (giữ cố định ở đây).
         return {"poi_id": poi, "enum_group_code": "general_amenities", "enum_code": code, "lang": lang,
-                "business_sector": sector, "amenity_group": group, "enum_label": label}
+                "business_sector": sector, "amenity_group": group, "enum_label": label,
+                "category_group_code": "facilities", "category_group": "Facilities"}
 
     assert agg([]) == []
     same = [row("p1", "c1", "en"), row("p1", "c1", "en"), row("p1", "c1", "vi", label="Hồ bơi")]
@@ -148,8 +158,10 @@ def test_aggregate_conflicts_cases():
     clash = [row("p2", "c1", "en"), row("p2", "c1", "en", label="Swimming pool"),
              row("p1", "c1", "en"), row("p1", "c1", "en", group="other")]
     assert agg(clash) == [("p1", "general_amenities", "c1", "en"), ("p2", "general_amenities", "c1", "en")]
-    # Bộ có NULL không được đếm (cùng countDistinct của Spark).
-    assert agg([row("p3", "c1", "en"), row("p3", "c1", "en", label=None)]) == []
+    # GATE-002: NULL là một giá trị (cùng countDistinct(struct(VALUE_COLS))): khác NULL / có giá trị -> xung đột.
+    assert agg([row("p3", "c1", "en"), row("p3", "c1", "en", label=None)]) == [("p3", "general_amenities", "c1", "en")]
+    # Cùng một bộ có NULL ở mọi dòng -> không xung đột; NULL bị null_value_cols chặn trước MERGE.
+    assert agg([row("p4", "c1", "en", label=None), row("p4", "c1", "en", label=None)]) == []
 
 
 def test_amenity_ddl_matches_node():
@@ -158,11 +170,12 @@ def test_amenity_ddl_matches_node():
     start = src.index("CREATE TABLE IF NOT EXISTS lh_vv_silver.dbo.slv_poi_amenity")
     ddl = src[start:src.index("TBLPROPERTIES", start)]
     names = re.findall(r"^\s+([a-z_]+)\s+", ddl, re.M)
-    assert names == list(node) + TECH
     spec = _init_spec("lh_vv_silver.dbo.slv_poi_amenity")
     assert [c[0] for c in spec["cols"]] == list(node) + TECH
     not_null = [c[0] for c in spec["cols"] if "NOT NULL" in c[1]]
     assert not_null == list(NEW_KEY)
+    # Kiểm cuối: c1setupddl của NB_SETUP_POI_AMENITY phải theo cùng danh sách cột (D-13 thêm 2 cột).
+    assert names == list(node) + TECH, "NB_SETUP_POI_AMENITY c1setupddl lệch OUT_COLS / init_tables"
 
 
 def test_amenity_node_contract():
@@ -221,9 +234,10 @@ def test_partner_branch_contract():
 def test_gold_amenity_follows_silver():
     gold = _cell("NB_GLD_SRV_POI_AMENITY.ipynb", "srvamenitybuild")
     assert "select(*OUT_COLS)" in gold
-    assert _assign(gold, "OUT_COLS") == NEW_OUT
+    # 20261211-d13-label-code-contract: gold đổi tên từ silver (mã trước, nhãn sau), khoá mới.
+    assert _assign(gold, "OUT_COLS") == GLD_OUT
     kw = _spec_kwargs(gold)
-    assert ast.literal_eval(kw["pk"]) == NEW_KEY
+    assert ast.literal_eval(kw["pk"]) == GLD_KEY
     assert ast.literal_eval(kw["inputs"]) == {"amenity": "slv_poi_amenity"}
     info = _nb("NB_GLD_SRV_POI_INFO.ipynb")
     assert "slv_enr_poi_destination" in info
@@ -343,3 +357,69 @@ def test_setup_edges_equal_node_inputs():
     seqs = re.findall(r"\((\d+), 'lh_vv_silver\.dbo', '\w+', 'lh_vv_silver\.dbo', '\w+', 'UPSERT'\)",
                       _cell("NB_SETUP_POI_ENTITY.ipynb", "a1setupedges"))
     assert len(seqs) == len(set(seqs))
+
+
+def test_d13_value_cols_include_category_group():
+    match = _match_ns()
+    assert match["VALUE_COLS"] == D13_VALUE_COLS
+    assert match["AMENITY_KEY"] == NEW_KEY
+    build = _cell("NB_SLV_POI_AMENITY.ipynb", "d1amenbuild")
+    values = build[build.index("def _values"):build.index("def _partner_facts")]
+    assert '"category_group_code", "category_group")' in values
+    # Gộp theo KEY: min từng cột giá trị, countDistinct trên đủ VALUE_COLS.
+    for col in D13_VALUE_COLS:
+        assert f'F.min("{col}").alias("{col}")' in build, col
+    assert 'F.countDistinct(F.struct(*VALUE_COLS)).alias("_n")' in build
+    assert 'raise QualityGateError(f"slv_poi_amenity: value_cols_conflict {conflict} khóa")' in build
+
+
+def test_d13_aggregate_conflicts_category_group():
+    agg = _match_ns()["aggregate_conflicts"]
+
+    def row(poi, cg_code="facilities", cg="Facilities"):
+        return {"poi_id": poi, "enum_group_code": "general_amenities", "enum_code": "pool", "lang": "en",
+                "business_sector": "accommodation", "amenity_group": "General", "enum_label": "Pool",
+                "category_group_code": cg_code, "category_group": cg}
+
+    # Hai dòng chỉ khác category_group_code -> xung đột; chỉ khác category_group -> xung đột.
+    assert agg([row("p1"), row("p1", cg_code="services")]) == [("p1", "general_amenities", "pool", "en")]
+    assert agg([row("p2"), row("p2", cg="Tiện ích")]) == [("p2", "general_amenities", "pool", "en")]
+    assert agg([row("p3"), row("p3")]) == []
+    # GATE-002: NULL category_group* cạnh giá trị khác NULL -> xung đột (null-safe), không bị bỏ qua.
+    assert agg([row("p4"), row("p4", cg_code=None)]) == [("p4", "general_amenities", "pool", "en")]
+    assert agg([row("p5"), row("p5", cg=None)]) == [("p5", "general_amenities", "pool", "en")]
+    # NULL đồng nhất trong khoá -> không xung đột ở đây; null_value_cols chặn.
+    assert agg([row("p6", cg_code=None), row("p6", cg_code=None)]) == []
+
+
+def test_d13_gate002_null_safe_distinct_and_block_before_write():
+    """GATE-002: đếm distinct null-safe trên struct; NULL category_group* chặn bằng block_checks (QG trước MERGE)."""
+    build = _cell("NB_SLV_POI_AMENITY.ipynb", "d1amenbuild")
+    # Không còn countDistinct nhiều cột (bỏ bộ có NULL); mọi countDistinct trong build đi qua F.struct.
+    assert re.search(r"countDistinct\((?!F\.struct\()", build) is None
+    assert 'F.countDistinct(F.struct(*VALUE_COLS)).alias("_n")' in build
+    assert 'F.countDistinct(F.struct(*KEY)).alias("n")' in build
+    # Xung đột dừng trước khi trả DataFrame (trước QG và MERGE của run_node).
+    assert build.index('out.where("_n > 1").count()') < build.index("return out.select(*OUT_COLS)")
+    kw = _spec_kwargs(build)
+    assert ast.literal_eval(kw["write_mode"]) == "MERGE"
+    checks = dict(ast.literal_eval(kw["block_checks"]))
+    for col in ("category_group_code", "category_group"):
+        assert f"{col} IS NULL" in checks["null_value_cols"], col
+    # Thư viện: quality_gate chạy block_checks và raise QualityGateError trước merge_target.
+    lib = "\n".join("".join(c["source"]) for c in json.loads(
+        (ROOT / "notebooks" / "NB_LIB_TRANSFORM_SLV_GLD.ipynb").read_text(encoding="utf-8"))["cells"])
+    assert 'raise QualityGateError(f"QG chặn {spec.trg_tbl}: {json_dumps(failed)}")' in lib
+    run = lib[lib.index("def run_node("):]
+    assert run.index("quality_gate(spec, df, ctx)") < run.index("merge_target(trg_fq, df, spec")
+
+
+def test_d13_silver_out_cols_and_null_check():
+    build = _cell("NB_SLV_POI_AMENITY.ipynb", "d1amenbuild")
+    assert _assign(build, "OUT_COLS") == D13_SLV_OUT
+    assert ast.literal_eval(_spec_kwargs(build)["block_checks"]) == (("null_value_cols", D13_NULL_CHECK),)
+    spec = _init_spec("lh_vv_silver.dbo.slv_poi_amenity")
+    assert [(c[0], c[1]) for c in spec["cols"]][len(NEW_OUT):len(D13_SLV_OUT)] == [
+        ("category_group_code", "STRING"), ("category_group", "STRING")]
+    assert [c[0] for c in spec["cols"]] == list(D13_SLV_OUT) + TECH
+    assert ast.literal_eval(_spec_kwargs(build)["pk"]) == NEW_KEY
