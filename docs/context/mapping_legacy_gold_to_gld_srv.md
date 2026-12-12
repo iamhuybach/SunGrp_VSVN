@@ -42,9 +42,9 @@ Thứ tự cột info, multi-lang và review theo `DESCRIBE` trên DEV ngày 202
 | 21 | `website_url` | `poi_detail` | `poi_contact_json` | `$.website_url` |
 | 22 | `operating_status` | `poi_master` | `operating_status` | Cùng tên. Dòng `vi_key` |
 | 23 | `is_verified` | `poi_master` | `is_verified` | Cùng tên. Dòng `vi_key` |
-| 24 | `is_recommended` | `poi_master` | `is_recommended` | Dòng `lang = vi` |
+| 24 | `is_recommended` | `poi_master` | `is_recommended` | Cờ cũ của dòng `vi_key`. Cờ cũ NULL hoặc POI không có dòng `vi` thì `true` khi `source_name = partner`, còn lại `false`. Mỗi RUN ghi lại theo nguồn cho dòng `LEGACY_INIT` (20261211-legacy-gold-init-reconcile D-06 U6) |
 | 25 | `is_bookable` | `poi_master` | `is_bookable` | Cùng tên. Dòng `vi_key` |
-| 26 | `is_active` |  |  | Hằng `true`. Không lấy `poi_master.is_active` |
+| 26 | `is_active` | `poi_master` | `is_active` | `false` khi bất kỳ dòng cũ nào (mọi lang) của POI có `is_active = false`; NULL coi là active. Dòng cũ thua `vi_key` hoặc thua ưu tiên nguồn không tính. Mỗi RUN ghi lại theo nguồn cho dòng `LEGACY_INIT`, nên sửa tay trên đích không bền khi nguồn cũ chưa đổi. Dòng do node ghi không đổi: node vẫn ghi `true`, chờ task D-13 (20261211-legacy-gold-init-reconcile D-04) |
 | 27 | `operating_hours` | `poi_detail` | `poi_content_json` | `$.hours_weekday_text` |
 | 28 | `holiday_exceptions` | `poi_detail` | `poi_opening_hours_json` | `$.holiday_exceptions` |
 | 29 | `rating_overall` | `poi_master` | `rating_overall` | Dòng `vi_key`. Chỉ `google`. Cast `decimal(3,1)` sang `decimal(4,2)`. Partner để NULL |
@@ -109,44 +109,47 @@ Giữ `review_id` của `poi_review`. Không tính lại bằng sha2. Chỉ chè
 
 `ai_poi_review` không được ghép. `positive`, `negative`, `sentiment_score`, `awards_json`, `response_text`, `media_urls_json` không có cột mới.
 
-## 4. `gld_srv_poi_amenity` (12 cột)
+## 4. `gld_srv_poi_amenity`
 
-Nguồn là mọi chuỗi trong mảng `enum` của `poi_detail.amenities_json` (dòng `lang = vi`) và `poi_master.business_sector` cùng dòng đó. Inner join `sgr_visitvn_dev.lh_vv_silver.dbo.ref_dictionary_amenities` khi `is_active` là true, cùng `source_name` và `business_sector`. Chuỗi enum khớp `amenity_raw`, `amenity_en` hoặc `amenity_vi` (không phân biệt hoa thường). Giá trị `true` khớp `amenity_raw` bằng đường dẫn JSON, ví dụ `parkingOptions.freeStreetParking`. Khoá là (`poi_id`, `business_sector`, `amenity_group`, `amenity_raw`); `amenity_group` khác nhau là khoá khác nhau và đều ghi. Một khoá khớp hai bộ `amenity`, `amenity_en`, `amenity_vi` thì không ghi khoá đó. Bảng có `load_origin`; chỉ cập nhật dòng `LEGACY_INIT`.
+Nguồn là mọi chuỗi trong mảng `enum` của `poi_detail.amenities_json` (dòng `lang = vi`) và `poi_master.business_sector` cùng dòng đó. Inner join `{p_target_ws}.lh_vv_silver.dbo.slv_ref_dictionary_amenities` tại version pin, dòng `deleted_at IS NULL` và `is_category = false`, cùng `source_name` và cùng ngành (`business_sector_code`, không phân biệt hoa thường). Ba cách khớp, không phân biệt hoa thường:
 
-| # | Cột mới | Bảng cũ | Trường cũ | Cách lấy |
-|---|---|---|---|---|
-| 1 | `poi_id` | `gld_poi_legacy_id_map` | `poi_id` | Map của dòng `lang = vi` |
-| 2 | `business_sector` | `ref_dictionary_amenities` | `business_sector` | Khớp `poi_master.business_sector` |
-| 3 | `amenity_group` | `ref_dictionary_amenities` | `amenity_group` | Dòng từ điển khớp |
-| 4 | `amenity_raw` | `ref_dictionary_amenities` | `amenity_raw` | Dòng từ điển khớp enum hoặc khớp đường dẫn khi enum là `true` |
-| 5 | `amenity` | `ref_dictionary_amenities` | `amenity` | Dòng từ điển khớp |
-| 6 | `amenity_en` | `ref_dictionary_amenities` | `amenity_en` | Dòng từ điển khớp |
-| 7 | `amenity_vi` | `ref_dictionary_amenities` | `amenity_vi` | Dòng từ điển khớp |
-| 8 | `service_flags` | `ref_dictionary_amenities` | `service_flags` | Dòng từ điển khớp |
-| 9 | `row_hash` |  |  | NULL trên dòng init |
-| 10 | `created_at` |  |  | Thời điểm init |
-| 11 | `updated_at` |  |  | Thời điểm init |
-| 12 | `deleted_at` |  |  | NULL |
+- Chuỗi enum khớp `enum_map_value` khi `map_type` khác `gg_bool`.
+- Chuỗi enum khớp `enum_label` của dòng `lang` `en` hoặc `vi`.
+- Giá trị `true` khớp `enum_map_value` của dòng `map_type = gg_bool` bằng khoá lá của đường dẫn JSON, ví dụ `freeStreetParking` của `parkingOptions.freeStreetParking`.
 
-`load_origin` không nằm trong 12 cột nghiệp vụ. Cell `legacyidpy` thêm cột này. Init ghi `LEGACY_INIT`. Enum không có trong từ điển thì không ghi.
+Mỗi giá trị khớp mở rộng ra mọi `lang` đang có trong từ điển. Khoá là (`poi_id`, `amenity_group`, `amenity`, `lang`). Một khoá có nhiều bộ giá trị thì không ghi khoá đó (`label_drop_n`). Giá trị chỉ có ở dòng en/ko không được đọc. Chỉ cập nhật dòng `LEGACY_INIT`.
+
+| Cột mới | Bảng cũ | Trường cũ | Cách lấy |
+|---|---|---|---|
+| `poi_id` | `gld_poi_legacy_id_map` | `poi_id` | Map của dòng `vi_key` |
+| `business_sector` | `slv_ref_dictionary_amenities` | `business_sector_code` | Dòng từ điển khớp |
+| `category_group` | `slv_ref_dictionary_amenities` | `category_group_code` | Dòng từ điển khớp |
+| `amenity_group` | `slv_ref_dictionary_amenities` | `enum_group_code` | Dòng từ điển khớp |
+| `amenity` | `slv_ref_dictionary_amenities` | `enum_code` | Dòng từ điển khớp |
+| `lang` | `slv_ref_dictionary_amenities` | `lang` | Mọi `lang` của giá trị khớp |
+| `category_group_label` | `slv_ref_dictionary_amenities` | `category_group` | Theo `lang` |
+| `amenity_group_label` | `slv_ref_dictionary_amenities` | `amenity_group` | Theo `lang` |
+| `amenity_label` | `slv_ref_dictionary_amenities` | `enum_label` | Theo `lang` |
+
+Cột kỹ thuật: `row_hash` tính trên cột nghiệp vụ, `created_at` và `updated_at` là thời điểm chạy, `deleted_at` NULL, `load_origin = LEGACY_INIT`. Enum không có trong từ điển thì không ghi.
 
 ## 5. `gld_srv_poi_media_gallery` (16 cột)
 
-Nguồn là `poi_detail.poi_media_json` của dòng `lang = vi`: `cover` và từng phần tử `gallery`. Một dòng mỗi (`media_id`, `poi_id`). Bảng có `load_origin`. Init ghi `LEGACY_INIT`. Dòng đã ghi trước khi có cột được đánh dấu lại khi `row_hash` khớp payload init. Dòng pipeline (`load_origin` null và `row_hash` khác) không bị sửa. `NB_GLD_SRV_POI_MEDIA_GALLERY` dùng `run_node`, nên khi cột có trên bảng thì RECOMPUTE không xóa mềm dòng `LEGACY_INIT`.
+Nguồn là `poi_detail.poi_media_json` của mọi dòng cũ có trong map (mọi lang; trừ dòng thua `vi_key` hoặc thua ưu tiên nguồn): `cover` và từng phần tử `gallery`. Một dòng mỗi (`media_id`, `poi_id`). Một khoá có hai `blob_url` thì RUN dừng trước mọi ghi (`blob_conflict_n`). `cover_id` và `cover_blob_url` của info vẫn lấy từ dòng `vi_key`, nên NULL ở POI có cover lấy từ en/ko (`cover_from_non_vi_n`) (20261211-legacy-gold-init-reconcile D-06 U1, D-08). Bảng có `load_origin`. Init ghi `LEGACY_INIT`. Dòng đã ghi trước khi có cột được đánh dấu lại khi `row_hash` khớp payload init. Dòng pipeline (`load_origin` null và `row_hash` khác) không bị sửa. `NB_GLD_SRV_POI_MEDIA_GALLERY` dùng `run_node`, nên khi cột có trên bảng thì RECOMPUTE không xóa mềm dòng `LEGACY_INIT`.
 
 | # | Cột mới | Bảng cũ | Trường cũ | Cách lấy |
 |---|---|---|---|---|
 | 1 | `media_id` | `poi_detail` | `poi_media_json` | `cover.media_id` hoặc `gallery[].media_id` |
-| 2 | `poi_id` | `gld_poi_legacy_id_map` | `poi_id` | Map của dòng `lang = vi` |
+| 2 | `poi_id` | `gld_poi_legacy_id_map` | `poi_id` | Map của dòng cũ chứa media |
 | 3 | `source_name` | `gld_poi_legacy_id_map` | `source_name` | Cùng dòng map |
 | 4 | `photo_api_uri` |  |  | Không nạp. JSON cũ không có |
 | 5 | `display_order` |  |  | Không nạp. JSON cũ không có |
 | 6 | `width_px` |  |  | Không nạp. JSON cũ không có |
 | 7 | `height_px` |  |  | Không nạp. JSON cũ không có |
 | 8 | `photographer` |  |  | Không nạp. JSON cũ không có |
-| 9 | `blob_url` | `poi_detail` | `poi_media_json` | `cover.blob_url` hoặc `gallery[].blob_url`. Không lấy max; hai `blob_url` cho cùng khoá thì dừng trước MERGE |
+| 9 | `blob_url` | `poi_detail` | `poi_media_json` | `cover.blob_url` hoặc `gallery[].blob_url`. Không lấy max; hai `blob_url` cho cùng khoá thì RUN dừng trước mọi ghi |
 | 10 | `thumbnail_url` |  |  | Không nạp. JSON cũ không có |
-| 11 | `is_cover` | `poi_detail` | `poi_media_json` | `true` nếu media nằm ở `cover`, kể cả khi cũng nằm ở `gallery` |
+| 11 | `is_cover` | `poi_detail` | `poi_media_json` | Tối đa một cover mỗi POI: `cover` của dòng vi, không có thì en, ko, rồi lang khác; cùng lang thì `poi_id` cũ lớn hơn. Media đó là `true` kể cả khi cũng nằm ở `gallery`; `cover` của dòng không được chọn là `false` |
 | 12 | `is_active` |  |  | Hằng `true` |
 | 13 | `row_hash` |  |  | NULL trên dòng init |
 | 14 | `created_at` |  |  | Thời điểm init |
@@ -157,7 +160,7 @@ Nguồn là `poi_detail.poi_media_json` của dòng `lang = vi`: `cover` và t�
 
 ## Cột gold cũ không có dòng trong năm bảng
 
-`poi_master`: `slug`, `short_description`, `short_address`, `destination_ids`, `destination_names`, `nearby_pois`, `version`, `event_id`, `ref_type`, `ref_business_sector`, `partner_id`, `poi_group_id`, `is_active`, `is_enrichable`, `is_recommended`, `created_at`, `updated_at`.
+`poi_master`: `slug`, `short_description`, `short_address`, `destination_ids`, `destination_names`, `nearby_pois`, `version`, `event_id`, `ref_type`, `ref_business_sector`, `partner_id`, `poi_group_id`, `is_enrichable`, `created_at`, `updated_at`.
 
 `poi_enrichment_display`: `display_id`, `enrichment_id`, `poi_id`, `poi_name`, `display_category`, `experiences`, `enrichment_job_id`, `validation_status`, `display_generated_at`, `is_current`, `created_at`, `updated_at`, `ingestion_source`. `poi_id` và `lang` của bảng này chỉ dùng để khớp dòng, không ghi sang cột đích riêng.
 

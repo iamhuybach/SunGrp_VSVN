@@ -330,3 +330,11 @@ def test_d13_init_specs_match_init_tables_plus_owner():
         "business_sector_label", "business_category_label"]
     for old in ("enum_group_code", "enum_code", "enum_label"):
         assert old not in names["gld_init_srv_poi_amenity"]
+
+
+def test_r2_sql_builders_unchanged_commit_order():
+    """20261211-legacy-gold-init-reconcile: thứ tự sáu commit giữ nguyên; media_preflight chạy trước lần ghi đầu."""
+    main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+    order = re.findall(r"written = write_insert_only\(\s*(\w+_FQ),", main)
+    assert order == ["MAP_FQ", "INFO_FQ", "ML_FQ", "REV_FQ", "MEDIA_FQ", "AMENITY_FQ"]
+    assert main.index('stage = "media_preflight"') < main.index("write_insert_only(MAP_FQ")

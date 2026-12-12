@@ -26,6 +26,10 @@ All: Fabric DEV `sgr_visitvn_dev`, one PySpark cell, read-only, notebook default
 | `p09e_diff_amenity.py` | Fabric DEV | amenity per-POI case, unmatched values, en/ko-only values, expected vs actual keys | `expected_only` = `new_only` = 0; each POI case dispositioned | `evidence/results/p09e_diff_amenity.json` |
 | `p10_legacy_stage_timing.py` | Fabric DEV, temporary copy `NB_TMP_P10_TIMING` of the legacy notebook, PLAN only | D-05: wall time per stage, time per Spark action (count/collect/first/take/sql) with function and cell line, Spark conf | Report line `P10_TIMING` for `gld_init` and `gld`; baseline for the optimization target | `evidence/results/p10_stage_timing.json` |
 
+### D-05 RUN baseline (no probe, no write)
+
+RUN writes the targets, so it is not timed before reconcile. Baseline RUN durations come from Fabric DEV Monitor hub (notebook `NB_SETUP_LEGACY_GOLD_POI`, and earlier `NB_SETUP_GLD_INIT_LEGACY_POI` RUN 10.1): per run, `p_mode`, `p_scope`, total duration, and Spark session start/queue time shown by the run details. Record durations only in `evidence/results/p10_run_history.json`. After optimization, RUN 7.1, 7.2 and the 7.3 rerun (all `NOT_COMMITTED`) are the RUN measurements.
+
 ## Data-handling limits
 
 - Use Fabric DEV unless explicitly approved otherwise.

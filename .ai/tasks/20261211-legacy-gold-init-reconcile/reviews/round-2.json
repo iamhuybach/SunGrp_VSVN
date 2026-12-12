@@ -1,0 +1,31 @@
+{
+  "round": 2,
+  "verdict": "PASS",
+  "findings": [
+    {
+      "id": "GATE-009",
+      "severity": "P2"
+    },
+    {
+      "id": "GATE-010",
+      "severity": "P3"
+    },
+    {
+      "id": "GATE-011",
+      "severity": "P3"
+    },
+    {
+      "id": "GATE-012",
+      "severity": "P3"
+    }
+  ],
+  "files": {
+    "docs/context/mapping_gld_srv_poi_info.md": "816ba4a6a38358dd249c205c6b2d49d4f5937994eff4dda7cc83fbfdbe5f581e",
+    "docs/context/mapping_legacy_gold_to_gld_srv.md": "7fec2b0a1fd80646379bb509482eec29cbcc43e3a4813dc5a27841b2470a1b02",
+    "notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb": "f42edc193d32a74db05927354338a5ad31fb15de1f639abf9f4a9a54c9d09bd0",
+    "tests/test_enr_poi_contract.py": "efc586e0a77edc568b0fed7747a713b05d9e09e2dc2e2ab9865de6fb57df162a",
+    "tests/test_gld_init_legacy_poi_sandbox_contract.py": "8f80eaebcfdfd168ff36116955f8063a0ad499132ce948e6d396c274081de31d",
+    "tests/test_legacy_gold_poi_init_contract.py": "3f6c215f00f41af58febb1683606bd6114b5f7268a8bf42fcebe7b8dd1bda5bb"
+  },
+  "elapsed_seconds": 252
+}

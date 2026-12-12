@@ -1,22 +1,22 @@
 # Resume
 
 ## Status
-`waiting_evidence`. Main = EX-MAIN (`claude-opus-5-5`, medium). Architecture now required (D-04).
+`waiting_runtime`. Architecture, `vv.py verify`, specialist review and risk gate: PASS (2026-12-12). Code is uncommitted and has not run on Spark.
 
 ## Done this session
-- Task created; request A + B + C (D-04 is_active) + D (D-05 performance); classification D-02, updated for D-04.
-- p09a-p09e copied (D-03) and handed to the user.
-- D-04 answers: any-language false -> false; keep false in legacy and node; reactivate only when a new source reports active (signal undefined).
-- D-05: Main proposed measure-first optimization; 10 s judged infeasible. User approved the plan; probe p10 (stage timing, temporary copy, PLAN only) handed over.
+- `NB_SETUP_LEGACY_GOLD_POI`: R1, U6, U1, R2; tests and mapping docs.
+- Review run manually with EX-REVIEW (`claude-fable-5-2`, medium): round 1 `FIX_REQUIRED` (GATE-001 name collision on `keep`, GATE-002 cover order), both fixed; round 2 `PASS`. `reviews/round-1.*`, `reviews/round-2.*`. Round cap (2) is used up.
+- `runtime-runbook.md` written by the Author lane and checked by Main.
 
 ## Next action
-- Get from user: active signal for D-04 (3); p10 `P10_TIMING` for `gld_init` and `gld`; D-13 session approval to change `NB_GLD_SRV_POI_INFO`.
-- Get p09a-p09e JSON; classify gaps.
-- Then `handoffs/author-input.md`, `run-author --kind analysis`, model/architecture gate.
+1. User: runbook step 0 and baseline versions (K-VER), then step 1 PLAN `gld_init` with the old pins.
+2. Main: compare the summary with `evidence/results/p10_plan_summary_before.json` (runbook step 1 table) before allowing RUN 7.1.
+3. Step 2 and 2b: PLAN `gld`, explain `media.soft_delete_n`.
+4. After 7.3: result note for D-13 (runbook step 7 list, GATE-011, GATE-012).
+- Any further edit to `lgpmain` or `lgppure` needs a new review round and the user's approval for it.
 
 ## Read next
-- `decision.md` D-04, D-05; `evidence/plan.md`.
-- `notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb` `lgpmain` (info stage ~L339-560); `notebooks/NB_GLD_SRV_POI_INFO.ipynb` `srvinfobuild`; lib `sql_merge_target` owner_col.
+- `runtime-runbook.md`; `decision.md` D-04 to D-10 and `## Xử lý findings`.
 
 ## Waiting on
-- User: p09 JSON, p10 timing, D-04 active signal, D-13 approval.
+- User: deploy and runtime results; forwarding `handoffs/d13-node-request.md` to D-13.

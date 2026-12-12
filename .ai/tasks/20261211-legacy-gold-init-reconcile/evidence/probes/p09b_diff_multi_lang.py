@@ -67,8 +67,12 @@ except Exception as exc:  # noqa: BLE001
     out["rows"]["orphan_in_prd_master_n"] = f"không đọc được prd: {type(exc).__name__}"
 show("Dòng display mồ côi (poi_id cũ không có trong poi_master) và nơi khác còn poi_id đó", orph)
 
-oldk = j.where("poi_id IS NOT NULL").select("poi_id", F.col("m_lang").alias("lang"), "legacy_poi_id",
-                                            *[F.col(c).alias(f"o_{c}") for c in disp.columns if c not in ("legacy_poi_id", "lang")])
+# [SỬA 12/12] display có cột poi_name riêng -> đặt tên o_disp_poi_name; o_poi_name chỉ lấy từ poi_master (như notebook),
+#   tránh AMBIGUOUS_REFERENCE.
+oldk = j.where("poi_id IS NOT NULL").select(
+    "poi_id", F.col("m_lang").alias("lang"), "legacy_poi_id",
+    *[F.col(c).alias("o_disp_poi_name" if c == "poi_name" else f"o_{c}")
+      for c in disp.columns if c not in ("legacy_poi_id", "lang")])
 names = old("poi_master").select(F.col("poi_id").alias("legacy_poi_id"), F.col("poi_name").alias("o_poi_name"))
 oldk = oldk.join(names, "legacy_poi_id", "left")
 n = new.select("poi_id", "lang", *[F.col(c).alias(f"n_{c}") for c in new.columns if c not in ("poi_id", "lang")])
@@ -112,9 +116,14 @@ show("ai_enriched_poi không có dòng multi_lang để đặt (poi_id cũ, lang
      in_new.join(disp.select("legacy_poi_id").distinct().withColumn("_has_display_any_lang", F.lit(1)), "legacy_poi_id", "left")
            .select("poi_id", "lang", "legacy_poi_id", "_has_display_any_lang",
                    F.col("a_review_summary").isNotNull().alias("has_review_summary")))
-pj = am.join(n.select("poi_id", "lang", "n_story", "n_local_tips", "n_review_summary"), ["poi_id", "lang"], "inner")
-for name, oc, nc in [("story", "a_story", "n_story"), ("local_tips", "a_local_tips", "n_local_tips"),
-                     ("review_summary", "a_review_summary", "n_review_summary")]:
+AI_PAIRS = [(nm, oc, nc) for nm, oc, nc in [("story", "a_story", "n_story"), ("local_tips", "a_local_tips", "n_local_tips"),
+                                             ("review_summary", "a_review_summary", "n_review_summary")]
+            if nc in n.columns]
+for nm in ("story", "local_tips", "review_summary"):
+    if f"n_{nm}" not in n.columns:
+        out["columns"][nm] = "cột không có"
+pj = am.join(n.select("poi_id", "lang", *[nc for _, _, nc in AI_PAIRS]), ["poi_id", "lang"], "inner")
+for name, oc, nc in AI_PAIRS:
     d = pj.withColumn("_case", case(oc, nc))
     out["columns"][name] = dist(d, "_case")
     bad = d.where(~F.col("_case").isin("same", "both_null"))

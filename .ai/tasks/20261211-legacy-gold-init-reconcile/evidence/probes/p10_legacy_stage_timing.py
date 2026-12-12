@@ -9,6 +9,9 @@
 #   4. Run all. Cuối cùng có dòng bắt đầu bằng "P10_TIMING". Chép dòng đó (JSON) cho Main.
 #      Không cần chép summary của notebook (giống PLAN thường).
 #   5. Xoá bản copy NB_TMP_P10_TIMING sau khi đo xong.
+# RUN không đo bằng probe này (RUN ghi bảng đích). Mốc RUN trước tối ưu = thời lượng các lần chạy cũ trong Fabric
+#   Monitor hub (xem evidence/plan.md); mốc RUN sau tối ưu = RUN 7.1/7.2/7.3 của phạm vi A.
+# session_to_probe_s = từ lúc Spark context khởi động tới cell probe (khởi động session + %run lib).
 # Output chỉ có tên stage, tên hàm, số dòng trong cell và thời gian (giây). Không có dữ liệu POI.
 import json
 import sys
@@ -19,7 +22,8 @@ from pyspark.sql import DataFrame, SparkSession
 if globals().get("p_mode") != "PLAN":
     raise RuntimeError("p10 chỉ chạy với p_mode = 'PLAN'")
 
-P10 = {"t0": time.monotonic(), "events": [], "stage_first": {}, "depth": 0, "orig": {}}
+P10_WALL0 = time.time()
+P10 = {"t0": time.monotonic(),"events": [], "stage_first": {}, "depth": 0, "orig": {}}
 _PROBE_FILE = sys._getframe().f_code.co_filename
 
 
@@ -81,7 +85,13 @@ def p10_report():
         conf["defaultParallelism"] = spark.sparkContext.defaultParallelism
     except Exception:  # noqa: BLE001
         conf["defaultParallelism"] = None
+    # Thời gian từ lúc Spark context khởi động tới khi cell p10 chạy (khởi động session + cell lgplib/%run).
+    try:
+        session_to_probe_s = round(P10_WALL0 - spark.sparkContext.startTime / 1000.0, 2)
+    except Exception:  # noqa: BLE001
+        session_to_probe_s = None
     return {"p10": "stage_timing", "scope": globals().get("p_scope"), "mode": globals().get("p_mode"),
+            "session_to_probe_s": session_to_probe_s,
             "total_s_from_probe": round(total, 2), "stage_wall_s": wall, "stage_actions": per,
             "top_actions": [{"stage": s, "kind": k, "func": f, "line": ln, "s": round(dt, 2)} for s, k, f, ln, dt in top],
             "conf": conf}

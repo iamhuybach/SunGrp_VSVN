@@ -653,7 +653,7 @@ def test_enr_specs_merge_and_pk():
 
 def test_enr_sql_merge_target_keys():
     lib = _cell("NB_LIB_TRANSFORM_SLV_GLD.ipynb", "926a3f9c")
-    ns = {"quote_name": lambda fq: fq}
+    ns = {"quote_name": lambda fq: fq, "Optional": __import__("typing").Optional}
     exec(_func_text(lib, "sql_merge_target"), ns)  # noqa: S102
     cases = (
         ([name for name, _dtype in INFO if name not in {"created_at", "updated_at"}], "poi_id"),

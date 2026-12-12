@@ -1,5 +1,7 @@
 """Contract checks for the one-time legacy gold init. No Spark."""
+import ast
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -235,7 +237,9 @@ def test_init_rating_review_recommended():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     info = main.split('stage = "multi_lang"', 1)[0]
     assert 'old("poi_review")' in info
-    assert '.withColumn("is_recommended", is_p)' in info
+    # 20261211-legacy-gold-init-reconcile (D-06 U6): cờ cũ trước, NULL mới theo quy tắc partner.
+    assert '.withColumn("is_recommended", F.coalesce(F.col("is_recommended"), is_p))' in info
+    assert '.withColumn("is_recommended", is_p)' not in info
     assert 'F.when(is_g, F.col("_tr"))' in info
     assert 'F.when(is_g, F.col("_rc"))' in info
     assert '"review_count_dup_n"' in info
@@ -471,8 +475,13 @@ def test_init_review_pick_d13():
 
 def test_init_media_one_row_is_cover():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
-    assert '.groupBy("poi_id", "media_id", "blob_url", "source_name")' in main
+    notebook = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
+    assert main.count('.groupBy("poi_id", "media_id", "blob_url", "source_name")') == 1
     assert '"cover_and_gallery_n"' in main
+    # 20261211-legacy-gold-init-reconcile (D-08): một cover mỗi POI theo thứ tự lang; _vi chỉ để đếm, không ghi.
+    assert 'MEDIA_LANG_ORDER = ("vi", "en", "ko")' in _cell(notebook, "lgppure")
+    assert "F.row_number().over(cover_order) == F.lit(1)" in main
+    assert '.alias("_vi")' in main and "_vi = 0" in main
 
 
 def test_init_amenity_label_drop_full_key():
@@ -670,3 +679,137 @@ def test_d13_gate004_multi_lang_label_dag_materialized_once():
     tail = main[main.rindex("finally:"):]
     assert tail.index("for cached_df in CACHED:") < tail.index("if locked:")
     assert "cached_df.unpersist()" in tail and 'summary["unpersist_error"]' in tail
+
+
+# 20261211-legacy-gold-init-reconcile: R1 (D-04), U6 và U1 (D-06, D-08), R2 (D-05, D-07).
+def _legacy_main() -> str:
+    return _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
+
+
+def _between(source: str, start: str, end: str) -> str:
+    i = source.index(start)
+    return source[i:source.index(end, i)]
+
+
+def test_r1_is_active_from_legacy_any_lang():
+    main = _legacy_main()
+    info = _between(main, 'stage = "info"', 'stage = "multi_lang"')
+    assert 'F.max(F.when(F.col("_old_active") == F.lit(False), 1).otherwise(0)).alias("_inactive")' in info
+    assert '(F.col("_inactive") == F.lit(0)).alias("is_active")' in info
+    assert 'F.lit(True).alias("is_active")' not in info
+    assert '"new_inactive_n": info_src.where("NOT is_active").count()' in info
+    assert '"lost_row_inactive_n": lost_row_inactive_n' in info
+    guard = 'for flag in ("is_active", "is_recommended"):\n    if dict(pm_pin.dtypes).get(flag) != "boolean":'
+    assert main.index(guard) < main.index("EXEC = (")
+    # is_active không nằm trong keep_cols: RUN phải ghi được false lên dòng LEGACY_INIT đã có.
+    assert 'True, keep_cols=("destination_id",))' in info
+    # R1 (c): media không đổi theo cờ của POI.
+    assert 'F.lit(True).alias("is_active")' in _between(main, 'stage = "media_preflight"', "blob_conflict_n = ")
+
+
+def test_u6_is_recommended_old_flag_then_partner():
+    main = _legacy_main()
+    line = '.withColumn("is_recommended", F.coalesce(F.col("is_recommended"), is_p))'
+    metric = 'summary["info"]["recommended_from_old_n"] = info_src.where("is_recommended IS NOT NULL").count()'
+    assert main.count(line) == 1 and main.index(metric) < main.index(line)
+    assert 'master_cols = ["is_recommended", "destination_name"]' in main
+
+
+def test_u1_media_all_langs_cover_order():
+    notebook = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
+    pure, main = _cell(notebook, "lgppure"), _cell(notebook, "lgpmain")
+    namespace: dict = {}
+    exec(next(ln for ln in pure.splitlines() if ln.startswith("MEDIA_LANG_ORDER = ")), namespace)  # noqa: S102
+    assert namespace["MEDIA_LANG_ORDER"] == ("vi", "en", "ko")
+    block = _between(main, 'stage = "media_preflight"', "blob_conflict_n = ")
+    assert 'mp.select("legacy_poi_id", "poi_id", "lang", "source_name")' in block
+    # GATE-002: thứ tự toàn phần, không dựa vào poi_detail.poi_id duy nhất.
+    assert ('cover_order = Window.partitionBy("poi_id").orderBy(\n        lang_rank, F.col("lang"), '
+            'F.col("legacy_poi_id").desc(), F.col("media_id"), F.col("blob_url"))') in block
+    assert '"detail_dup_id_n": detail_dup_id_n' in main
+    assert "parsed = det.select(" not in main and "vi_key" not in block
+    # info.cover_id vẫn từ dòng vi_key (D-08).
+    assert 'det = detail.join(vi_key, "poi_id", "inner")' in main
+    assert '_j("poi_media_json", "$.cover.media_id").alias("cover_id")' in main
+
+
+def test_u1_media_guard_before_first_write():
+    main = _legacy_main()
+    first_write = main.index("write_insert_only(MAP_FQ")
+    guard = ('    if p_mode == "RUN" and blob_conflict_n:\n'
+             '        raise RuntimeError(f"media guard: blob_conflict_n={blob_conflict_n}')
+    assert main.index('stage = "media_preflight"') < main.index(guard) < first_write
+    assert '"blob_conflict_n": blob_conflict_n' in main
+
+
+def test_r2_keep_only_pinned_frames():
+    """Frame persist không được đọc bảng đích: mọi lần đọc đích phải lazy để thấy đúng trạng thái trước/sau ghi."""
+    main = _legacy_main()
+    kept = re.findall(r"(?m)^    (\w+) = keep\((\w+)\)", main)
+    assert kept and all(left == right for left, right in kept)
+    names = {left for left, _ in kept}
+    assert {"pm", "map_src", "mp", "vi_key", "rows", "info_src", "rev_src", "am_src"} <= names
+    banned = {"stored", "compared", "info_existing", "info_new", "info_t", "node_any", "parents", "prev", "kept", "cat_hit",
+              "info_out", "node_codes", "codes", "ml_existing", "ml_new"}
+    assert not names & banned
+    # Hai frame dựng ngay trong keep(...): chỉ từ old(...) hoặc từ frame đã persist.
+    for start in ('DETAIL = keep(old("poi_detail")', "media_src = keep(cover_all"):
+        block = _between(main, start, "\n    media_schema" if start.startswith("DETAIL") else "\n    blob_conflict_n")
+        assert "_FQ" not in block and "spark.table(" not in block
+    assert main.count("keep(") == len(kept) + 3  # + def keep, DETAIL, media_src
+    tail = _between(main, "prev = spark.table(INFO_FQ)", 'stage = "multi_lang"')
+    assert re.findall(r"(\w+) = keep\(", tail) == ["raw_rating", "review_cnt"]
+
+
+def test_r2_timing_in_summary():
+    main = _legacy_main()
+    assert '"timing": TIMING' in main[main.index("summary = {"):main.index("CACHED = []")]
+    body = main[main.index('try:\n    if p_mode == "RUN" and USE_LOCK:'):]
+    stages = re.findall(r'(?m)^    stage = "(\w+)"$', body)
+    marks = re.findall(r'(?m)^    mark\("(\w+)"\)\n    stage = "(\w+)"$', body)
+    assert len(stages) == 11 and marks == [(name, name) for name in stages]
+    assert 'except Exception:\n    mark("end")\n    status = "FAILED"' in body
+    writer = _func(main, "write_insert_only")
+    merge = writer.index('TIMING["merge_s"][slot]')
+    assert writer.index("spark.sql(sql)") < merge < writer.index("result = _commit_lookup(fq, v_pre)")
+    assert 'TIMING["dup_check_s"][slot]' in writer
+
+
+def test_r2_sql_builders_unchanged():
+    """Chuỗi kỳ vọng chụp từ code trước 20261211-legacy-gold-init-reconcile: ba hàm dựng MERGE không được đổi."""
+    pure = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
+    namespace: dict = {"quote_name": lambda fq: fq}
+    for name in ("insert_only_sql", "legacy_upsert_sql", "map_sync_sql"):
+        exec(_func(pure, name), namespace)  # noqa: S102
+    cols = ["poi_id", "flag", "destination_id", "row_hash", "updated_at", "deleted_at", "load_origin"]
+    insert = ("WHEN NOT MATCHED THEN INSERT (`poi_id`, `flag`, `destination_id`, `row_hash`, `updated_at`, `deleted_at`, "
+              "`load_origin`)\nVALUES (s.`poi_id`, s.`flag`, s.`destination_id`, s.`row_hash`, s.`updated_at`, "
+              "s.`deleted_at`, s.`load_origin`)")
+    head = "MERGE INTO t1 AS t\nUSING v AS s\nON t.`poi_id` = s.`poi_id`\n"
+    sets = "t.`flag` = s.`flag`, t.`row_hash` = s.`row_hash`, t.`updated_at` = s.`updated_at`"
+    assert namespace["insert_only_sql"]("t1", "v", cols, ("poi_id",)) == head + insert
+    assert namespace["legacy_upsert_sql"]("t1", "v", cols, ("poi_id",), True, ("destination_id",), True) == (
+        head
+        + "WHEN MATCHED AND t.`load_origin` = 'LEGACY_INIT' AND (NOT (t.`flag` <=> s.`flag`) OR "
+        + "NOT (t.`row_hash` <=> s.`row_hash`) OR t.`deleted_at` IS NOT NULL) "
+        + f"THEN UPDATE SET {sets}, t.`deleted_at` = NULL\n"
+        + "WHEN MATCHED AND t.`load_origin` IS NULL AND t.`deleted_at` IS NULL AND t.`row_hash` = s.`row_hash` "
+        + f"THEN UPDATE SET {sets}, t.`load_origin` = 'LEGACY_INIT'\n"
+        + insert + "\n"
+        + "WHEN NOT MATCHED BY SOURCE AND t.`load_origin` = 'LEGACY_INIT' AND t.`deleted_at` IS NULL "
+        + "THEN UPDATE SET t.`deleted_at` = current_timestamp(), t.`updated_at` = current_timestamp()")
+    assert namespace["map_sync_sql"]("t1", "v", ["legacy_poi_id", "poi_id"], ("legacy_poi_id",)) == (
+        "MERGE INTO t1 AS t\nUSING v AS s\nON t.`legacy_poi_id` = s.`legacy_poi_id`\n"
+        "WHEN MATCHED AND (NOT (t.`poi_id` <=> s.`poi_id`)) THEN UPDATE SET t.`poi_id` = s.`poi_id`\n"
+        "WHEN NOT MATCHED THEN INSERT (`legacy_poi_id`, `poi_id`)\nVALUES (s.`legacy_poi_id`, s.`poi_id`)\n"
+        "WHEN NOT MATCHED BY SOURCE THEN DELETE")
+
+
+def test_gate001_helpers_never_rebound():
+    """GATE-001: biến trùng tên hàm (keep = DataFrame) làm mọi PLAN/RUN lỗi; mỗi hàm/hằng helper chỉ gán một lần."""
+    tree = ast.parse(_legacy_main())
+    functions = [node.name for node in tree.body if isinstance(node, ast.FunctionDef)]
+    assert {"keep", "release", "mark", "write_insert_only"} <= set(functions) and len(functions) == len(set(functions))
+    stored = [node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)]
+    assert not set(functions) & set(stored)
+    assert stored.count("TIMING") == stored.count("_clock") == 1

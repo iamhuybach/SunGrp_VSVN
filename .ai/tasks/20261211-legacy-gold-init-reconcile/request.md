@@ -37,7 +37,9 @@ Source: user chat 2026-12-11; handoff `.ai/tasks/20261210-amenity-consumer-cutov
 
 ## Constraints
 
-- `AGENTS.md`; user exception EX-MAIN (Main = `claude-opus-5-5`, effort `medium`, Claude Code).
+- `AGENTS.md`; user exceptions EX-MAIN (Main = `claude-opus-5-5`, effort `medium`, Claude Code), EX-ARCH and EX-REVIEW (`claude-fable-5-2`, effort `medium`, through `run-gate`). If the runner or the model cannot run a lane, stop the gate and report; never substitute a model.
+- R1 (= C) and R2 (= D): any change outside `NB_SETUP_LEGACY_GOLD_POI` (gold node, DDL, PostgreSQL) stops for the user (D-13 scope).
+- R2: the logic stays the same. Results, guards, pins, idempotency, soft delete and commit order must not change. All existing tests pass, and a PLAN summary run before and after optimization with the same pins gives identical counts.
 - Agents never run Fabric; the user runs probes and notebooks. Schedules and Copy Job stay paused (cutover D-08, D-14).
 - Evidence: counts only, samples viewed in Fabric only; no personal data, no lists of POI names or ids in the repo.
 - No push; commit only when the user asks in the current turn.

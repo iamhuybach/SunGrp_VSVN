@@ -1,0 +1,47 @@
+{
+  "round": 1,
+  "verdict": "FIX_REQUIRED",
+  "findings": [
+    {
+      "id": "GATE-001",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-002",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-003",
+      "severity": "P2"
+    },
+    {
+      "id": "GATE-004",
+      "severity": "P2"
+    },
+    {
+      "id": "GATE-005",
+      "severity": "P2"
+    },
+    {
+      "id": "GATE-006",
+      "severity": "P3"
+    },
+    {
+      "id": "GATE-007",
+      "severity": "P3"
+    },
+    {
+      "id": "GATE-008",
+      "severity": "P3"
+    }
+  ],
+  "files": {
+    "docs/context/mapping_gld_srv_poi_info.md": "816ba4a6a38358dd249c205c6b2d49d4f5937994eff4dda7cc83fbfdbe5f581e",
+    "docs/context/mapping_legacy_gold_to_gld_srv.md": "7fec2b0a1fd80646379bb509482eec29cbcc43e3a4813dc5a27841b2470a1b02",
+    "notebooks/NB_SETUP_LEGACY_GOLD_POI.ipynb": "0d53b2de4abbceaa43fb78c505fcaa7366a774f973c60e716377e4e23a7b9530",
+    "tests/test_enr_poi_contract.py": "efc586e0a77edc568b0fed7747a713b05d9e09e2dc2e2ab9865de6fb57df162a",
+    "tests/test_gld_init_legacy_poi_sandbox_contract.py": "8f80eaebcfdfd168ff36116955f8063a0ad499132ce948e6d396c274081de31d",
+    "tests/test_legacy_gold_poi_init_contract.py": "da6d36760e961a908919a6029c5fe9cd2383947a96df66eb3d527c02a9547c64"
+  },
+  "elapsed_seconds": 206
+}
