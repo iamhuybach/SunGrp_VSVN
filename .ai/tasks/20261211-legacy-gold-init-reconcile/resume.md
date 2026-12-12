@@ -1,22 +1,23 @@
 # Resume
 
 ## Status
-`waiting_runtime`. Architecture, `vv.py verify`, specialist review and risk gate: PASS (2026-12-12). Code is uncommitted and has not run on Spark.
+`ready_to_merge` (marked by the user, 2026-12-13). All gates PASS; runtime gate closed 2026-12-13. The user accepted the D-07 timing miss (D-15); phase 2 is not done in this task. No Fabric step is left.
 
 ## Done this session
-- `NB_SETUP_LEGACY_GOLD_POI`: R1, U6, U1, R2; tests and mapping docs.
-- Review run manually with EX-REVIEW (`claude-fable-5-2`, medium): round 1 `FIX_REQUIRED` (GATE-001 name collision on `keep`, GATE-002 cover order), both fixed; round 2 `PASS`. `reviews/round-1.*`, `reviews/round-2.*`. Round cap (2) is used up.
-- `runtime-runbook.md` written by the Author lane and checked by Main.
+- RUN 7.1 `gil-0ca65eae20b74227b7db0fb8a80c0c46`, 7.2 `lgp-70f89277224f44ccb4173a29d154e823`, 7.3 `lgp-7b6f0613154c446097ab0d31e2d39f98` (all six `NOT_COMMITTED`). Lock released.
+- Versions now (map, info, multi_lang, review, media, amenity): `gld_init` 1/3/4/2/2/3; `gld` 6/4/36/21/23/4.
+- Probes `p11`, `p12`, `p13` added; results `r00` to `r09b` in `evidence/results/` (gitignored, this machine only).
+- `decision.md` D-11, D-12, D-13 and GATE-012 measurement; `handoffs/d13-result-note.md`.
 
 ## Next action
-1. User: runbook step 0 and baseline versions (K-VER), then step 1 PLAN `gld_init` with the old pins.
-2. Main: compare the summary with `evidence/results/p10_plan_summary_before.json` (runbook step 1 table) before allowing RUN 7.1.
-3. Step 2 and 2b: PLAN `gld`, explain `media.soft_delete_n`.
-4. After 7.3: result note for D-13 (runbook step 7 list, GATE-011, GATE-012).
-- Any further edit to `lgpmain` or `lgppure` needs a new review round and the user's approval for it.
+- User: push when ready. Nothing else is left in this task.
+- Before any further `gld` RUN: consider performance phase 2 (`architecture.md` section 16.7). It edits `lgpmain`, so it needs an extra review round approved by the user.
+
+## Constraints
+- Schedules and Copy Job stay stopped, and `NB_GLD_SRV_POI_INFO` is not run, until D-13 fixes the node and backfills 1374 POIs. No `VACUUM`.
 
 ## Read next
-- `runtime-runbook.md`; `decision.md` D-04 to D-10 and `## Xử lý findings`.
+- `runtime-runbook.md` results table; `handoffs/d13-result-note.md`.
 
 ## Waiting on
-- User: deploy and runtime results; forwarding `handoffs/d13-node-request.md` to D-13.
+- D-13: keep-false rule, backfill, and the cover fix in gold (D-14: one cover per POI, only media with `blob_url`, node first, then legacy; 20505 POIs affected).

@@ -165,7 +165,7 @@ Kiểm hạn khoá (GATE-006): cộng `timing.stage_s` của `map`, `vi_key`, `d
 
 ### Bước 2b. Giải thích `media.soft_delete_n`
 
-Chạy cell **K0** rồi cell **K1** trong một notebook gắn `lh_vv_gold`. Hai cell chỉ đọc; K0 chỉ tạo temp view trong session. K0 dùng lại ở phần Kiểm tra kết quả.
+Bản điền sẵn pin, thêm kiểm `lost_row_inactive_n`: `evidence/probes/p12_pre_run_gld.py`. Chạy cell **K0** rồi cell **K1** trong một notebook gắn `lh_vv_gold`. Hai cell chỉ đọc; K0 chỉ tạo temp view trong session. K0 dùng lại ở phần Kiểm tra kết quả.
 
 ```python
 # K0. View kiểm tra. Đặt SCOPE và PINS đúng theo summary đang xét.
@@ -270,7 +270,7 @@ Nếu nhóm 8 (hoặc 6) lớn, xác nhận nguồn prd đã đổi từ RUN 10.
 
 ```python
 # K1b. Bao nhiêu khoá sắp xoá từng có ở poi_detail prd tại pin của RUN 10.2.
-V_OLD = <CẦN NGƯỜI DÙNG CUNG CẤP: pins.sgr_visitvn_prd_batch.poi_detail trong summary RUN 10.2, exec_id bắt đầu bằng lgp-1b6316bd>
+V_OLD = 9401   # pin prd của RUN 10.2 (lgp-1b6316bd), task cutover decision.md
 spark.sql(f"SELECT 1 AS pr, poi_id AS legacy_poi_id, poi_media_json FROM {PRD}.lh_vv_gold.dbo.poi_detail VERSION AS OF {V_OLD}"
           ).createOrReplaceTempView("chk_det_old")
 media_view("chk_media_old", "chk_det_old")
@@ -374,7 +374,7 @@ Phần `reasons` trong JSON của probe còn mô tả quy tắc cũ; bỏ qua.
 
 **2. Không dùng `p09d_diff_media.py` để nghiệm thu U1.** `architecture.md` yêu cầu `lost_only_on_non_vi_rows` = 0 và `lost_poi_without_vi_row` = 0. Nhưng probe xếp mọi khoá không có ở dòng vi vào hai nhóm này mà không kiểm khoá đã có ở bảng mới, nên sau RUN đúng nó vẫn báo 811 và 6. K2 dưới đây thay thế bằng `media.missing_n` và `media.non_vi_missing_n`.
 
-**3. K0 rồi K2.** Đặt `SCOPE` và `PINS` của K0 theo summary RUN của scope đang kiểm, chạy lại K0, rồi chạy K2.
+**3. K0 rồi K2.** Bản điền sẵn pin, thêm so cột trước/sau RUN: `evidence/probes/p11_post_run_checks.py`. Đặt `SCOPE` và `PINS` của K0 theo summary RUN của scope đang kiểm, chạy lại K0, rồi chạy K2.
 
 ```python
 # K2. R1, U6, U1, R-D13-5 và R-D13-4(c) phần legacy. Chỉ đếm.
@@ -553,21 +553,21 @@ Chỉ ghi số đếm, version, `exec_id` và quyết định.
 
 | Bước | File evidence | Kết quả (PASS / FAIL) | Ghi chú, người và ngày |
 |---|---|---|---|
-| 0. Lịch và Copy Job dừng, notebook mới đã deploy, khoá trống | — | | |
-| Baseline version hai scope | — | | |
-| 1. PLAN `gld_init`, cùng pin | `r01_plan_gld_init.json` | | `exec_id`, `total_s`, spill: |
-| 1. Main duyệt PLAN `gld_init` cho RUN | — | | PLAN cấp pin (`exec_id`): |
-| 2. PLAN `gld`, cùng pin | `r02_plan_gld.json` | | `exec_id`, `total_s`, spill: |
-| 2b. Nguyên nhân `media.soft_delete_n` được người dùng chấp nhận | `r02b_media_soft_delete.json` | | |
-| 2. Main duyệt PLAN `gld` cho RUN | — | | PLAN cấp pin (`exec_id`): |
-| 3. Version trước 7.1 | `r03_pre_versions_gld_init.json` | | |
-| 4. RUN 7.1 `gld_init` (tối đa 360 s) | `r04_run_gld_init.json` | | `exec_id`, `total_s`: |
-| Kiểm tra `gld_init`: p09a, K2 | `r04b_p09a_after.json`, `r08_checks_gld_init.json` | | |
-| 5. Version trước 7.2 | `r05_pre_versions_gld.json` | | |
-| 5. RUN 7.2 `gld` (tối đa 900 s) | `r06_run_gld.json` | | `exec_id`, `total_s`: |
-| 6. RUN 7.3, sáu slot `NOT_COMMITTED` | `r07_rerun_gld.json` | | |
-| Kiểm tra `gld`: K2 | `r09_checks_gld.json` | | `node_old_inactive_still_true_n`: |
-| Khoá luồng đã nhả | — | | |
-| Phase 2 hiệu năng (nếu vượt mục tiêu) | — | | Quyết định: |
+| 0. Lịch và Copy Job dừng, notebook mới đã deploy, khoá trống | — | PASS | Người dùng xác nhận mục 1-3, 2026-12-12 (chưa có tên Copy Job). Ba khoá luồng NULL, `SUCCESS` |
+| Baseline version hai scope | `r00_baseline_versions.json` | PASS | `gld_init` đúng kỳ vọng 1/2/3/2/1/2; `gld` (thứ tự commit) 5/3/35/20/22/3, 2026-12-12 |
+| 1. PLAN `gld_init`, cùng pin | `r01_plan_gld_init.json` | PASS (số liệu) | `gil-c6256a6a00c840928da12a7eca8235ac`, `total_s` 355.74 (cũ 674.69). 125 key cũ chỉ lệch `exec_id`, `media.candidates`. `recommended_from_old_n` 8379 (trong dung sai), `cover_from_non_vi_n` 3. Spill và cache đỉnh: chưa kết luận (Storage đọc sau khi job xong; trang danh sách stage không có cột spill). 2026-12-12 |
+| 1. Main duyệt PLAN `gld_init` cho RUN | — | PASS | PLAN cấp pin (`exec_id`): `gil-c6256a6a00c840928da12a7eca8235ac`. Số liệu đạt; còn 4.26 s cho sáu MERGE trong 360 s, người dùng chấp nhận vượt và cho RUN 7.1 (D-11), 2026-12-12 |
+| 2. PLAN `gld`, cùng pin | `r02_plan_gld.json` | DỪNG | `lgp-25e1dac14de547fc8e15076af89bf3cc`. Key cũ giống hệt ngoài các key cho phép. `lost_row_inactive_n` = 1 (kỳ vọng 0); `total_s` 3355.41 (cũ 2615.31, mục tiêu RUN 900): `info` 1168.19, `multi_lang` 1785.31 (cũ 633.33). `blob_conflict_n` 0, `detail_dup_id_n` 0, `soft_delete_n` 226. Từ `map` tới `media_preflight` 164.46 s, dưới hạn khoá. Nguyên nhân chậm chưa biết. 2026-12-12 |
+| 2b. Nguyên nhân `media.soft_delete_n` được người dùng chấp nhận | `r02b_media_soft_delete.json` | PASS (D-13) | 226/226 thuộc nhóm 8, nguồn partner, đều có ở `poi_detail` prd v9401 (pin RUN 10.2) và không còn ở v9514: nguồn prd đã bỏ media. `lost_row_inactive_n` = 1: dòng thắng cũng inactive nên cờ POI không đổi; POI do node sở hữu. `owner`: 1374 POI node đang `true` mà nguồn cũ inactive (cho D-13). Probe dùng map đã lưu nên chưa thấy 3 POI mới. 2026-12-12 |
+| 2. Main duyệt PLAN `gld` cho RUN | — | PASS | `lost_row_inactive_n` = 1 không đổi cờ POI nào (bước 2b); 226 dòng và thời gian vượt mục tiêu: D-13. 2026-12-12 |
+| 3. Version trước 7.1 | `r03_pre_versions_gld_init.json` | PASS | Trùng baseline, 2026-12-12 |
+| 4. RUN 7.1 `gld_init` (tối đa 360 s) | `r04_run_gld_init.json` | PASS (số liệu); vượt 2.62 s (D-11) | `gil-0ca65eae20b74227b7db0fb8a80c0c46`, `total_s` 362.62, sáu MERGE 84.83 s, kiểm trùng 11.46 s. Version sau RUN (thứ tự commit) 1/3/4/2/2/3; map và review `NOT_COMMITTED`. updated: info 26799, multi_lang 70331, media 0, amenity 94002; media inserted 817. 2026-12-12 |
+| Kiểm tra `gld_init`: p09a, K2 | `r04b_p09a_after.json`, `r08_checks_gld_init.json` | PASS | R1, U6, U1 lệch 0; cột đổi đúng dự kiến (`is_active` 3768, `is_recommended` 9, `business_sector` 1, nhãn và `category_group*`). `label_other` 552 + 1849 = 2401 = `category_from_legacy_n`. `row_hash` đổi mọi dòng, coi là do D-13 đổi cột (suy luận); 7.3 kiểm tính ổn định. Chạy probe trong notebook riêng: `NB_SETUP_LEGACY_GOLD_POI` gán đè biến `display`. 2026-12-12 |
+| 5. Version trước 7.2 | `r05_pre_versions_gld.json` | PASS | Trùng baseline 5/3/35/20/22/3, ba khoá luồng trống, 2026-12-12 |
+| 5. RUN 7.2 `gld` (tối đa 900 s) | `r06_run_gld.json` | PASS (số liệu); vượt mục tiêu thời gian (D-13) | `lgp-70f89277224f44ccb4173a29d154e823`, `total_s` 3867.66 (`info` 1302.72, `multi_lang` 2056.4), sáu MERGE 395.03 s, kiểm trùng 237.61 s. Mọi số đếm dữ liệu trùng PLAN. Version sau RUN (thứ tự commit) 6/4/36/21/23/4, cả sáu `COMMITTED`. inserted: map 9, info 3, multi_lang 6, media 3375, amenity 81. updated: info 37856 (= 35248 + 2608 dòng `LEGACY_INIT`), multi_lang 110953, review 114, media 226 (= `soft_delete_n`), amenity 166584. `review` 114 và `amenity` 81: PLAN không báo trước hai số này; K3 của p11 cho biết cột `review` nào đổi. 2026-12-12 |
+| 6. RUN 7.3, sáu slot `NOT_COMMITTED` | `r07_rerun_gld.json`, `r07_pre_versions_gld.json` | PASS | `lgp-7b6f0613154c446097ab0d31e2d39f98`. Version trước RUN 6/4/36/21/23/4, khoá trống, `last_run_id` = `exec_id` của 7.2. Sáu slot `NOT_COMMITTED`, `v_post` = `v_pre`, `inserted`, `to_insert`, `soft_delete_n`, `dup_key_n` = 0; số đếm nguồn trùng 7.2. `row_hash` ổn định. `total_s` 5373.01 (7.2: 3867.66) dù không ghi gì: `multi_lang` 3526.59, riêng MERGE của nó 616.73; nguyên nhân chưa biết. Phase 2 cần quyết. 2026-12-13 |
+| Kiểm tra `gld`: K2 | `r09_checks_gld.json`, `r09b_explain_gld.json` | PASS | `legacy_inactive_n` 2609, `node_old_inactive_still_true_n` 1374 (tổng 3983). R1, U6 lệch 0; media thiếu 0, thừa 0; mọi `dup_key_n` 0. `amenity` chênh backup 81 = số insert của 7.2. `p13_explain_gld.py`: 21798 POI hai cover (một legacy, một node) có sẵn từ v22, RUN 7.2 không tăng; API chọn cover node, 20505 POI trong đó cover node có `blob_url` NULL (giao D-13). `label_other` 3245 dòng legacy + 2054 dòng node = 5299 = `category_from_legacy_n`. 114 review chuyển từ 24 POI sang 24 POI khác; mọi POI cũ và mới đều sống và có trong nguồn, 7.3 không đổi thêm. 2026-12-13 |
+| Khoá luồng đã nhả | `r09_checks_gld.json` (`lock_after_73`) | PASS | `SUCCESS`, khoá NULL, `last_run_id` = `exec_id` của 7.3. 2026-12-13 |
+| Phase 2 hiệu năng (nếu vượt mục tiêu) | — | KHÔNG LÀM | Quyết định: người dùng chấp nhận vượt mục tiêu (D-15), 2026-12-13 |
 | Rollback (nếu có) | `r10_rollback.json` | | |
-| Main viết note kết quả cho D-13 | — | | |
+| Main viết note kết quả cho D-13 | `handoffs/d13-result-note.md` | PASS | 2026-12-13 |

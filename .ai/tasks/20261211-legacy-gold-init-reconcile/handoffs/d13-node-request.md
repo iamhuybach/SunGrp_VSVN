@@ -15,7 +15,16 @@ Từ task `20261211-legacy-gold-init-reconcile` (D-04, D-06 U6), ngày 2026-12-1
 
 ## Lưu ý: giữ giá trị hiện tại là chưa đủ
 
-Luồng legacy chỉ UPDATE dòng `load_origin = LEGACY_INIT`. POI cũ inactive mà node đã ghi đè (`load_origin` NULL) đang là `true` và không được RUN 7.2 sửa. Ở scope `gld` có 3983 POI cũ inactive; chưa đếm bao nhiêu đã thuộc node. Node cần đọc cờ cũ (ví dụ từ gold cũ qua map) hoặc có một lần backfill, ngoài quy tắc giữ `false`. `is_recommended` gặp cùng vấn đề.
+Luồng legacy chỉ UPDATE dòng `load_origin = LEGACY_INIT`. POI cũ inactive mà node đã ghi đè (`load_origin` NULL) đang là `true` và không được RUN 7.2 sửa. Ở scope `gld` có 3983 POI cũ inactive; đo 2026-12-12 trước RUN 7.2 (`evidence/results/r02b_media_soft_delete.json`): 1374 đã thuộc node và cả 1374 đang `is_active = true`, trái quy tắc 1. Node cần đọc cờ cũ (ví dụ từ gold cũ qua map) hoặc có một lần backfill, ngoài quy tắc giữ `false`. `is_recommended` gặp cùng vấn đề.
+
+## Người dùng giao D-13 (2026-12-12, D-12 của task này)
+
+Làm cả hai, đúng thứ tự, trước khi bật lại lịch:
+
+1. Sửa `NB_GLD_SRV_POI_INFO`: không ghi hằng `is_active = true`; giữ `false` theo quy tắc 1.
+2. Backfill một lần các POI cũ inactive do node sở hữu (1374, đo trước RUN 7.2) về `is_active = false`. Chỉ sửa cờ (cùng `row_hash`, `updated_at` nếu contract cần), không đụng cột nội dung. Đếm lại bằng `info.node_old_inactive_still_true_n` của `evidence/probes/p11_post_run_checks.py` sau RUN 7.3.
+
+Chỉ backfill thì node có thể bật lại `true`; chỉ giữ `false` thì 1374 dòng vẫn sai. Cách làm, review và runbook do D-13 quyết. Phần `is_recommended` của dòng node chưa đo và chưa được giao backfill.
 
 ## D-13 cần quyết
 
