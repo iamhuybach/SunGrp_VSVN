@@ -2,6 +2,7 @@
 import ast
 import json
 import re
+import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -672,28 +673,35 @@ def test_info_is_active_patch_cell():
     assert "raise failed from cleanup_exc" in patch
 
 
-def test_info_is_active_literal_true():
+def test_info_is_active_retains_false():
+    """20261212-gld-info-is-active-retention: cờ false của bản hiện tại được giữ, không còn hằng true."""
     source = _cell("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild")
     out = _assign(source, "OUT_COLS")
     assert out[out.index("is_bookable") + 1] == "is_active"
-    assert source.count('F.lit(True).alias("is_active")') == 1
+    assert "_was_inactive" not in out
+    assert 'F.lit(True).alias("is_active")' not in source
+    assert source.count('F.when(F.col("_was_inactive").isNotNull(), F.lit(False)).otherwise(F.lit(True)).alias("is_active")') == 1
+    helper = source.split("def _was_inactive(ctx):", 1)[1].split("\ndef ", 1)[0]
+    code = "\n".join(line for line in helper.splitlines() if not line.strip().startswith("#"))
+    assert "ctx.current_target()" in code and "ctx.input(" not in code
+    # Chỉ lọc theo is_active: thêm điều kiện chủ dòng hay xoá mềm là mất cờ.
+    assert code.count(".where(") == 1
+    assert 'cur.where(F.col("is_active") == F.lit(False)).select("poi_id").distinct()' in code
+    assert 'ctx.warn("is_active_no_prior_state", 1)' in code
+    assert 'rows.join(F.broadcast(kept), "poi_id", "left")' in source
+    assert 'alias("is_active_false_kept")' in source
     assert "hash_exclude" not in source
+    spec = {kw.arg: kw.value for kw in _spec(source).keywords}
+    assert ast.literal_eval(spec["reads_self"]) is True
     for call in re.findall(r"ctx\.input\((.*?)\)", source):
         assert "is_active" not in call
     text = (ROOT / "docs" / "context" / "mapping_gld_srv_poi_info.md").read_text(encoding="utf-8")
     table = text.split("### 1.2. Field Mapping", 1)[1].split("### 1.3", 1)[0]
-    matched = False
-    for line in table.splitlines():
-        if not line.startswith("|"):
-            continue
-        cells = [item.strip() for item in line.strip("|").split("|")]
-        if cells[-1] != "is_active":
-            continue
-        matched = True
-        assert cells[0] == ""
-        assert cells[1] == "boolean"
-        assert cells[2].startswith("true")
-    assert matched
+    rows = [[item.strip() for item in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("|")]
+    row = [cells for cells in rows if cells[-1] == "is_active"]
+    assert len(row) == 1
+    assert row[0][0] == "" and row[0][1] == "boolean"
+    assert row[0][2].startswith("false khi dòng hiện có của gld_srv_poi_info đang false; còn lại true")
 
 
 def test_info_full_address_groups_no_concat_ws():
@@ -1062,8 +1070,10 @@ def test_d13constpy_fill_covers_new_columns():
 
 def test_d13_rollback_cell_guarded():
     ids = [cell.get("id") for cell in _nb("NB_CREATE_DDL.ipynb")["cells"]]
-    # D-22: bỏ các cell d20* (ép NOT NULL, chưa chạy); d13rbpy là cell cuối.
-    assert ids[ids.index("amdictdroppy") + 1:] == ["d13md", "d13constpy", "d13py", "d13rbmd", "d13rbpy"]
+    # D-22: bỏ các cell d20* (ép NOT NULL, chưa chạy). Hai cell actkeep* của 20261212-gld-info-is-active-retention ở cuối.
+    at = ids.index("amdictdroppy") + 1
+    assert ids[at:at + 5] == ["d13md", "d13constpy", "d13py", "d13rbmd", "d13rbpy"]
+    assert ids[at + 5:] == ["actkeepmd", "actkeeppy"]
     rb = _cell("NB_CREATE_DDL.ipynb", "d13rbpy")
     guard = 'if CONFIRM != "D13_ROLLBACK":\n    raise RuntimeError('
     assert '\nCONFIRM = ""\n' in rb and guard in rb
@@ -1312,3 +1322,96 @@ def test_d22_no_set_not_null_left():
         if (cell.get("id") or "") in ours:
             source = cell["source"] if isinstance(cell["source"], str) else "".join(cell["source"])
             assert "SET NOT NULL" not in source and "DROP NOT NULL" not in source, cell.get("id")
+
+
+def _actkeep():
+    return _cell("NB_CREATE_DDL.ipynb", "actkeeppy")
+
+
+def _actkeep_pure():
+    env: dict = {}
+    exec(_actkeep().split("# BEGIN_ACTKEEP_PURE", 1)[1].split("# END_ACTKEEP_PURE", 1)[0], env)  # noqa: S102
+    return env
+
+
+def test_actkeep_old_inactive_sql_semantics():
+    """20261212-gld-info-is-active-retention: cùng ưu tiên nguồn và vi_key với NB_SETUP_LEGACY_GOLD_POI."""
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE pm (pr, legacy_poi_id, lang, ingestion_source, source_id, created_at, is_active)")
+    db.execute("CREATE TABLE idmap (source_id, legacy_ingestion_source, poi_id, poi_id_status)")
+    db.executemany("INSERT INTO idmap VALUES (?, 'g', ?, ?)", [
+        ("any", "ANY", "OK"), ("null", "NULL", "OK"), ("new", "NEW", "OK"), ("old", "OLD", "OK"), ("old2", "OLD2", "OK"),
+        ("vi1", "VI", "OK"), ("vi2", "VI", "OK"), ("miss", "MISS", "MISSING_EVIDENCE"), ("dev", "DEV", "OK")])
+    db.executemany("INSERT INTO pm VALUES (?, ?, ?, 'g', ?, ?, ?)", [
+        (1, "a1", "vi", "any", 1, 1), (1, "a2", "en", "any", 1, 0),      # một ngôn ngữ inactive là đủ
+        (1, "b1", "vi", "null", 1, None),                                # NULL là active
+        (1, "c1", "vi", "new", 1, 1), (2, "c2", "vi", "new", 9, 0),      # prd thắng theo poi_id mới
+        (1, "d1", "vi", "old", 1, 1), (2, "d1", "vi", "old2", 9, 0),     # prd thắng theo id cũ: OLD2 không được dùng
+        (1, "e1", "vi", "vi1", 1, 0), (1, "e2", "vi", "vi2", 2, 1),      # dòng vi thua bị bỏ
+        (1, "f1", "vi", "miss", 1, 0),                                   # map không OK bị bỏ
+        (2, "g1", "vi", "dev", 1, 0)])                                   # chỉ có ở dev
+    got = dict(db.execute(_actkeep_pure()["old_inactive_sql"]("pm", "idmap")).fetchall())
+    assert got == {"ANY": 1, "NULL": 0, "NEW": 0, "OLD": 0, "VI": 0, "DEV": 1}
+
+
+def test_actkeep_map_fanout_guard():
+    """GATE-001: một khoá nguồn có nhiều poi_id thì G3 dừng trước khi ghi; dòng trùng y hệt hoặc không OK thì không tính."""
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE idmap (source_id, legacy_ingestion_source, poi_id, poi_id_status)")
+    db.executemany("INSERT INTO idmap VALUES (?, ?, ?, ?)", [
+        ("s1", "g", "P1", "OK"), ("s1", "g", "P1", "OK"), ("s1", "p", "P2", "OK"), ("s1", "g", "P3", "MISSING_EVIDENCE")])
+    sql = _actkeep_pure()["map_fanout_sql"]("idmap")
+    assert db.execute(sql).fetchone() == (0,)
+    db.execute("INSERT INTO idmap VALUES ('s1', 'g', 'P4', 'OK')")
+    assert db.execute(sql).fetchone() == (1,)
+    db.executemany("INSERT INTO idmap VALUES (?, 'g', ?, 'OK')", [("s2", None), ("s3", "P5"), ("s3", None)])  # chỉ NULL; lẫn NULL
+    assert db.execute(sql).fetchone() == (3,)
+    pre = _actkeep().split("def _precheck():", 1)[1].split("\ndef ", 1)[0]
+    assert 'if out["map_fanout_n"]:\n        issues.append(' in pre
+
+
+def test_actkeep_merge_sql_contract():
+    env = _actkeep_pure()
+    apply_sql, rollback_sql = env["apply_sql"]("t1", "v1"), env["rollback_sql"]("t1", "v1")
+    for sql in (apply_sql, rollback_sql):
+        sets = sql.split("UPDATE SET", 1)[1]
+        assert re.findall(r"t\.(\w+) =", sets) == ["is_active", "updated_at"]
+        assert sql.count("WHEN") == 1 and "WHEN MATCHED AND" in sql
+        assert "NOT MATCHED" not in sql and "INSERT" not in sql
+    assert "t.load_origin IS NULL AND NOT (t.is_active <=> false)" in apply_sql
+    assert "t.is_active <=> false AND NOT (s.old_active <=> false)" in rollback_sql
+
+
+def test_actkeep_cell_guarded():
+    source = _actkeep()
+    ast.parse(source)
+    assert _assign(source, "ACTION") == "PLAN" and _assign(source, "PINS_JSON") == ""
+    assert _assign(source, "EXPECT_OLD_INACTIVE_N") is None and _assign(source, "ROLLBACK_VERSION") is None
+    assert _assign(source, "SOURCES") == ("sgr_visitvn_prd_batch", "sgr_visitvn_dev")
+    assert _assign(source, "PL") == "PL_VV_TRANS_SLV_TO_GLD_30M" and _assign(source, "LEASE_MINUTES") == 90
+    # Tham số mặc định: dừng trước mọi câu SQL (globals không có spark nên chạm SQL là NameError).
+    try:
+        exec(source, {})  # noqa: S102
+        raise AssertionError("cell phải dừng khi để tham số mặc định")
+    except RuntimeError as exc:
+        assert "PINS_JSON" in str(exc)
+    code = "\n".join(line for line in source.splitlines() if not line.strip().startswith("#"))
+    for token in ("DROP", "DELETE", "TRUNCATE", "RESTORE", "ALTER TABLE", "CREATE TABLE", "INSERT"):
+        assert token not in code, token
+    # Mọi MERGE đi qua _merge: gia hạn khoá ngay trước khi ghi, gỡ tag, tìm commit theo tag và operation.
+    assert code.count("MERGE INTO") == 2
+    merge = source.split("def _merge(sql, tag):", 1)[1].split("\ndef ", 1)[0]
+    assert "        _refresh()\n        spark.sql(sql)\n    finally:\n        spark.conf.unset(META)" in merge
+    assert "AND operation = 'MERGE'" in source.split("def _commit_of(tag):", 1)[1].split("\ndef ", 1)[0]
+    apply = source.split("def _apply():", 1)[1].split("\ndef ", 1)[0]
+    order = ["_precheck()", "Dừng trước khi ghi", '"updated_n": 0', "_merge(", '"stage": "commit"', "hậu kiểm APPLY lệch"]
+    assert [apply.index(token) for token in order] == sorted(apply.index(token) for token in order)
+    # GATE-002: hậu kiểm chỉ so trên tập khoá nhỏ; số dòng của cả commit lấy từ operationMetrics.
+    assert "FULL OUTER JOIN" not in code and apply.count("BROADCAST(s)") == 2
+    assert 'post["commit_updated_n"] != want' in apply
+    rollback = source.split("def _rollback():", 1)[1].split("\nCACHED", 1)[0]
+    order = ["ACTKEEP:APPLY:", "Dừng trước khi ghi", "if todo == 0:", "_merge(", '"stage": "commit"', "hậu kiểm ROLLBACK lệch"]
+    assert [rollback.index(token) for token in order] == sorted(rollback.index(token) for token in order)
+    main = source.split("\nLOCK_STATE = ", 1)[1]
+    assert main.index("_plan()") < main.index("_acquire()") < main.index("_apply()") < main.index("finally:")
+    assert main.rstrip().endswith("_release()")

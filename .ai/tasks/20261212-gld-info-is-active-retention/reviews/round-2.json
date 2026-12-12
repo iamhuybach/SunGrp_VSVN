@@ -1,0 +1,21 @@
+{
+  "round": 2,
+  "verdict": "FIX_REQUIRED",
+  "findings": [
+    {
+      "id": "GATE-001",
+      "severity": "P1"
+    },
+    {
+      "id": "GATE-002",
+      "severity": "P1"
+    }
+  ],
+  "files": {
+    "docs/context/mapping_gld_srv_poi_info.md": "3ac349df0de43cf724b01a4f2ad46fcb01297bd5a73fdffd052d0d09add63cc5",
+    "notebooks/NB_CREATE_DDL.ipynb": "fd02691014a88ce2acc1c1047ac2773533fa0209dc6ec9b2ec98db405318a5b3",
+    "notebooks/NB_GLD_SRV_POI_INFO.ipynb": "df3cdc2d23d2ae77dfe8e175b7821ea0aae9afcfd91c949acafccfb368f17b7f",
+    "tests/test_gld_srv_poi_contract.py": "bdb4c6a7c78c6b03a31e2bf728239b507d623365e329dcd8c55e94e94e088590"
+  },
+  "elapsed_seconds": 236
+}
