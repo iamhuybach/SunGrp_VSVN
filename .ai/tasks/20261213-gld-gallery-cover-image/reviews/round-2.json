@@ -1,0 +1,12 @@
+{
+  "round": 2,
+  "verdict": "PASS",
+  "findings": [],
+  "files": {
+    "docs/context/03_OPERATOR_GUIDE.md": "b8d52b0eac6edf20bc41cea53168858605cb2adeb93108692cd1ac9bc8d9eb34",
+    "docs/context/mapping_poi_media_info.md": "1848bbe798a86f2bd2ff0ae2526fdf348f90cfafb42df0b9733e25c7bfd0a343",
+    "notebooks/NB_GLD_SRV_POI_MEDIA_GALLERY.ipynb": "39705e6a766992fd6c83f4f37888f92c1229e9c6e483da87fdb702db45405cc7",
+    "tests/test_poi_media_amenity_contract.py": "9190a8b78fb5a95b22fd1c461fc80ddaf30b46e86138aeacb182e72ed70cbd03"
+  },
+  "elapsed_seconds": 132
+}

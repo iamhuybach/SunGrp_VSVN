@@ -2,6 +2,7 @@
 import ast
 import json
 import re
+import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,7 +121,15 @@ def test_node_specs():
     assert gallery["inputs"] == {"media": "slv_poi_media_info"}
     assert gallery["pk"] == ("media_id", "poi_id")
     assert gallery["required_inputs"] == ("media",)
-    assert "unique_checks" not in gallery and "block_checks" not in gallery
+    # 20261213-gld-gallery-cover-image: cover của node phải có ảnh, tối đa một mỗi POI.
+    assert gallery["unique_checks"] == (("one_cover_per_poi", ("poi_id",), "is_cover"),)
+    assert gallery["block_checks"] == (
+        ("cover_without_image", "is_cover AND coalesce(trim(blob_url), '') = ''"),
+        ("cover_inactive", "is_cover AND NOT coalesce(is_active, true)"),
+        ("is_cover_null", "is_cover IS NULL"),
+    )
+    assert gallery["warn_checks"] == (("cover_no_display_order", "is_cover AND display_order IS NULL"),)
+    assert "reads_self" not in gallery
     assert gallery["soft_delete_set"] == {"is_active": "false"}
     assert gallery["write_mode"] == "MERGE"
     assert amenity["trg_tbl"] == "gld_srv_poi_amenity"
@@ -252,6 +261,7 @@ def test_amenity_cutover_edges():
 
 
 def test_gold_copy_one_to_one():
+    # Gallery 1-1 theo dòng và cột, trừ giá trị is_cover (20261213-gld-gallery-cover-image).
     silver = _assign(_cell("NB_SLV_POI_MEDIA_INFO.ipynb", "slvmediabuild"), "OUT_COLS")
     gallery = _assign(_cell("NB_GLD_SRV_POI_MEDIA_GALLERY.ipynb", "srvgallerybuild"), "OUT_COLS")
     assert gallery == silver
@@ -376,3 +386,97 @@ def test_mapping_targets_match_out_cols():
             targets.append(target)
     out_cols = _assign(_cell("NB_SLV_POI_MEDIA_INFO.ipynb", "slvmediabuild"), "OUT_COLS")
     assert tuple(name for name in targets if name not in {"created_at", "updated_at"}) == out_cols
+
+
+# ---- 20261213-gld-gallery-cover-image: quy tắc cover của node gallery, chạy đúng COVER_SQL trong sqlite. ----
+def _cover_sql():
+    return _exec_names(_cell("NB_GLD_SRV_POI_MEDIA_GALLERY.ipynb", "srvgallerybuild"), {"HAS_IMAGE", "ELIGIBLE", "COVER_SQL"})["COVER_SQL"]
+
+
+def _node_covers(rows):
+    """rows: (media_id, poi_id, blob_url, display_order, is_cover của silver[, is_active]). Trả {(poi_id, media_id): is_cover mới}."""
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE m (media_id TEXT, poi_id TEXT, blob_url TEXT, display_order INT, is_cover INT, is_active INT)")
+    con.executemany("INSERT INTO m VALUES (?, ?, ?, ?, ?, ?)", [row if len(row) == 6 else (*row, 1) for row in rows])
+    out = {(poi, media): flag for poi, media, flag in con.execute(f"SELECT poi_id, media_id, ({_cover_sql()}) FROM m")}
+    con.close()
+    assert len(out) == len(rows) and set(out.values()) <= {0, 1}
+    return out
+
+
+def _cover_of(rows, poi="p"):
+    won = [media for (p, media), flag in _node_covers(rows).items() if p == poi and flag]
+    assert len(won) <= 1
+    return won[0] if won else None
+
+
+def test_gallery_cover_rule_semantics():
+    # Cover của silver có ảnh thì giữ.
+    assert _cover_of([("a", "p", "u1", 1, 1), ("b", "p", "u2", 2, 0)]) == "a"
+    # Cover của silver không có ảnh: NULL, rỗng, khoảng trắng. Lấy ảnh kế theo display_order, không theo media_id.
+    for blank in (None, "", "  "):
+        assert _cover_of([("a", "p", blank, 1, 1), ("b", "p", "u3", 3, 0), ("c", "p", "u2", 2, 0)]) == "c"
+        assert _cover_of([("a", "p", blank, 1, 1), ("b", "p", blank, 2, 0)]) is None
+    # Hoà display_order: cover của silver thắng, rồi media_id.
+    assert _cover_of([("a", "p", "u1", 1, 0), ("b", "p", "u2", 1, 1)]) == "b"
+    assert _cover_of([("x", "p", None, 0, 1), ("b", "p", "u2", 1, 0), ("a", "p", "u1", 1, 0)]) == "a"
+    # display_order NULL xếp cuối, nhưng vẫn là cover khi là ảnh duy nhất.
+    assert _cover_of([("x", "p", None, 0, 1), ("a", "p", "u1", None, 0), ("b", "p", "u2", 9, 0)]) == "b"
+    assert _cover_of([("x", "p", None, 0, 1), ("a", "p", "u1", None, 0)]) == "a"
+    # Dòng is_active = false không làm cover, kể cả khi là cover của silver; NULL coi là còn hiệu lực (SPARK-001).
+    assert _cover_of([("a", "p", "u1", 1, 1, 0), ("b", "p", "u2", 2, 0, 1)]) == "b"
+    assert _cover_of([("a", "p", "u1", 1, 1, 0)]) is None
+    assert _cover_of([("a", "p", "u1", 1, 1, None), ("b", "p", "u2", 2, 0, 1)]) == "a"
+    # Hai POI độc lập.
+    two = [("a", "p", None, 1, 1), ("b", "p", "u", 2, 0), ("a", "q", "u", 1, 1), ("b", "q", "u", 2, 0)]
+    assert _cover_of(two, "p") == "b" and _cover_of(two, "q") == "a"
+
+
+def _api_pick(node_rows, legacy_rows):
+    """Cover API chọn: display_order tăng, NULL cuối, rồi media_id. legacy_rows: (media_id, blob_url) đang là cover."""
+    flags = _node_covers(node_rows) if node_rows else {}
+    covers = [(order, media, blob) for media, poi, blob, order, _old in node_rows if flags[(poi, media)]]
+    covers += [(None, media, blob) for media, blob in legacy_rows]
+    covers.sort(key=lambda r: (r[0] is None, r[0] or 0, r[1]))
+    return (covers[0][1], bool((covers[0][2] or "").strip())) if covers else None
+
+
+def test_gallery_api_pick_with_legacy_rows():
+    node_img, node_blank = [("n", "p", "u", 1, 1)], [("n", "p", None, 1, 1)]
+    node_no_order = [("n", "p", "u", None, 1)]
+    # Node có ảnh và display_order: luôn chọn node.
+    for legacy in ([], [("a", "lu")], [("a", None)]):
+        assert _api_pick(node_img, legacy) == ("n", True)
+    # Node có ảnh, display_order NULL: node hoặc legacy theo media_id, đều có ảnh.
+    assert _api_pick(node_no_order, [("a", "lu")]) == ("a", True)
+    assert _api_pick(node_no_order, [("z", "lu")]) == ("n", True)
+    assert _api_pick(node_no_order, []) == ("n", True)
+    # R-1 (giới hạn đã biết): cover legacy không có ảnh, media_id nhỏ hơn, node không có display_order.
+    assert _api_pick(node_no_order, [("a", None)]) == ("a", False)
+    assert _api_pick(node_no_order, [("z", None)]) == ("n", True)
+    # Lỗi gốc: node không có ảnh thì legacy được chọn.
+    assert _api_pick(node_blank, [("a", "lu")]) == ("a", True)
+    assert _api_pick(node_blank, [("a", None)]) == ("a", False)   # R-2
+    assert _api_pick(node_blank, []) is None
+
+
+def test_gallery_build_changes_only_is_cover():
+    source = _cell("NB_GLD_SRV_POI_MEDIA_GALLERY.ipynb", "srvgallerybuild")
+    body = _build(source)
+    assert "F.expr(COVER_SQL).alias(c) if c == 'is_cover' else F.col(c) for c in OUT_COLS" in body
+    assert body.count("COVER_SQL") == 1 and body.count("ctx.input(") == 1
+    code = "\n".join(line.split("#", 1)[0] for line in source.splitlines())
+    for token in ("current_target", "reads_self", "spark.sql", ".join(", ".where(", "load_origin", "LEGACY_INIT"):
+        assert token not in code, token
+    env = _exec_names(source, {"HAS_IMAGE", "ELIGIBLE", "COVER_SQL"})
+    operand = "coalesce(trim(blob_url), '')"
+    assert env["HAS_IMAGE"] == f"{operand} <> ''"
+    assert env["ELIGIBLE"] == f"coalesce(is_active, true) AND {env['HAS_IMAGE']}" and env["COVER_SQL"].count(env["ELIGIBLE"]) == 2
+    assert operand in dict(_spec(source)["block_checks"])["cover_without_image"]
+
+
+def test_gallery_cover_docs():
+    text = (ROOT / "docs" / "context" / "mapping_poi_media_info.md").read_text(encoding="utf-8").split("# 2.", 1)[1]
+    for token in ("COVER_SQL", "blob_url", "LEGACY_INIT", "khác `is_cover` của silver", "cover_no_display_order"):
+        assert token in text, token
+    assert "select(*OUT_COLS)" not in text

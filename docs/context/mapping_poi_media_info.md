@@ -39,7 +39,13 @@ Append `slv_3p_poi_media` và:
 
 # 2. Table: `gld_srv_poi_media_gallery`
 
-`NB_GLD_SRV_POI_MEDIA_GALLERY` RECOMPUTE `lh_vv_gold.dbo.gld_srv_poi_media_gallery`. Bản 1-1: `build` trả `select(*OUT_COLS)` từ `slv_poi_media_info`. `SPEC.inputs`: `media` = `slv_poi_media_info`. `required_inputs` = (`media`,). Khóa MERGE (`media_id`, `poi_id`), như silver. `write_mode = MERGE`. `soft_delete_set`: `is_active` = false.
+`NB_GLD_SRV_POI_MEDIA_GALLERY` RECOMPUTE `lh_vv_gold.dbo.gld_srv_poi_media_gallery`. Cùng số dòng và cùng cột với `slv_poi_media_info`; mọi cột 1-1, trừ `is_cover`. `SPEC.inputs`: `media` = `slv_poi_media_info`. `required_inputs` = (`media`,). Khóa MERGE (`media_id`, `poi_id`), như silver. `write_mode = MERGE`. `soft_delete_set`: `is_active` = false.
+
+`is_cover` ([SỬA 13/12] 20261213-gld-gallery-cover-image): tính lại bằng `COVER_SQL` ở cell `srvgallerybuild`. Trong mỗi `poi_id`, xếp dòng được làm cover trước (`is_active` khác false, `blob_url` khác NULL và khác rỗng sau `trim`), rồi cover của silver, rồi `display_order` tăng, NULL cuối, rồi `media_id` tăng. Dòng đầu là cover khi thoả điều kiện đó. POI không có ảnh node thì không có cover node. Vì vậy `is_cover` của gallery có thể khác `is_cover` của silver, và khác `cover_id` của `gld_srv_poi_info` (lấy từ silver).
+
+Node không đọc và không chọn cover cho dòng `LEGACY_INIT`. Một POI có thể có hai cover: một của node, một của `LEGACY_INIT`.
+
+Kiểm tra: chặn `one_cover_per_poi`, `cover_without_image`, `cover_inactive`, `is_cover_null`; cảnh báo `cover_no_display_order`.
 
 Notebook không gán `created_at` hay `updated_at`. `sql_merge_target` ghi `row_hash`, `created_at`, `updated_at`, `deleted_at`.
 

@@ -329,7 +329,7 @@ Kiểu join ở cell `srvinfobuild`, hàm `build` và `_cover`, notebook `NB_GLD
 
 ### 2.5 `gld_srv_poi_media_gallery`
 
-Ghi bằng `MERGE`. Không join. Đọc một bảng rồi `select`. Cell `srvgallerybuild`, hàm `build`, notebook `NB_GLD_SRV_POI_MEDIA_GALLERY`.
+Ghi bằng `MERGE`. Không join. Đọc một bảng, giữ nguyên dòng và cột, chỉ tính lại `is_cover`: mỗi POI tối đa một cover của node và cover đó phải có `blob_url`. Dòng `LEGACY_INIT` mà silver không có thì không bị đổi, nên một POI có thể còn thêm cover legacy. Đổi quy tắc trong notebook không tự kích hoạt node: phải chạy với `p_force = "true"`. Cell `srvgallerybuild`, hàm `build`, notebook `NB_GLD_SRV_POI_MEDIA_GALLERY`.
 
 | Nguồn | Kiểu join |
 |---|---|
