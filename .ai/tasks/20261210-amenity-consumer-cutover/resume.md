@@ -10,11 +10,11 @@
 - RUN 10.2 `lgp-1b6316bd…`, R10 + idempotency + media heal PASS (`r10_s4_checks.py`), Fabric item already absent. S4 APPROVED 2026-12-11.
 
 ## Next action
-1. Step 14 (S6 `amdictdroppy`) is blocked: architecture orders it after Phase B, which moved to the D-13 task (D-14). Either it runs here after D-13 Phase B, or the user moves it to D-13 (not decided).
-2. Commit this task's changes when the user asks; then open the D-13 task (full workflow).
-3. Close: remove EX-REVIEW from `task-state.yaml` before any Codex run-gate.
+1. Close this task: no runtime step is left (steps 1-11 and S4 PASS; step 14 moved to D-13 by D-15). Set the runtime gate from the recorded results, remove EX-REVIEW from `task-state.yaml` before any Codex run-gate, run `python scripts/vv.py closeout 20261210-amenity-consumer-cutover`, then `vv.py validate`.
+2. Business backlog table (no new task): probe `evidence/probes/p14_amenity_unmapped_business.py`; the user runs it in Fabric and exports the display for the business team. Only counts go to the repo.
 
-## Moved out (D-13, D-14)
+## Moved out (D-13, D-14, D-15)
+- D-15: step 14 (S6 `amdictdroppy`) runs in the D-13 task after its Phase B and schedule step.
 - D-13: label/code column contract change (multi_lang labels, info `business_category` = code, amenity renames) -> new task, full workflow.
 - D-14: runbook steps 12 (resume schedules, Copy Job) and 13 (S5 Phase B PostgreSQL) move to the D-13 task. Schedules and Copy Job stay paused until it finishes runtime. Start the D-13 task after this task's uncommitted changes are committed (same notebooks/tests).
 
