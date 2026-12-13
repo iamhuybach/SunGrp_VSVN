@@ -257,7 +257,7 @@ Lỗi ở bất kỳ lệnh nào thì transaction rollback và `apps` không đ�
 10.5 Chạy R11-D13 (mục Kiểm tra kết quả, gồm đối chiếu md5) và lưu vào `evidence/results/r05_phase_b.txt`. Không đạt: không deploy API; T3 full reload bảng lệch, chạy lại R11-D13; vẫn lệch thì RB-3.
 10.6 Chỉ khi R11-D13 đạt: T3 deploy API (B-3).
 
-> Gỡ chặn D-25 khi task `20261212-gld-info-is-active-retention` gửi kết quả đạt (mục "Thông điệp gửi lại task D-13" trong runbook của task đó).
+> Gỡ chặn D-25 khi task `20261212-gld-info-is-active-retention` gửi kết quả đạt (mục "Thông điệp gửi lại task D-13" trong runbook của task đó). **Đã đạt 2026-12-13** (`decision.md` lịch sử). Chặn D-26/D-27 cũng đã gỡ: cover đạt 2026-12-13.
 >
 > **D-25, CHẶN bước 11:** chỉ bật lịch pipeline (kể cả phương án bật sớm ở S2) sau khi node giữ `is_active = false` đã deploy và backfill POI cũ inactive đã đạt kiểm tra.
 >

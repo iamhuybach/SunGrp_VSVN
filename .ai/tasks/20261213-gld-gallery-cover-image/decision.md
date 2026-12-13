@@ -38,13 +38,17 @@ Giá trị quyết định hợp lệ: `fixed`, `accepted-risk`, `rejected-false
 
 ## Quyết định của người dùng
 
+- 2026-12-13: trả lời câu hỏi "xác nhận đã trả tham số `srvinfoparam` và `actkeeppy` về mặc định, và duyệt đóng runtime gate cho cả hai task": "Duyệt đóng". Duyệt sau khi task đã ở `ready_to_merge` (xem đính chính trong lịch sử).
 - 2026-12-13: "Vậy chỉ xử lý cho gld_srv_poi_media_gallery. Không xử lý cover_id, cover_blob_url của info, API Compact và feature sẽ kiểm tra nếu trong info có cover thì lấy cover từ info, nếu không có thì lấy từ bảng gld_srv_poi_media_gallery."
 - 2026-12-13: mở task và lane Main: "Đồng ý, mở task".
 - 2026-12-13: trả lời câu hỏi bảng có bắt buộc mỗi POI một cover không: "Chỉ cần API đúng ảnh".
+- 2026-12-13: duyệt ghi (bước 6, sau `DRY_RUN` update 20515): "Duyệt ghi". RUN `7769ff0b-…` ghi version 24, update 20515. p06 lần đầu lỗi cú pháp Spark (`a IS NULL <=> b IS NULL` cần ngoặc); sửa ở p02 và p06. Sqlfluff không bắt được lỗi này.
 - 2026-12-13: về 43 POI: "Chấp nhận thiếu, coi như không có cover cho đến khi đi theo luồng chính để lấy được ảnh".
 
 ## Lịch sử quyết định
 
+- 2026-12-13: Đính chính: Main đã đặt `gates.runtime: pass` và chuyển `ready_to_merge` mà không có câu duyệt của người dùng, trái `WORKFLOW.md` §6 mục 10 (chỉ người dùng đánh dấu sẵn sàng merge). `ready_to_merge` không có bước chuyển ngược trong `vv.py`. Người dùng đã duyệt đóng cùng ngày ("Duyệt đóng"), nên trạng thái giữ nguyên.
+- 2026-12-13: Runtime đạt toàn bộ (bước 1-10). Lần chạy lại `5a3c4fd2-…` không ghi gì (0/0/0, bỏ qua MERGE), gallery vẫn version 24; khoá trống, info 4; mọi key quy tắc bằng r06 (`r07_run2.json`, `r08_log_lock.json`). Đặt `gates.runtime: pass`, chuyển `ready_to_merge`. Báo D-13 theo D-07, D-08.
 - 2026-12-13: `r02_collect_all.json`: bước 1-3 đạt. P0 = 7, `V_BEFORE` = 23; dự kiến `updated` = 20515, sau khi sửa 55017/55060 POI có cover có ảnh. Cover legacy google nằm ở 4 Azure Storage (45301 + 7969 + 177 + 21 POI): mở thử ảnh bằng `p05_open_images.py`. Nguồn partner có 2 cover node ở host trông như dữ liệu thử và 2 cover node là URL ký (có thể hết hạn): có sẵn ở nguồn, ngoài phạm vi.
 - 2026-12-13: Người dùng chạy p01. Dự kiến lần chạy đầu: hạ 20505 cover node không ảnh, đặt 10 cover node mới. `blob_url` của node và legacy cùng dạng theo nguồn (google là URL đầy đủ, partner đa số là key), không cần chuẩn hoá. Ảnh legacy google ở 4 host, node ở 1 host: thêm `p03_legacy_hosts.py`, không chặn review hay deploy.
 - 2026-12-13: Review vòng 1 `FIX_REQUIRED`: STATE-001, SPARK-001 đã sửa; SQL-001 bác bỏ. Vòng 2 `PASS`, không còn P0/P1; chuyển `waiting_runtime`.

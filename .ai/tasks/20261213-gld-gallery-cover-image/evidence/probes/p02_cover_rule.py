@@ -73,7 +73,7 @@ else:
     WHERE a.load_origin IS NULL AND a.deleted_at IS NULL""")
     # STATE-001: dòng LEGACY_INIT mà silver cũng phát (node nhận dòng). ROLLBACK phải trả đúng cover và nội dung cũ.
     out["isolation"] |= one(f"""SELECT count(*) AS takeover_n,
-    count_if(b.poi_id IS NULL OR NOT (a.deleted_at IS NULL <=> b.deleted_at IS NULL) OR {diff('a', 'b')}) AS takeover_content_changed_n,
+    count_if(b.poi_id IS NULL OR NOT ((a.deleted_at IS NULL) <=> (b.deleted_at IS NULL)) OR {diff('a', 'b')}) AS takeover_content_changed_n,
     count_if(NOT (a.is_cover <=> b.is_cover)) AS takeover_cover_changed_n
     FROM cr_old a LEFT SEMI JOIN cr_src s ON a.media_id = s.media_id AND a.poi_id = s.poi_id
     LEFT JOIN cr_new b ON a.media_id = b.media_id AND a.poi_id = b.poi_id WHERE a.load_origin IS NOT NULL""")

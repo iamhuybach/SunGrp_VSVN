@@ -3,15 +3,15 @@ task:
   id: 20261212-gld-info-is-active-retention
   title: Keep is_active = false in gld_srv_poi_info node and backfill old-inactive
     POIs
-  status: user_decision
-  owner: user
+  status: ready_to_merge
+  owner: main
   created_at: '2026-12-12'
   updated_at: '2026-12-13'
 classification:
   complexity: high
   risk_level: high
   architecture_required: true
-  evidence_required: false
+  evidence_required: true
   runtime_required: true
   signals:
   - stateful_logic
@@ -34,7 +34,7 @@ review_plan:
   - state-correctness-reviewer
   - spark-runtime-reviewer
   - sql-data-reviewer
-  round: 2
+  round: 3
   extra_round_approved_on: '2026-12-13'
 models:
   main:
@@ -69,19 +69,15 @@ exceptions:
   scope: main lane of this task until closeout; same authority as Main in AGENTS.md
     §2; other lanes default
 gates:
-  evidence: not_required
+  evidence: pass
   architecture: pass
   local_verification: pass
-  specialist_review: fix_required
-  risk_gate: fix_required
-  runtime: pending
+  specialist_review: pass
+  risk_gate: pass
+  runtime: pass
 rounds:
   verification: 2
-  review: 2
+  review: 3
   architecture: 1
   runtime_failure: 0
-open_findings:
-- id: GATE-001
-  severity: P1
-- id: GATE-002
-  severity: P1
+open_findings: []

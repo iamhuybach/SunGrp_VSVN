@@ -92,7 +92,7 @@ Ngưỡng cho mỗi lần chạy node: dưới 30 phút, không OOM, không fetc
 
 ### Bước 4. Deploy
 
-Git sync commit đã duyệt lên `sgr_visitvn_dev`. Mở `NB_GLD_SRV_POI_MEDIA_GALLERY`, cell `srvgallerybuild` phải có `COVER_SQL`. Không có thì **DỪNG**.
+Người dùng chép notebook từ commit đã duyệt lên `sgr_visitvn_dev` bằng tay (Git của repo không nối với workspace). Mở `NB_GLD_SRV_POI_MEDIA_GALLERY`, cell `srvgallerybuild` phải có `COVER_SQL`. Không có thì **DỪNG**.
 
 ### Bước 5. Node `DRY_RUN` ép, ghim P0
 
@@ -127,7 +127,7 @@ Như bước 5 nhưng `p_mode = "RUN"`. Lưu `r05_run1.json`. Kỳ vọng: cùng
 
 ### Bước 8. Probe p02 `AFTER`
 
-Chạy p02 với `PHASE = "AFTER"`, cùng `P0`, `V_BEFORE`, và `V_AFTER`. Lưu `r06_rule_after.json`.
+Chạy một cell `evidence/probes/p06_after_run.py` (không cần sửa tham số; đã ghim `P0 = 7`, `V_BEFORE = 23`, `V_AFTER` = version hiện tại). Cell in cả dòng log RUN mới nhất, version, khoá và p02 `AFTER`. Lưu `r05_run1.json` và `r06_rule_after.json` từ cùng một JSON.
 
 | Key | Kỳ vọng |
 |---|---|
@@ -173,7 +173,7 @@ Lưu `r08_log_lock.json`, gửi Main. Main báo D-13 trước bước 8 (chạy 
 **Rollback (chỉ khi người dùng quyết định):**
 
 1. Lịch đang dừng, khoá trống.
-2. Người dùng deploy lại notebook từ hash commit cũ.
+2. Người dùng chép lại tay cell `srvgallerybuild` và `srvgallerymd` của bản cũ (commit `1f66b74`) lên Fabric.
 3. `DRY_RUN` ép, ghim P0: `updated_rows` = `flip_off_n + flip_on_n + takeover_flip_n`, 0 thêm, 0 xoá mềm. Rồi `RUN` ép, ghim P0.
 4. p02 với `PHASE = "ROLLBACK"`, `V_AFTER` = version mới: `node_cover_changed_n`, `node_other_changed_n`, `legacy_lost_n`, `legacy_gained_n`, `takeover_content_changed_n`, `takeover_cover_changed_n` đều 0. Các key `rule` hiện lại lỗi cũ, đúng như dự kiến. Lưu `r09_rollback.json`.
 
@@ -187,8 +187,8 @@ Nếu sau bước 7 đã có lần chạy gallery không ghim hoặc qua `NB_00`
 | 2. Baseline, P0 | Đạt | 2026-12-13 | P0 = 7 (bằng silver hiện tại và watermark), `V_BEFORE` = 23, info = 4, khoá trống |
 | 3. p02 `BEFORE`; quyết định R-1 nếu khác 0 | Đạt, R-1 = 0 | 2026-12-13 | 20505 hạ, 10 đặt mới, `updated_n` = 20515, không dòng legacy nào bị nhận. `r02_collect_all.json` |
 | Thời điểm chạy so với runbook `is_active` | | | |
-| 4. Deploy | | | |
-| 5-6. `DRY_RUN`, duyệt ghi | | | |
-| 7-8. `RUN`, p02 `AFTER` | | | |
-| 9. `RUN` lần hai | | | |
-| 10. Log, khoá, version info | | | |
+| 4. Deploy | Đạt | 2026-12-13 | Chép tay lên Fabric từ commit `20fc607` (repo `8f60476`); bản cũ để rollback: `1f66b74` |
+| 5-6. `DRY_RUN`, duyệt ghi | Đạt; người dùng duyệt ghi ("Duyệt ghi") | 2026-12-13 | `88ac8006-…`, update 20515, 0/0, 6 block = 0, 112 s. `r04_dryrun.json` |
+| 7-8. `RUN`, p02 `AFTER` | Đạt | 2026-12-13 | `7769ff0b-…`, update 20515, 0/0, version 24, 85 s. p06 (`r06_rule_after.json`): legacy và cột khác không đổi, 20515 cover đổi, mọi key `rule` bằng bước 3 |
+| 9. `RUN` lần hai | Đạt | 2026-12-13 | `5a3c4fd2-…`, 0/0/0 (nguồn 259072 dòng), bỏ qua MERGE, version vẫn 24, 116 s. `r07_run2.json` |
+| 10. Log, khoá, version info | Đạt | 2026-12-13 | Tham số đã trả về mặc định. p06: lần RUN mới nhất `5a3c4fd2-…` update 0; history đầu vẫn version 24 `MERGE`; khoá NULL; info 4, silver 7; mọi key `isolation` và `rule` bằng r06. `r08_log_lock.json` |

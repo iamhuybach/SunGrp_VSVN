@@ -1,19 +1,21 @@
 # Resume
 
 ## Status
-`waiting_runtime`. Architecture, verification (589 tests), specialist review round 2 and risk gate PASS. No open finding. Committed 2026-12-13 on user request, not deployed; nothing has been written on Fabric.
+`ready_to_merge`. All gates pass: architecture, verification (589 tests), specialist review round 2, risk gate, runtime (steps 1-10, 2026-12-13). No open finding. Code committed in `20fc607` and deployed by hand; runtime artifacts since `8f60476` are uncommitted.
 
-## Done this session
-- `srvgallerybuild` recomputes `is_cover` with `COVER_SQL` (live rows with an image only). Tests, mapping, operator guide, probes p01-p03, Vietnamese runbook.
-- p01 run by the user (`r01_cover_before.json`): expect 20505 node covers off and 10 on; 43 POIs stay without an imaged cover (R-2 24, R-3 19); R-1 = 0. The user accepted the 43 as "no cover" until the main flow has an image (D-08).
+## Done
+- `srvgallerybuild` recomputes `is_cover` with `COVER_SQL` (live rows with an image only), checks `cover_without_image`, `cover_inactive`, `is_cover_null`, `one_cover_per_poi`.
+- Runtime: DRY_RUN `88ac8006` (`r04`), RUN `7769ff0b` gallery version 24, update 20515 (`r05`), p06 AFTER PASS (`r06`), second RUN `5a3c4fd2` 0/0/0 with MERGE skipped (`r07`), log/lock/params reset PASS (`r08`).
+- 55017/55060 POIs have an imaged cover; 43 accepted without one (D-08). Image loading out of scope (D-09).
+- Reported to D-13 (`decision.md` history and D-26, `resume.md` item 3).
 
 ## Next action
-1. Steps 1-3 PASS (`r02_collect_all.json`): P0 = 7, V_BEFORE = 23, expected updated = 20515. Whether image files load is out of scope (D-09).
-3. User: pushes, deploys, picks a window that does not interleave with the is_active runbook. Then steps 4-10, with a stop at step 6.
-4. Report to D-13: D-07 and D-08 in `decision.md`.
+1. User: commit the runtime artifacts when wanted (Main commits only on request).
+2. Rollback only on user decision: runbook "Rollback và forward recovery" (old cells at `1f66b74`).
+3. Never run an old `NB_GLD_SRV_POI_MEDIA_GALLERY` again: node covers without an image would come back.
 
 ## Read next
-- `runtime-runbook.md`; `decision.md` D-05 to D-08.
+- `runtime-runbook.md` results table; `decision.md` D-06 to D-09.
 
 ## Waiting on
-- User: push, deploy and runbook steps 4-5.
+- Nothing for this task. D-13 continues with the is_active runtime (D-25).

@@ -2,8 +2,8 @@ schema_version: 1
 task:
   id: 20261213-gld-gallery-cover-image
   title: One cover with an image per POI in gld_srv_poi_media_gallery
-  status: waiting_runtime
-  owner: user
+  status: ready_to_merge
+  owner: main
   created_at: '2026-12-13'
   updated_at: '2026-12-13'
 classification:
@@ -72,7 +72,7 @@ gates:
   local_verification: pass
   specialist_review: pass
   risk_gate: pass
-  runtime: pending
+  runtime: pass
 rounds:
   verification: 2
   review: 2

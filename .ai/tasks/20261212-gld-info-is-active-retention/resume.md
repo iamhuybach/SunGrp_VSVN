@@ -1,21 +1,19 @@
 # Resume
 
 ## Status
-`user_decision`. Architecture PASS, `vv.py verify` PASS (585 tests). Review 2/2 ended `FIX_REQUIRED`; the user approved round 3 directly on 2026-12-13. Committed 2026-12-13 on user request, not deployed; nothing has run on Fabric.
+`ready_to_merge` (user approved closing 2026-12-13, "Duyệt đóng"). All gates pass. Runtime: APPLY v5 (1374 rows), node v6, rerun 0/0/0, p11 still_true 0 (`r04`-`r13`, `r15`). GATE-002 `accepted-risk`; R4 takeover proof by code/tests accepted. Artifacts since `8f60476` uncommitted.
 
 ## Done this session
 - `NB_GLD_SRV_POI_INFO` keeps `is_active = false`; `actkeeppy` backfill cell in `NB_CREATE_DDL`; tests, mapping, Vietnamese runbook.
-- GATE-001: NULL gap found in round 2 is fixed and tested, not re-reviewed. GATE-002: needs F16 runtime numbers.
+- GATE-001 fixed and confirmed by round 3. Probe `p01_apply_postcheck_shape.py` written for GATE-002.
 
 ## Next action
-1. Round 3 approved (`review_plan.extra_round_approved_on`). Do not run it before step 2 evidence: GATE-002 needs F16 numbers.
-2. Legacy RUN 7.2/7.3 done and checked (2026-12-13); pins and 3983 are in the runbook. Deploy on user request, runbook steps 1-3 (read-only on gold). Then round 3 with that evidence.
-3. Round 3 PASS: runbook step 4 onward. Then report to D-13.
-
-Baseline K-HIST/K-DUR done 2026-12-13 before deploy (`evidence/results/r02_baseline.json`): info version 4, no node run after RUN 7.2, flags LEGACY false 2609, true 35250, NODE true 22360; earlier node runs took 94-187 s. p11 not rerun: versions equal those of `r09_checks_gld.json`.
+1. User: commit artifacts when wanted (Main commits only on request).
+2. Rollback only on user decision: `actkeeppy` `ROLLBACK_VERSION = 5` (runbook "Rollback và forward recovery").
+3. Never run the OLD `NB_GLD_SRV_POI_INFO`. No `VACUUM` on `gld_srv_poi_info` until D-13 closes.
 
 ## Read next
 - `runtime-runbook.md`; `decision.md` `## Xử lý findings`; `reviews/round-2.md`.
 
 ## Waiting on
-- User: push, deploy, and runbook steps 1-3 results.
+- Nothing for this task. D-13 continues (R-D13-7 item 2, STOP S2).

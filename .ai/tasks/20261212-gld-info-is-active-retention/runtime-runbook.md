@@ -457,25 +457,25 @@ Chỉ ghi số đếm, version, `exec_id`, thời gian và quyết định.
 
 | Bước | File trong `evidence/results/` | Kết quả | Ghi chú, người và ngày |
 |---|---|---|---|
-| Điều kiện tiên quyết; người dùng xác nhận RUN 7.2 và 7.3 xong | `r01_preconditions.json` | Chưa chạy | `exec_id` RUN 7.2: |
-| Baseline: lịch sử, cờ, thời gian node | `r02_baseline.json` | Chưa chạy | `head_version`: |
-| R1 trước APPLY | `r03_p11_before.json` | Chưa chạy | `node_old_inactive_still_true_n`: |
-| 1. Deploy hai notebook | `r01_preconditions.json` | Chưa chạy | Commit: |
-| 2. Node `DRY_RUN` ép, có `is_active_false_kept` | `r04_node_dryrun_deploy.json` | Chưa chạy | `exec_id`, `duration_ms`: |
-| 3. `PLAN`, `map_fanout_n` = 0 | `r05_actkeep_plan.json` | Chưa chạy | `candidate_n`: |
-| 3. Main duyệt số ứng viên | — | Chưa chạy | |
-| 4. `APPLY` | `r06_actkeep_apply.json` | Chưa chạy | `v_apply`, `updated_n`, `elapsed_s`: |
-| 5. `APPLY` lần hai, 0 dòng (R2) | `r07_actkeep_apply_rerun.json` | Chưa chạy | |
-| 6. Node `DRY_RUN` ép có pin (GATE-002) | `r08_node_dryrun_pinned.json` | Chưa chạy | `duration_ms`, spill: |
-| 7. Node `RUN` ép lần một (R3) | `r09_node_run1.json` | Chưa chạy | `v_before_run`, `v_after_run`: |
-| R4 giữ cờ | `r10_retention.json` | Chưa chạy | `takeover_false_n`: |
-| R4: người dùng chấp nhận nếu `takeover_false_n` = 0 | — | Chưa chạy | |
-| Idempotency: node `RUN` ép lần hai, 0 dòng (R5) | `r11_node_run2.json` | Chưa chạy | |
-| R1 sau khi chạy node | `r12_p11_after.json` | Chưa chạy | |
-| R6 thời gian; không OOM, fetch failure, throttling | `r02`, `r04`, `r06`, `r08`, `r09`, `r11` | Chưa chạy | |
-| Log, khoá, watermark, lịch sử | `r13_log_lock.json` | Chưa chạy | |
-| Tham số hai notebook đã trả về mặc định | — | Chưa chạy | |
-| `ROLLBACK` (chỉ khi người dùng quyết định) | `r14_rollback.json` | Chưa chạy | Quyết định: |
+| Điều kiện tiên quyết; người dùng xác nhận RUN 7.2 và 7.3 xong | task legacy `r06_run_gld.json`, `r07_rerun_gld.json`, `r09_checks_gld.json`; `r04` | Đạt | `exec_id` RUN 7.2: `lgp-70f89277…` (tag version 4). Pin và 3983 lấy từ summary RUN 7.2; commit deploy `01e0118` (chép tay); lịch và Copy Job dừng; khoá trống (`PLAN` `lock_owner` null), 2026-12-13 |
+| Baseline: lịch sử, cờ, thời gian node | `r02_baseline.json` | Đạt | `head_version`: 4; không có node chạy sau RUN 7.2; cờ LEGACY false 2609, true 35250, NODE true 22360, 2026-12-13 |
+| R1 trước APPLY | task legacy `r09_checks_gld.json` (p11 không chạy lại: version bằng nhau) | Đạt | `node_old_inactive_still_true_n`: 1374; `PLAN` xác nhận `candidate_live_n` 1374 |
+| 1. Deploy hai notebook | `r04_node_dryrun_deploy.json` | Đạt | Chép tay từ commit `01e0118`; người dùng xác nhận các dấu hiệu, 2026-12-13 |
+| 2. Node `DRY_RUN` ép, có `is_active_false_kept` | `r04_node_dryrun_deploy.json` | Đạt | `ae47af35-…`, `SUCCESS`, 0/0/0 (nguồn 22360), `duration_ms` 210102; `is_active_false_kept` = 0, `warns` rỗng, 7 pin (P0 trong `r04`); Spark UI: không OOM, `FetchFailed`, throttling (spill không báo), 2026-12-13 |
+| 3. `PLAN`, `map_fanout_n` = 0 | `r05_actkeep_plan.json` | Đạt | `candidate_n` 1374 (live 1374, xoá mềm 0, NULL 0); `ok`, `issues` rỗng; fanout 0; 3983 khớp; `head_version` 4; 114.7 s; Spark UI: không OOM, `FetchFailed`, throttling, 2026-12-13 |
+| 3. Main duyệt số ứng viên | — | Đạt | Main 2026-12-13: 1374 trùng số tham khảo, không có chênh lệch cần giải thích |
+| 4. `APPLY` | `r06_actkeep_apply.json` | Đạt | **`v_apply` = 5** (`v_before` 4), `updated_n` 1374, mọi số hậu kiểm khớp, cột khác 0, `elapsed_s` 64.7; người dùng duyệt "Duyệt APPLY", 2026-12-13 |
+| 5. `APPLY` lần hai, 0 dòng (R2) | `r07_actkeep_apply_rerun.json` | Đạt | `candidate_n` 0, `head_version` 5, `done` `updated_n` 0, `v_apply` null; K-HIST không chạy (cell không ghi khi không có ứng viên; version 5 kiểm lại ở bước 7), 2026-12-13 |
+| 6. Node `DRY_RUN` ép có pin (GATE-002) | `r08_node_dryrun_pinned.json` | Đạt | `0df04bfc-…`, `SUCCESS`, 0/1374/0, `duration_ms` 93603; `is_active_false_kept` 1374 (bước 2: 0); mọi metric khác bằng bước 2; pin = P0. 1374 update là lần làm mới `row_hash` (`architecture.md` §4.3), 2026-12-13 |
+| 7. Node `RUN` ép lần một (R3) | `r09_node_run1.json` | Đạt | `4548ffce-…`, 0/1374/0 và mọi metric bằng bước 6 (`is_active_false_kept` 1374); `v_before_run` 5, `v_after_run` 6; khoá trống; `duration_ms` 110283, 2026-12-13 |
+| R4 giữ cờ | `r10_retention.json` | Đạt | `false_before_n` 3983, `lost_false_n` 0, `gained_false_n` 0, `takeover_false_n`: 0, 2026-12-13 |
+| R4: người dùng chấp nhận nếu `takeover_false_n` = 0 | — | Đạt | Người dùng: "Chấp nhận" (chỉ chứng minh bằng code và test), 2026-12-13 |
+| Idempotency: node `RUN` ép lần hai, 0 dòng (R5) | `r11_node_run2.json` | Đạt | `0fc9643c-…`, 0/0/0, bỏ qua MERGE, version vẫn 6, `is_active_false_kept` 1374, 86627 ms, 2026-12-13 |
+| R1 sau khi chạy node | `r12_p11_after.json` | Đạt | `node_old_inactive_still_true_n` 0 (trước 1374), `r1_mismatch_n` 0, `source_inactive_n` 3983, 2026-12-13 |
+| R6 thời gian; không OOM, fetch failure, throttling | `r02`, `r04`, `r06`, `r08`, `r09`, `r11` | Đạt | Node 210/94/110/87 s (trước đó 94-187 s), APPLY 64.7 s; không OOM, `FetchFailed`, throttling ở bước 2-3 (Spark UI các bước sau không báo), 2026-12-13 |
+| Log, khoá, watermark, lịch sử | `r13_log_lock.json` | Đạt | 4 dòng log `SUCCESS` ép; khoá trống, `last_run_id` = `0fc9643c`; watermark cạnh vẫn của `561ee0c0`; lịch sử chỉ có v5 APPLY và v6 node, 2026-12-13 |
+| Tham số hai notebook đã trả về mặc định | — | Đạt | Người dùng xác nhận cùng câu duyệt đóng ("Duyệt đóng"), 2026-12-13 |
+| `ROLLBACK` (chỉ khi người dùng quyết định) | `r14_rollback.json` | Không làm | Quyết định: không cần, mọi kiểm tra đạt. Nếu cần sau này: `ROLLBACK_VERSION = 5` |
 
 ### Thông điệp gửi lại task D-13
 
