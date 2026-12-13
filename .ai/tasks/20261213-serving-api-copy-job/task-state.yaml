@@ -1,0 +1,94 @@
+schema_version: 1
+task:
+  id: 20261213-serving-api-copy-job
+  title: Serving API and Copy Job inputs for the D-13 code/label contract and gallery
+    cover
+  status: waiting_evidence
+  owner: user
+  created_at: '2026-12-13'
+  updated_at: '2026-12-14'
+classification:
+  complexity: high
+  risk_level: high
+  architecture_required: true
+  evidence_required: true
+  runtime_required: true
+  signals:
+  - cross_system
+  - cross_state_impact
+  - design_tradeoffs
+  - data_evidence_required
+  - runtime_proof_required
+scope:
+  systems:
+  - postgresql-apps
+  - fabric-copy-job
+  - data-serving-service
+  files:
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/PoiController.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/CompactPoiResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiAmenityGroupResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiFeatureResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiPracticalInfoResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PracticalInfoProjection.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/PoiAmenityId.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiAmenity.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiInfo.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiMultiLang.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiMediaGallery.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PracticalInfoQuery.java
+  - services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/
+  - services/data-serving-service/AGENTS.md
+  - tests/test_srv_poi_serving_contract.py
+review_plan:
+  required_reviewers:
+  - api-contract-reviewer
+  - jpa-performance-reviewer
+  round: 0
+models:
+  main:
+    expected: grok-4.7
+    effort: medium
+    actual: claude-opus-5-5
+  architect:
+    expected: claude-opus-5-5
+    effort: high
+    actual: ''
+  review:
+    expected: gpt-5.6-sol
+    effort: medium
+    actual: ''
+  author:
+    expected: claude-opus-5-5
+    effort: medium
+    actual: ''
+  author_proposal:
+    expected: claude-opus-5-5
+    effort: high
+    actual: ''
+exceptions:
+- id: EX-MAIN-SACJ
+  kind: model_override
+  role: main
+  model: claude-opus-5-5
+  effort: medium
+  runtime: claude-code
+  approved_by: user
+  approved_on: '2026-12-13'
+  scope: main lane of this task until closeout; same authority as Main in AGENTS.md
+    §2; other lanes default
+gates:
+  evidence: pending
+  architecture: pending
+  local_verification: pending
+  specialist_review: pending
+  risk_gate: pending
+  runtime: pending
+rounds:
+  verification: 0
+  review: 0
+  architecture: 0
+  runtime_failure: 0
+open_findings: []
