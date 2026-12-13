@@ -2,13 +2,13 @@
 
 Trạng thái: `CHỜ CHẠY`
 
-Nguồn thiết kế: `architecture.md` Main brief, §11 (`d13constpy`/`d13py`), §12 (`d13rbpy`), §13 (thứ tự runtime), §17 (khôi phục), §18 (quan sát), §21 (rollback), §23 (R-D13-1..8, R11-D13), §24 (probe), §25 (yêu cầu runbook). Quyết định: D-01, D-08..D-16, D-18; sai lệch triển khai ở `decision.md` `## Sai lệch so với kiến trúc`. Probe: `evidence/plan.md`.
+Nguồn thiết kế: `architecture.md` Main brief, §11 (`d13constpy`/`d13py`), §12 (`d13rbpy`), §13 (thứ tự runtime), §17 (khôi phục), §18 (quan sát), §21 (rollback), §23 (R-D13-1..8, R11-D13), §24 (probe), §25 (yêu cầu runbook). Quyết định: D-01, D-08..D-16, D-18, D-24..D-29; sai lệch triển khai ở `decision.md` `## Sai lệch so với kiến trúc`. Probe: `evidence/plan.md`.
 
 ## Phạm vi và môi trường
 
 - Môi trường: **Fabric DEV** (workspace `sgr_visitvn_dev`) và **PostgreSQL DEV**. Production chạy lại nguyên runbook này trong cửa sổ riêng do người dùng duyệt (`p_target_ws=sgr_visitvn_prd_batch`, input T3 của production). Production nằm ngoài phạm vi task này.
 - Người dùng (2026-12-11, cutover D-13): "Chạy RUN 10.2 trước. Có thể migrate cột nhưng notebook phải sửa để lần sau chạy lại ra được đúng result mong muốn chứ không chỉ migrate mỗi data". Vì vậy runbook gồm cả migrate dữ liệu (`d13py`) lẫn chạy lại node và legacy bằng code mới, rồi kiểm idempotency.
-- Task này nhận bước 12 (bật lại lịch và Copy Job) và bước 13 (S5, Phase B PostgreSQL cùng T3) từ runbook task `20261210-amenity-consumer-cutover` theo D-14 của task đó ("Đồng ý chuyển"). Hai bước này là bước 11 và 10 dưới đây.
+- Task này nhận bước 12 (bật lại lịch và Copy Job) và bước 13 (S5, Phase B PostgreSQL cùng T3) từ runbook task `20261210-amenity-consumer-cutover` theo D-14 của task đó ("Đồng ý chuyển"). Hai bước này là bước 11 và 10 dưới đây. Task này cũng nhận bước 14 (S6 `amdictdroppy`) theo D-15 của task cutover (D-28); đó là bước 12 dưới đây.
 - `services/data-serving-service` thuộc T3. Runbook chỉ tham chiếu bước deploy API của T3, không mô tả.
 - Runbook không chứa credential. `psql`/`pg_dump` dùng biến môi trường (`PGHOST`, `PGDATABASE`, `PGUSER`, …) mà người chạy đã cấu hình cho PostgreSQL DEV.
 
@@ -27,8 +27,9 @@ Bảng bị đổi, backup và cách quay lại:
 | `apps.srv_poi_amenity` (PG) | DROP + CREATE đúng khối trong `sql/postgres/gld_srv_serve.pg.sql` (Phase B) | `apps.srv_poi_amenity_bak_20261211` | RB-3 (transaction ngược, DDL cũ lấy từ P04) | Sửa nguyên nhân, chạy lại transaction (transaction lỗi thì `apps` không đổi) |
 | `apps.srv_poi_info` (PG) | `DROP COLUMN IF EXISTS business_category_code` | Không cần. Cột này chỉ có nếu Phase B cũ của cutover đã chạy, mà bước đó đã dời sang đây | Không thêm lại (RB-3 không có bước này) | — |
 | `apps.srv_poi_multi_lang` (PG) | `ADD COLUMN business_sector_label text, ADD COLUMN business_category_label text` (cuối bảng) | Không cần (cột mới) | RB-3: `DROP COLUMN` hai cột | — |
+| `lh_vv_silver.dbo.ref_dictionary_amenities`, `lh_vv_silver.dbo.ref_dictionary_place_type` | DROP (bước 12, S6 `amdictdroppy`, D-28) | `<fq>_bak_20261210` (CTAS `VERSION AS OF` + manifest `vv.bak.*`, cell tạo nếu chưa có) | RB-C (mục Rollback) | Chạy lại `amdictdroppy` (chỉ khi đã duyệt S6) |
 
-Giữ cả 7 backup Fabric và 1 backup PG cho tới khi người dùng duyệt dọn dẹp sau production rollout. Dọn dẹp là một bước riêng, cần duyệt riêng.
+Giữ cả 7 backup Fabric `_bak_20261211`, 2 backup từ điển `_bak_20261210` (sau S6) và 1 backup PG cho tới khi người dùng duyệt dọn dẹp sau production rollout. Dọn dẹp là một bước riêng, cần duyệt riêng.
 
 Sai lệch triển khai làm đổi hành vi runtime (`decision.md` `## Sai lệch so với kiến trúc`). Người chạy cần biết trước:
 
@@ -265,9 +266,34 @@ Lỗi ở bất kỳ lệnh nào thì transaction rollback và `apps` không đ�
 
 **Bước 11. Bật lại lịch (bước 12 của cutover).** Bật lịch `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_30M`, `PL_VV_TRANS_SLV_TO_GLD_1H` và lịch Copy Job. Bước này chạy sau Phase B, trừ khi ở S2 người dùng chọn bật lịch pipeline sớm hơn; Copy Job luôn bật sau 10.6. Sau chu kỳ đầu tiên, xem L1/L2 (mục Kiểm tra log).
 
-**Bước 12. DỪNG S4 (người dùng).** Hỏi người dùng có chạy S6 `amdictdroppy` hay không (bước 14 runbook cutover).
-- Nếu có: chạy cell `amdictdroppy` trong `NB_CREATE_DDL` đúng như bước 14 của `.ai/tasks/20261210-amenity-consumer-cutover/runtime-runbook.md`. Lưu output vào `r06_amdictdrop.json` của task đó.
-- Nếu không: ghi "không chạy" vào mục Kết quả.
+**Bước 12. DỪNG S4 (người dùng), rồi S6 `amdictdroppy` (bước 14 của runbook cutover, D-28).** Thiết kế cell nằm ở task cutover: `architecture.md` §5.9 và Appendix E; runbook cutover bước 14, "Gỡ khoá thủ công (GATE-002)" và RB-C. Mục này chỉ ghi phần áp dụng sau Phase B của task này.
+
+12.1 **DỪNG S4.** Người dùng duyệt bước 11 (L1/L2 chu kỳ đầu). Main kiểm các điều kiện ở 12.2, rồi hỏi người dùng có chạy S6 không. Chỉ chạy khi người dùng trả lời "có" trong chat. Nếu không chạy: ghi "không chạy" vào mục Kết quả; hai từ điển cũ giữ nguyên, bước 12 kết thúc.
+
+12.2 **Điều kiện tiên quyết** (Main kiểm trước khi hỏi S6; cell tự kiểm lại các mục 3–5 trước khi ghi):
+1. R11-D13 đạt (`r05_phase_b.txt`), API-001 đóng; bước 11 xong, L1 của chu kỳ đầu không có `FAILED`.
+2. Không ai chạy tay notebook ENR trong lúc chạy cell. Lịch ENR_15M đang bật, nên cell có thể gặp khoá của flow. Khi đó cell báo "`PL_VV_TRANS_SLV_TO_ENR_15M` đang giữ khoá" và chưa ghi gì: chờ chu kỳ xong rồi chạy lại. Nên chạy ngay sau khi một chu kỳ ENR vừa kết thúc.
+3. Cạnh ENR_15M ở POST (đúng `EDGE_SWITCH` của `amcutpy`). D-13 không đổi các cạnh này.
+4. Không cạnh active nào, ở mọi pipeline, có `src_tbl` hoặc `trg_tbl` là `ref_dictionary_amenities` / `ref_dictionary_place_type`.
+5. **GATE-005** (cutover D-10, GATE-101): mỗi consumer `slv_poi_entity_non_enrich`, `slv_poi_amenity` có ít nhất một lần `SUCCESS` bắt đầu sau version sớm nhất còn trong `DESCRIBE HISTORY` của bảng (bảng được tạo lại ở `amcutpy`). **Mọi** lần `SUCCESS` đó phải có `src_versions_json` chứa `slv_ref_dictionary_amenities` và không chứa tên cũ (regex `(?<!slv_)ref_dictionary_`). `d13py` chỉ `ADD COLUMNS` trên `slv_poi_amenity`, không tạo lại, nên mốc vẫn là lúc cutover. Chạy L5 trước để biết kết quả.
+
+12.3 **Chạy.** Mở `NB_CREATE_DDL` và chỉ chạy cell `amdictdroppy`. Cell không có tham số và không cần cell nào chạy trước. Cell làm như sau:
+- lấy khoá `wm_flow__PL_VV_TRANS_SLV_TO_ENR_15M` với `lock_exec_id` = `amdictdrop-<hex>`, khi khoá trống hoặc lease 90 phút đã quá hạn;
+- kiểm hết điều kiện trước khi ghi;
+- với bảng còn tồn tại mà chưa có backup: CTAS `VERSION AS OF` rồi ghi manifest;
+- kiểm manifest, rồi `DROP TABLE`, rồi hậu kiểm;
+- nhả khoá trong `finally` và trả lại `status` cũ của dòng khoá.
+
+12.4 **Kỳ vọng và evidence.** Lưu cả hai JSON vào `evidence/results/r06_amdictdrop.json` của task này:
+- `{"amdictdrop": "before", …}`: `runs.<consumer>.success_n` > 0, `bad_exec_ids` rỗng; hai bảng `exists: true` với `n`.
+- `{"amdictdrop": "after", …}`: hai bảng `exists: false`; `bak_n` khác NULL và bằng `n` của `before` (backup chụp đúng version lúc chạy).
+- Sau cell: L2 (khoá ENR đã nhả) và câu kiểm khoá `amdictdrop-` của runbook cutover ("Gỡ khoá thủ công") trả 0 dòng.
+
+12.5 **Lỗi.**
+- `Dừng trước khi ghi: …`: chưa ghi gì; sửa nguyên nhân theo thông báo rồi chạy lại.
+- Lỗi sau khi đã DROP một bảng: chạy lại cell. Bảng đã mất mà backup còn thì bỏ qua; bảng còn thì đi tiếp.
+- Backup thiếu manifest hoặc lệch version: xử lý như bước 4 của runbook cutover. Chỉ xoá backup dở dang khi bảng nguồn còn tồn tại, và phải được người dùng duyệt.
+- Mất khoá giữa cell: gỡ khoá theo runbook cutover "Gỡ khoá thủ công (GATE-002)".
 
 ## Kiểm tra kết quả
 
@@ -399,10 +425,14 @@ R11-D13 đạt khi `n` và `deleted_n` của ba bảng bằng gold, PK đúng, c
 R-D13-7 gồm:
 
 1. `d13py` chạy lại (bước 3): `plan` toàn `SKIP`, không ghi.
-2. (Chờ D-25) Chạy lại bước 5 và bước 6 với đúng tham số đã dùng (`p_force_nodes = "slv_poi_amenity"`; `"gld_srv_poi_info,gld_srv_poi_multi_lang"`; `"gld_srv_poi_amenity"`). Trong `ctrl_log_table_run` của lần chạy lại, `updated_rows = 0` và `inserted_rows = 0` cho bốn node (truy vấn L1).
+2. Chạy lại bước 5 và bước 6 với đúng tham số đã dùng (`p_force_nodes = "slv_poi_amenity"`; `"gld_srv_poi_info,gld_srv_poi_multi_lang"`; `"gld_srv_poi_amenity"`). D-25 đã đạt (2026-12-13), nên mục này không còn bị chặn. Trước mỗi RUN chạy `p_mode = "PLAN"` với cùng tham số. Lý do: lịch ENR dừng từ 2026-12-11 trong khi Eventstream vẫn ghi bronze, nên có thể có cạnh bẩn và thêm node ứng viên.
+   - Đạt khi: node bị ép mà PLAN không có cạnh vào nào bẩn thì `updated_rows = inserted_rows = deactivated_rows = 0` (L1).
+   - Nếu có cạnh bẩn vào node đó: số dòng khác 0 có thể do dữ liệu. Main đối chiếu version nguồn (`đã đọc` / `đọc` trong `dirty_edges`) trước khi kết luận. Sau đó chạy ép lần hai ngay, cùng tham số, không có lần ghi nào xen giữa; lần hai phải 0/0/0.
+   - Lưu vào `r03_nodes.json` mục `r_d13_7`: PLAN, exit của RUN và dòng L1 của từng lần.
 3. Legacy: RUN 7.2 lần hai với cùng `p_pin_json`, mọi stage `NOT_COMMITTED` (bước 7.3). Thuộc task mới (D-24).
 4. Phase B: pre-query 10.0 trả về 1. Không chạy lại transaction, vì `CREATE` sẽ lỗi và transaction rollback mà không đổi gì.
 5. `d13rbpy` (chỉ khi rollback): chạy lại được, mỗi lần dựng lại từ backup.
+6. `amdictdroppy` (bước 12): chạy lại khi hai từ điển đã mất và hai backup còn thì không đổi gì (`before` có `exists: false`, `bak: true`). Lưu vào `r06_amdictdrop.json`, mục `rerun`.
 
 ## Kiểm tra log và watermark
 
@@ -430,6 +460,17 @@ WHERE watermark_id = 'wm_e__gld_srv_poi_multi_lang__slv_ref_dictionary_amenities
 -- L4. Không còn khoá d13 / d13rb.
 SELECT watermark_id, lock_exec_id, lock_at FROM lh_vv_ctrl.dbo.ctrl_mng_watermark
 WHERE substr(lock_exec_id, 1, 4) = 'd13-' OR substr(lock_exec_id, 1, 6) = 'd13rb-';
+
+-- L5 (trước S6, bước 12.2 mục 5). Thay <mốc> bằng timestamp của version sớm nhất trong DESCRIBE HISTORY của từng consumer.
+-- Kỳ vọng: success_n > 0, bad_n = 0 cho cả hai. Cell amdictdroppy tự kiểm lại; L5 chỉ để biết trước.
+SELECT trg_tbl, count(*) AS success_n,
+       count_if(NOT (coalesce(src_versions_json, '') LIKE '%slv_ref_dictionary_amenities%')
+                OR coalesce(src_versions_json, '') RLIKE '(?<!slv_)ref_dictionary_') AS bad_n
+FROM lh_vv_ctrl.dbo.ctrl_log_table_run
+WHERE status = 'SUCCESS'
+  AND ((trg_tbl = 'slv_poi_entity_non_enrich' AND started_at > '<mốc entity>')
+    OR (trg_tbl = 'slv_poi_amenity' AND started_at > '<mốc amenity>'))
+GROUP BY 1;
 ```
 
 Cần thấy trong log:
@@ -491,6 +532,12 @@ Cần thấy trong log:
   3. Làm RB-2.
   4. T3 revert mapping Copy Job và API.
   5. Chạy một chu kỳ Copy Job để khôi phục nhãn info.
+- **RB-C** (sau S6, D-28): khôi phục hai từ điển cũ theo RB-C của runbook cutover:
+  - tạo lại bảng bằng DDL ở commit `04a827c`, hoặc theo B1 `r00_baseline.txt` của task cutover;
+  - `INSERT … SELECT` theo tên cột từ `<fq>_bak_20261210`;
+  - so số dòng với `vv.bak.rows`.
+
+  RB-C chỉ cần khi quay về code trước cutover (`04a827c`). RB-1..RB-3 của task này không cần RB-C, vì code sau rollback D-13 (`6b14bbc`) đọc `slv_ref_dictionary_amenities`. Muốn quay về trước cutover thì đó là kế hoạch riêng: Main lập, người dùng duyệt. Không xoá `_bak_20261210`.
 
 ### Gỡ khoá thủ công
 
@@ -517,12 +564,12 @@ Không gỡ khoá của flow (`lock_exec_id` không mang hai tiền tố trên).
 | Installer PLAN (R-D13-8) | `evidence/results/r02_installers.json` | gld_init: 6× `EXISTS_OK`, drift chỉ nullability cũ của multi_lang. initial: `ConfigError` do lệch có từ trước (`load_origin` legacy, nullability); chờ `probes/r_d13_8_schema_issues.py` xác nhận `d13_related_n = 0` | 2026-12-11 / người dùng |
 | ENR `slv_poi_amenity`; GLD_30M info + multi_lang; GLD_1H amenity; R-D13-3..6 | `evidence/results/r03_nodes.json` | Bước 5, 6 ĐẠT (updated: silver 195327, info 22261, multi_lang 66741, amenity 195327; đối chiếu khớp; L1–L4 sạch). R-D13-3..6 chạy ở bước 8 | 2026-12-11 / người dùng |
 | Legacy `gld_init` / `gld` PLAN→RUN; RUN lần hai `NOT_COMMITTED` | `evidence/results/r04_legacy_d13.json` | ĐẠT (task `20261211-legacy-gold-init-reconcile`): 7.1 `gil-0ca65eae…`, 7.2 `lgp-70f89277…`, 7.3 `lgp-7b6f0613…` cả sáu bảng `NOT_COMMITTED`. Evidence nằm ở task đó | 2026-12-13 / người dùng |
-| R-D13-7 (chạy lại có ép: 0 dòng cập nhật) | `r03_nodes.json`, `r04_legacy_d13.json` | | |
-| DỪNG S2: duyệt Fabric; thời điểm bước 11 (D-16). Phần legacy đã xong. Còn chờ: R-D13-3..6, R-D13-7 mục 2 (sau D-25), người dùng chốt D-26 | — | | |
+| R-D13-7 (chạy lại có ép: 0 dòng cập nhật) | `r03_nodes.json` (`r_d13_7`), `r04_legacy_d13.json` | ĐẠT. Mục 2: PLAN cả ba flow 0 Dirty Edge, pin = `last_src_version`; RUN `0324f149…` (ENR), `e1aad1b3…` (30M), `8b869914…` (1H): cả 4 node 0/0/0, `trg_version` giữ 3/36/6/4; L1 entity và warns trùng lần 2026-12-11; L2 ba khoá NULL; L4 0 dòng. Mục 3 (legacy) ĐẠT ở task legacy | 2026-12-13 / người dùng |
+| DỪNG S2: duyệt Fabric; thời điểm bước 11 (D-16). Phần legacy, R-D13-3..6, R-D13-7 mục 2 đã xong; D-26 đã chốt (task cover) | — | ĐẠT (D-29): người dùng duyệt; lịch pipeline và Copy Job chờ sau Phase B (D-16 gốc); 11 POI ngành rỗng và 8 dòng multi_lang không entity `accepted-risk` | 2026-12-13 / người dùng |
 | DỪNG S3: B-1, B-2, B-3 (T3); P04 | `evidence/results/p04_pg_baseline.txt` | | |
 | Phase B + R11-D13 (S5 cutover) | `evidence/results/r05_phase_b.txt` | | |
 | Bước 11: bật lịch pipeline và Copy Job | — | | |
-| DỪNG S4: S6 `amdictdroppy` có / không | `r06_amdictdrop.json` (task cutover) | | |
+| DỪNG S4: S6 `amdictdroppy` có / không (D-28) | `evidence/results/r06_amdictdrop.json` (task này) | | |
 | Rollback (nếu có) | `evidence/results/r09_d13_rollback.json` | | |
 
-Khi closeout: dòng "Phase B + R11 (S5)" trong bảng kết quả của runbook task `20261210-amenity-consumer-cutover` trỏ sang task này (`r05_phase_b.txt`).
+Khi closeout: hai dòng "Phase B + R11 (S5)" và "`amdictdroppy` (S6)" trong bảng kết quả của runbook task `20261210-amenity-consumer-cutover` trỏ sang task này (`r05_phase_b.txt`, `r06_amdictdrop.json`).
