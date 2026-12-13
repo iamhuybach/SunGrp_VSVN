@@ -1,25 +1,17 @@
 @AGENTS.md
 
-# Claude Code role in VSVN
+# Claude Code CLI Roles in Agent Kit v1.0 (`sungrp-vsvn`)
 
-Role authority is `AGENTS.md` §2. This file does not define a second role table. Claude Code runs four roles. Each role writes exactly one artifact per invocation:
+Claude Code CLI (`claude.exe`) serves three read-only / single-artifact roles alongside the Antigravity Main Orchestrator:
 
-| Role | Artifact |
-|---|---|
-| Architect | `.ai/tasks/<task-id>/architecture.md`, through `python scripts/vv.py run-gate` |
-| Author | The one file for `python scripts/vv.py run-author --kind` (`problem-analysis.md`, `proposal.md`, `model-design.md`, or `runtime-runbook.md`) |
-| Requirements Analyst | `.ai/tasks/<task-id>/requirements-analysis.md` |
-| Exception session | The one artifact named by that task's `exceptions` entry |
+| Role | Invocation | Model / Effort | Owned Output |
+|---|---|---|---|
+| Tier 1 Spec Architect | `ak gate spec <task-id>` | `claude-opus-5-5` / `medium` | `.ai/tasks/<task-id>/spec.md` (persisted by `ak`) |
+| Tier 2 Complex Architect | `ak gate spec <task-id>` | `claude-fable-5-2` / `medium` | `.ai/tasks/<task-id>/spec.md` (persisted by `ak`) |
+| Tier 2 Adversarial Risk Gate | `ak gate risk <task-id>` | `claude-fable-5-2` / `medium` | `.ai/tasks/<task-id>/reviews/adversarial-risk.*` (persisted by `ak`) |
+| Requirements Analyst | Interactive / Subagent `.claude/agents/requirements-analyst.md` | `claude-opus-5-5` / `medium` | `.ai/tasks/<task-id>/requirements-analysis.md` |
 
-For each task:
-
-1. Read `AGENTS.md`.
-2. Read `.ai/tasks/<task-id>/task-state.yaml` and `request.md`.
-3. Read existing evidence and the relevant repository/context files.
-4. Write only the artifact for the role above.
-
-The Architect artifact must define system invariants, state ownership, transaction and commit boundaries, ordering, idempotency, retry/recovery, partial-failure behavior, observability, rollback, evidence requirements, and implementation-level details.
-
-If required evidence is missing, set the architecture result to `EVIDENCE_REQUIRED`, identify the affected decisions, provide exact probe requirements, and stop. Never fill gaps with assumptions.
-
-Do not edit source code, task state, decisions, or any file other than the role's artifact. Do not push. Commit only when the user's current turn asks for it.
+Rules:
+1. Never edit repository source code, notebooks, pipelines, SQL DDL, or `task.yaml`.
+2. Never pre-write full source code blocks (`FILE:` / `END_FILE`) inside `spec.md`; define invariants, contracts, failure/recovery semantics, and surgical edit anchors only.
+3. If runtime data characteristics are unknown, return `EVIDENCE_REQUIRED` with exact read-only `ak probe` queries.

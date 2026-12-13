@@ -1,0 +1,10 @@
+{
+  "files": {
+    ".agents/mcp_config.json": "46ae1b0836082723764ec8836240f814a70ba82c3fbb24729019c8255b87301f",
+    ".agents/plugins.json": "a0962e545cef879ace87ebe3f80efa94dcac1c66c83d95e1fb8e2111035de750",
+    ".claude/settings.json": "4d9dba4b512ce40961e381278388ffc7ede967cd334d1cb1dbfcba66c773e2e9",
+    "AGENTS.md": "10f8412f0ffd0f9a39ecc64bd1a8d18634c7151e99b89cd4b3db263b133fc2a1"
+  },
+  "kit_version": "1.0.0",
+  "mode": "shared-link"
+}

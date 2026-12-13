@@ -1,10 +1,13 @@
-# --- VSVN agent workflow ---
+# --- Agent Kit & VSVN workflow ---
 # Probe and runtime results may contain real data; do not commit them.
 .ai/tasks/*/evidence/results/
 # Personal configuration.
 .claude/settings.local.json
-# Verification-tool caches.
+# Verification-tool caches & ephemeral telemetry.
 __pycache__/
 .pytest_cache/
 .ruff_cache/
 .ai/.tmp/
+.ai/events.jsonl
+.ai/last_verify.json
+.ai/memory/snapshots/

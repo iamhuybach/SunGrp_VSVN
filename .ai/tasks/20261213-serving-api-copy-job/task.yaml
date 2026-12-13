@@ -1,0 +1,127 @@
+schema_version: 1
+task:
+  id: 20261213-serving-api-copy-job
+  title: Serving API and Copy Job inputs for the D-13 code/label contract and gallery
+    cover
+  tier: 2
+  tier_label: Tier 2 (Complex / High-Risk)
+  status: waiting_evidence
+  created_at: '2026-12-13T00:00:00Z'
+  updated_at: '2026-12-13T20:29:54Z'
+classification:
+  risk_level: high
+  behavior_change: true
+  signals:
+  - cross_system
+  - cross_state_impact
+  - design_tradeoffs
+  - data_evidence_required
+  - runtime_proof_required
+  rationale:
+  - Bridged from VSVN legacy task-state.yaml onto Agent Kit v1.0
+scope:
+  files:
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/PoiController.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/CompactPoiResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiAmenityGroupResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiFeatureResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiPracticalInfoResponse.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PracticalInfoProjection.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/PoiAmenityId.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiAmenity.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiInfo.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiMultiLang.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiMediaGallery.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java
+  - services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PracticalInfoQuery.java
+  - services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/
+  - services/data-serving-service/AGENTS.md
+  - tests/test_srv_poi_serving_contract.py
+models:
+  main:
+    alias: main_orchestrator
+    transport: antigravity_inline
+    expected: gemini-pro
+    effort: high
+    actual: claude-opus-5-5
+  architect:
+    role: architect_tier2
+    alias: architect_complex
+    transport: claude_headless
+    expected: claude-fable-5-2
+    effort: medium
+    actual: ''
+  adversarial_risk_gate:
+    alias: adversarial_gate
+    transport: claude_headless
+    expected: claude-fable-5-2
+    effort: medium
+    actual: ''
+review_plan:
+  round: 0
+  max_rounds: 2
+  specialists:
+  - id: state-correctness-reviewer
+    agent_name: state-correctness-reviewer
+    alias: reviewer_deep
+    model: pro
+    effort: high
+    reasons:
+    - signals(cross_state_impact)
+    - tier2_mandatory
+  - id: security-risk-reviewer
+    agent_name: adversarial-risk-reviewer
+    alias: reviewer_fast
+    model: flash
+    effort: medium
+    reasons:
+    - signals(cross_system)
+  - id: sql-data-reviewer
+    agent_name: sql-data-reviewer
+    alias: reviewer_deep
+    model: pro
+    effort: high
+    reasons:
+    - signals(data_evidence_required)
+  - id: api-contract-reviewer
+    agent_name: api-contract-reviewer
+    alias: reviewer_fast
+    model: flash
+    effort: medium
+    reasons:
+    - files(services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/PoiController.java)
+    - signals(cross_system)
+  - id: jpa-performance-reviewer
+    agent_name: jpa-performance-reviewer
+    alias: reviewer_deep
+    model: pro
+    effort: high
+    reasons:
+    - files(services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/PoiAmenityId.java)
+gates:
+  evidence: pending
+  spec: pending
+  local_verify: pending
+  specialist_review: pending
+  adversarial_risk_gate: pending
+  runtime: pending
+decisions:
+- id: MIG-01
+  topic: Chuyển sang Agent Kit v1.0
+  decision: Đồng bộ nguyên trạng từ task-state.yaml sang task.yaml (status=waiting_evidence).
+  approved_by: user
+  date: '2026-12-14'
+findings: []
+summary:
+  done:
+  - '`waiting_evidence` (validate PASS). Main = EX-MAIN-SACJ (`claude-opus-5-5` `medium`,
+    checked).'
+  - Created task; `request.md`, `decision.md` (EX-MAIN-SACJ, D-01..D-04), `task-state.yaml`
+    (high/high; evidence, architecture, runtime required; reviewers api-contract,
+    jpa-performance; risk-gate runs automatically for high risk).
+  - 'D-04 (2026-12-14): compact/feature cover = info `cover_blob_url` first, then
+    gallery (only `blob_url` non-empty, one cover, node first then legacy).'
+  next_action: 'Probes: `evidence/probes/b1_copy_job_definition.py`, `b1_copy_job_checklist.md`,
+    `p04_b2_pg_dependents.sql`, `b1b_watermark_and_runs.md`; `evidence/plan.md`.'
+  waiting_on: user

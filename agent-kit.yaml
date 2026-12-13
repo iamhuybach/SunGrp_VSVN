@@ -1,0 +1,78 @@
+schema_version: 1
+
+project:
+  id: sungrp-vsvn
+  name: SunGrp Visit Vietnam Data Platform & Serving API
+  summary: Microsoft Fabric F16 Medallion Lakehouse (Bronze/Silver/Gold) + PostgreSQL-backed Spring Boot POI Serving API.
+  invariants:
+    - Microsoft Fabric F16 per environment; Bronze (`lh_vv_bronze`), Silver (`lh_vv_silver`), and Gold (`lh_vv_gold`) are separate Lakehouses.
+    - Ingestion flows Event Hub -> Eventstream -> Bronze; Spark SQL/PySpark notebooks transform; Fabric Data Pipeline (`PL_VV_TRANS_SLV_TO_ENR_15M`, 10-15m cadence, 30-60m SLA) orchestrates.
+    - Gold exposes serving projections only and never reads another Gold table; shared canonical entities and reusable rules belong in Silver (`slv_pn_` partner, `slv_3p_` third-party, `gld_` gold).
+    - Canonical POI identifier is `poi_id` (never `poi_uid`, never includes language): third-party `uuid_format(md5(concat(source_name, source_id)))`, partner `uuid_format(md5(concat(id, 'partner')))`.
+    - DDL notebook discipline follows `docs/context/02_NAMING_CONVENTION.md` §2-§2.1 (`NB_SETUP_INITIAL_DDL` vs `NB_CREATE_DDL`) and pipeline `FL_00` pre-check contracts; `ctrl_*` changes require `docs/context/CTRL_TABLES_CONTEXT.md` or verified DEV evidence.
+    - Serving API `services/data-serving-service/` reads only PostgreSQL `apps.srv_poi_*` derived from `lh_vv_gold.dbo.gld_srv_poi_*` (`sql/postgres/gld_srv_serve.pg.sql`, no Flyway).
+
+packs:
+  enabled:
+    - ak-core
+    - ak-mission-control
+    - ak-pack-data-eng
+    - ak-pack-backend-jvm
+
+language:
+  machine: en
+  operator: vi
+
+model_aliases:
+  main_orchestrator:
+    transport: antigravity_inline
+    model: gemini-pro
+    effort: high
+  architect_standard:
+    transport: claude_headless
+    model: claude-opus-5-5
+    effort: medium
+  architect_complex:
+    transport: claude_headless
+    model: claude-fable-5-2
+    effort: medium
+  reviewer_fast:
+    transport: antigravity_subagent
+    model: flash
+    effort: medium
+  reviewer_deep:
+    transport: antigravity_subagent
+    model: pro
+    effort: high
+  adversarial_gate:
+    transport: claude_headless
+    model: claude-fable-5-2
+    effort: medium
+
+probes:
+  max_rows: 50
+  sources:
+    fabric_dev:
+      kind: fabric_sql
+      endpoint_env: AK_FABRIC_SQL_ENDPOINT
+      database_env: AK_FABRIC_DATABASE
+      fallback_mode: script
+    postgres_serving:
+      kind: postgres
+      dsn_env: VV_SERVING_PG_URL
+    docker_local:
+      kind: docker
+    git_local:
+      kind: git
+
+safety:
+  forbidden_context_globs:
+    - notebooks_lgc/**
+    - docs/context/3p-google/*.txt
+    - .ai/tasks/*/evidence/context/**
+    - pipelines/*/manifest.json
+
+mcp:
+  postgres_readonly:
+    enabled: true
+    dsn_env: VV_SERVING_PG_URL

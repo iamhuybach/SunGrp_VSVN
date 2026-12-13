@@ -1,0 +1,8 @@
+- id: learn-eb977c47
+  kind: project_memory
+  title: Schedule & Copy Job freeze until D-13 + is_active + cover complete
+  content: Keep Fabric schedules and PostgreSQL Copy Job stopped until `20261212-gld-info-is-active-retention`
+    and `20261213-gld-gallery-cover-image` runtime steps finish.
+  trigger: vsvn_active_cutover_guard
+  status: pending
+  created_at: '2026-12-13T19:57:15.691316+00:00'

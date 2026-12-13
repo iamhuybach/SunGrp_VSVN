@@ -1,0 +1,110 @@
+schema_version: 1
+task:
+  id: 20261212-gld-info-is-active-retention
+  title: Keep is_active = false in gld_srv_poi_info node and backfill old-inactive
+    POIs
+  tier: 2
+  tier_label: Tier 2 (Complex / High-Risk)
+  status: ready_to_commit
+  created_at: '2026-12-12T00:00:00Z'
+  updated_at: '2026-12-13T20:29:54Z'
+classification:
+  risk_level: high
+  behavior_change: true
+  signals:
+  - stateful_logic
+  - idempotency
+  - event_ordering
+  - cross_state_impact
+  - partial_failure
+  - design_tradeoffs
+  - runtime_proof_required
+  rationale:
+  - Bridged from VSVN legacy task-state.yaml onto Agent Kit v1.0
+scope:
+  files:
+  - notebooks/NB_GLD_SRV_POI_INFO.ipynb
+  - notebooks/NB_CREATE_DDL.ipynb
+  - tests/test_gld_srv_poi_contract.py
+  - docs/context/mapping_gld_srv_poi_info.md
+models:
+  main:
+    alias: main_orchestrator
+    transport: antigravity_inline
+    expected: gemini-pro
+    effort: high
+    actual: claude-opus-5-5
+  architect:
+    role: architect_tier2
+    alias: architect_complex
+    transport: claude_headless
+    expected: claude-fable-5-2
+    effort: medium
+    actual: claude-opus-5-5
+  adversarial_risk_gate:
+    alias: adversarial_gate
+    transport: claude_headless
+    expected: claude-fable-5-2
+    effort: medium
+    actual: gpt-5.6-sol
+review_plan:
+  round: 3
+  max_rounds: 3
+  specialists:
+  - id: state-correctness-reviewer
+    agent_name: state-correctness-reviewer
+    alias: reviewer_deep
+    model: pro
+    effort: high
+    reasons:
+    - signals(cross_state_impact,event_ordering,idempotency,partial_failure,stateful_logic)
+    - tier2_mandatory
+  - id: spark-runtime-reviewer
+    agent_name: spark-runtime-reviewer
+    alias: reviewer_deep
+    model: pro
+    effort: high
+    reasons:
+    - files(notebooks/NB_GLD_SRV_POI_INFO.ipynb)
+    - signals(idempotency,stateful_logic)
+  - id: sql-data-reviewer
+    agent_name: sql-data-reviewer
+    alias: reviewer_deep
+    model: pro
+    effort: high
+    reasons:
+    - files(notebooks/NB_GLD_SRV_POI_INFO.ipynb)
+    - signals(idempotency)
+  - id: pipeline-orchestration-reviewer
+    agent_name: pipeline-orchestration-reviewer
+    alias: reviewer_fast
+    model: flash
+    effort: medium
+    reasons:
+    - signals(event_ordering,partial_failure)
+gates:
+  evidence: pass
+  spec: pass
+  local_verify: pass
+  specialist_review: pass
+  adversarial_risk_gate: pass
+  runtime: pass
+decisions:
+- id: MIG-01
+  topic: Chuyển sang Agent Kit v1.0
+  decision: Đồng bộ nguyên trạng từ task-state.yaml sang task.yaml (status=ready_to_commit).
+  approved_by: user
+  date: '2026-12-14'
+findings: []
+summary:
+  done:
+  - '`ready_to_merge` (user approved closing 2026-12-13, "Duyệt đóng"). All gates
+    pass. Runtime: APPLY v5 (1374 rows), node v6, rerun 0/0/0, p11 still_true 0 (`r04`-`r13`,
+    `r15`). GATE-002 `accepted-risk`; R4 takeover proof by code/tests accepted. Artifacts
+    since `8f60476` uncommitted.'
+  - '`NB_GLD_SRV_POI_INFO` keeps `is_active = false`; `actkeeppy` backfill cell in
+    `NB_CREATE_DDL`; tests, mapping, Vietnamese runbook.'
+  - GATE-001 fixed and confirmed by round 3. Probe `p01_apply_postcheck_shape.py`
+    written for GATE-002.
+  next_action: '1. User: commit artifacts when wanted (Main commits only on request).'
+  waiting_on: main

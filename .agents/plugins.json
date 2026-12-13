@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "path": "D:/Su's Project/su_with_agent/plugins",
+      "include_only": [
+        "ak-core",
+        "ak-mission-control",
+        "ak-pack-data-eng",
+        "ak-pack-backend-jvm"
+      ]
+    }
+  ]
+}
