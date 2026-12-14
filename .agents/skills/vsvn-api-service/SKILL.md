@@ -26,12 +26,12 @@ Read `services/data-serving-service/AGENTS.md` first (rule `40-java-api` loads i
 ## 3. Tests and verification
 
 - `cd services/data-serving-service && mvnw.cmd -q -B test` with JDK 26 and Docker running. `@SpringBootTest` classes import `TestcontainersConfiguration`, which starts `postgres:18-alpine` and runs `db/00_create_schema_apps.sql` then `gld_srv_serve.pg.sql`.
-- `python scripts/vv.py verify <task-id>` repeats the Maven run in the `maven` lane and fails without JDK 26 or Docker. `--allow-no-docker` is diagnostic only and never backs a `local_verification: pass`.
+- `python -m agent_kit verify --task <task-id>` repeats the Maven run in the `java_maven` lane and fails without JDK 26 or Docker. `--diagnostic` is diagnostic only and never backs a `local_verify: pass`.
 - Fixtures are synthetic: no real names, emails, phones, review texts, or URLs from production.
 
 ## 4. Runtime check (D-12)
 
-The user runs it; Main writes `handoffs/author-input.md` and calls `python scripts/vv.py run-author <task-id> --kind runbook`. The runbook: `POSTGRES_USER`/`POSTGRES_PASSWORD` as session environment variables (or a git-ignored `.env`), values never written down; `docker compose up -d --build`; `docker compose exec -T postgres psql ... -c "CREATE SCHEMA IF NOT EXISTS apps"`; `docker compose cp ../../sql/postgres/gld_srv_serve.pg.sql postgres:/tmp/` then `psql -v ON_ERROR_STOP=1 -f /tmp/gld_srv_serve.pg.sql` (`psql` runs in the container and cannot see host paths); optional synthetic rows (≤ 50 per table) copied the same way; `curl /actuator/health` and one request per endpoint; check logs for personal data; `docker compose down -v`. The user pastes sanitized results into `runtime-runbook.md` → `Kết quả người dùng ghi nhận`.
+The user runs it; Main writes the runtime verification runbook directly into `runtime-runbook.md` (with `ak gate spec` / `ak gate risk` on Tier 2). The runbook: `POSTGRES_USER`/`POSTGRES_PASSWORD` as session environment variables (or a git-ignored `.env`), values never written down; `docker compose up -d --build`; `docker compose exec -T postgres psql ... -c "CREATE SCHEMA IF NOT EXISTS apps"`; `docker compose cp ../../sql/postgres/gld_srv_serve.pg.sql postgres:/tmp/` then `psql -v ON_ERROR_STOP=1 -f /tmp/gld_srv_serve.pg.sql` (`psql` runs in the container and cannot see host paths); optional synthetic rows (≤ 50 per table) copied the same way; `curl /actuator/health` and one request per endpoint; check logs for personal data; `docker compose down -v`. The user pastes sanitized results into `runtime-runbook.md` → `Kết quả người dùng ghi nhận`.
 
 ## 5. Review routing
 

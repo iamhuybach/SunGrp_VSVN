@@ -8,7 +8,7 @@
 | File | Nội dung | Khi nào đọc |
 |---|---|---|
 | `00_README.md` | Mục lục bộ context và tóm tắt 10 dòng | Đọc trước, rồi chỉ mở mục được prompt nêu |
-| `01_DATA_MODEL.md` | Mô tả, thông tin, ý nghĩa của Data Model mới: phân tầng, sơ đồ, pipeline, bronze, silver L1 (23 + 9 bảng 3P), ref, định danh, model cũ → mới | Đọc mục cần cho task (bản đồ context trong docs/AGENT_PROMPT_SAMPLES.md) |
+| `01_DATA_MODEL.md` | Mô tả, thông tin, ý nghĩa của Data Model mới: phân tầng, sơ đồ, pipeline, bronze, silver L1 (23 + 9 bảng 3P), ref, định danh, model cũ → mới | Đọc mục cần cho task (`python -m agent_kit toc` / `show`) và đối chiếu `knowledge/adr/` |
 | `02_NAMING_CONVENTION.md` | Quy ước đặt tên (lakehouse, tiền tố bảng, notebook, pipeline, id ctrl, cột, cột nội bộ, enum, tham số) và convention code | Trước khi tạo / đổi tên bất cứ thứ gì, trước khi viết code |
 | `CTRL_TABLES_CONTEXT.md` | 7 bảng ctrl: mô tả, ý nghĩa, DDL, cột, dữ liệu hiện có, thao tác SQL, lịch sử thay đổi | Khi đụng tới cấu hình, watermark, log, state, reject |
 | `CHECK_CTRL_SNAPSHOT.py` | Script **chỉ đọc**: chụp dữ liệu hiện có của 7 bảng ctrl | Khi cần số liệu ctrl thật |
@@ -24,7 +24,7 @@
 
 ## Thứ tự đọc
 
-Agent: đọc "Tóm tắt 10 dòng" dưới đây, rồi chỉ đọc mục được prompt nêu (`python scripts/vv.py toc` / `show`). Người mới: 01 → 02 → 99 §0 → file của phần đang làm.
+Agent: đọc `knowledge/adr/ADR-*.md` và "Tóm tắt 10 dòng" dưới đây, rồi chỉ đọc mục cần thiết (`python -m agent_kit toc` / `show`). Người mới: `knowledge/adr/` → 01 → 02 → file của phần đang làm.
 
 ## Tóm tắt 10 dòng
 
@@ -43,6 +43,6 @@ Agent: đọc "Tóm tắt 10 dòng" dưới đây, rồi chỉ đọc mục đư
 |---|---|
 | Không suy đoán dữ liệu | Thiếu số liệu → hỏi hoặc viết script chỉ đọc (`CHECK_` / `DIAG_`), không đoán |
 | Ràng buộc cứng | Không SPN; không xoá file trong shortcut OneLake; giữ `poi_*` cũ + chuỗi NB_00 cũ; 1 notebook xử lý / nguồn; không viết cứng; gold chỉ đồng bộ, silver giữ logic |
-| Sửa code | Comment `[SỬA dd/mm]` + lý do; sửa ít → chỉ ra chỗ sửa; sửa nhiều → thay cả notebook; deploy lib trước notebook gọi |
+| Sửa code | Tuân thủ `ADR-0008` (không viết prose/changelog comment `[SỬA dd/mm]`; chỉ dùng `# ADR-XXXX` / `# INV-XXX` khi cần); deploy lib trước notebook gọi |
 | Nhãn | `[PROPOSED]` tên mới · `[VERIFY]` cần kiểm trên Fabric · `[ASSUMED]` giả định · `OD-xx` quyết định mở |
 | Nguồn sự thật | Notebook trong repo (`notebooks/*.ipynb`) > tài liệu thiết kế > bộ context này. Lệch nhau → báo, không tự chọn |

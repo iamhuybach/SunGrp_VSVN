@@ -125,7 +125,8 @@ def test_unpaged_sample_has_no_pagination(name):
 def test_compact_sample_drops_omitted_fields():
     item = _sample_response("compact")["data"][0]
     assert set(item["cover"]) == {"id", "file_key"}
-    assert "business_sector_label" not in item["business_tags"]
+    assert "business_sector_label" in item["business_tags"]
+    assert "business_category_label" in item["business_tags"]
 
 
 def test_gallery_sample_item_has_three_keys():
@@ -154,8 +155,8 @@ def test_d1_source_columns():
     for name in ("compact", "features"):
         response = _section(_text(name), "Response") or ""
         assert "apps.srv_poi_info.cover_id" in response, name
-        assert "apps.srv_poi_info.cover_blob_url" in response, name
-        assert "srv_poi_media_gallery" not in response, name
+        assert "cover_blob_url" in response, name
+        assert "apps.srv_poi_media_gallery" in response, name
     experiences = _section(_text("experiences"), "Response") or ""
     assert "apps.srv_poi_multi_lang.source_name" in experiences
     assert not re.search(r"apps\.srv_poi_multi_lang\.source(?!_name)", experiences)

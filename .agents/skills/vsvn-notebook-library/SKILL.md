@@ -21,9 +21,9 @@ description: Add or change code in an NB_LIB_* %run library notebook (NB_LIB_EXT
 
 ### Read budget
 
-- List cells with `python scripts/vv.py toc notebooks/<name>.ipynb`. Read only the cells in the architecture `Main brief` edit list and the cells they call, with `python scripts/vv.py show notebooks/<name>.ipynb cell:<i>` or `def:<function>`.
+- List cells with `python -m agent_kit toc notebooks/<name>.ipynb`. Read only the cells in the spec edit list and the cells they call, with `python -m agent_kit show notebooks/<name>.ipynb cell:<i>` or `def:<function>`.
 - Read the matching `docs/context/<name>.md` by section with `toc` and `show`, not whole.
-- Search a notebook with `python scripts/vv.py show notebooks/<name>.ipynb grep:<regex>` before opening cells.
+- Search a notebook with `python -m agent_kit show notebooks/<name>.ipynb grep:<regex>` before opening cells.
 
 ## Library contract
 
@@ -118,7 +118,7 @@ Known gaps to keep in mind; do not copy them into new code:
 ## Deploy and check
 
 - Deploy the library before any caller that uses the change (`02_NAMING_CONVENTION.md` §8).
-- Run `python scripts/vv.py verify <task-id>`. Its pytest step reads `NB_LIB_EXTRACT_RAWDATA` as JSON and checks `utc_ts_text`. No test reads `NB_LIB_TRANSFORM_SLV_GLD`, and no test compiles code cells.
+- Run `python -m agent_kit verify --task <task-id>`. Its pytest step reads `NB_LIB_EXTRACT_RAWDATA` as JSON and checks `utc_ts_text`. Add dedicated unit tests when changing shared transform helpers.
 - Compile every Python code cell of the library and of each caller you changed. The command blanks `%` line magics such as `%run`, skips `%%` cells and non-Python cells, and does not execute anything. Run it from the repository root, in PowerShell or Bash:
 
   ```text

@@ -5,7 +5,7 @@ description: Generate a table-level data model and data flow from the current DD
 
 # VSVN data model and flow
 
-This skill describes the current model only: which tables exist, their grain, which notebook builds each one, and how its inputs combine. It never proposes a table, column, key, or grain. If the task needs a change, stop: that is `model-design.md` through `python scripts/vv.py run-author <task-id> --kind model`.
+This skill describes the current model only: which tables exist, their grain, which notebook builds each one, and how its inputs combine. It never proposes a table, column, key, or grain. If the task needs a change, stop: classify as Tier 2 and run `python -m agent_kit gate spec <task-id>`.
 
 `AGENTS.md` and `.cursor/rules/` still apply. If this skill conflicts with them or with the current code, stop and report the conflict in the task.
 
@@ -29,10 +29,10 @@ Never read `notebooks_lgc/` or `01_DATA_MODEL.md` §9. Do not infer a key or a j
 1. **Scope.** Name the lakehouse schemas in scope, for example `lh_vv_gold.dbo` and `lh_vv_gold.enr`. List the targets from `TABLE_SPECS` by name prefix.
 2. **Tables outside `TABLE_SPECS`.** A table that has DDL elsewhere (for example in `NB_CREATE_DDL`) but is not in `TABLE_SPECS` is listed as not current. Cite where it appears. It gets no edges.
 3. **Node notebook.** For each target, resolve the notebook from the ctrl edge `nb_name` or the default name. Check that the file exists. If there is no file, write "không có node" and draw no edges.
-4. **Inputs and grain.** Run `python scripts/vv.py show notebooks/<node>.ipynb grep:NodeSpec`.
+4. **Inputs and grain.** Run `python -m agent_kit show notebooks/<node>.ipynb grep:NodeSpec`.
    - Record each `inputs` role and its table, plus `pk` and `write_mode`.
    - Compare the inputs with the active ctrl edges of the node. If they differ, write `CONFLICT` and stop.
-5. **Relationship per input.** Run `python scripts/vv.py show notebooks/<node>.ipynb def:build`. Then search with `grep:\.join\(|union|groupBy`. Label each input with one value:
+5. **Relationship per input.** Run `python -m agent_kit show notebooks/<node>.ipynb def:build`. Then search with `grep:\.join\(|union|groupBy`. Label each input with one value:
    - `dòng gốc`: the base frame;
    - `inner join`;
    - `left join`;
@@ -69,7 +69,7 @@ If a node uses a combine pattern this skill does not label, record it in `decisi
 - Every node id in an edge is declared in a `subgraph`.
 - Every target from step 1 is either drawn with its edges or marked as having no node.
 - No `notebooks_lgc/` path is cited.
-- `python scripts/vv.py doctor` prints no `WARN`.
+- `python -m agent_kit doctor` prints no errors or warnings.
 
 ## Stop conditions
 

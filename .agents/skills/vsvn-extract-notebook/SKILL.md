@@ -11,16 +11,16 @@ An extract notebook holds only what is specific to one raw source. `NB_LIB_EXTRA
 
 ## Before editing
 
-1. Read cell 0, cell 1, and the Main and Exit cells through `python scripts/vv.py toc` and `python scripts/vv.py show`. Use `notebooks/NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV.ipynb` for change events with deletes. Use `notebooks/NB_EXTRACT_3RD_PARTY_CDC_BRZ_TO_SLV.ipynb` for full-document snapshots with derived keys.
+1. Read cell 0, cell 1, and the Main and Exit cells through `python -m agent_kit toc` and `python -m agent_kit show`. Use `notebooks/NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV.ipynb` for change events with deletes. Use `notebooks/NB_EXTRACT_3RD_PARTY_CDC_BRZ_TO_SLV.ipynb` for full-document snapshots with derived keys.
 2. Read `docs/context/NB_LIB_EXTRACT_RAWDATA.md` (section 4 and the function tables for §11, §13, §14) and the source's context file. Read `docs/context/CTRL_TABLES_CONTEXT.md` before changing anything that writes `ctrl_*`.
 3. When a notebook and its context file disagree, report the difference in the task. Do not pick one.
 4. If source facts are missing from task evidence (event-order column, key uniqueness, null rates, payload shape), use the `fabric-runtime-evidence` skill. Do not infer them from column names.
 
 ### Read budget
 
-- List cells with `python scripts/vv.py toc notebooks/<name>.ipynb`. Read only the cells in the architecture `Main brief` edit list and the cells they call, with `python scripts/vv.py show notebooks/<name>.ipynb cell:<i>` or `def:<function>`.
+- List cells with `python -m agent_kit toc notebooks/<name>.ipynb`. Read only the cells in the spec edit list and the cells they call, with `python -m agent_kit show notebooks/<name>.ipynb cell:<i>` or `def:<function>`.
 - Read the matching `docs/context/<name>.md` by section with `toc` and `show`, not whole.
-- Search a notebook with `python scripts/vv.py show notebooks/<name>.ipynb grep:<regex>` before opening cells.
+- Search a notebook with `python -m agent_kit show notebooks/<name>.ipynb grep:<regex>` before opening cells.
 
 ## Notebook layout
 
@@ -160,7 +160,7 @@ The raise fails the pipeline activity. `SKIPPED_CONCURRENT` raises because an ov
 
 ## Check before handing off
 
-- Run `python scripts/vv.py verify <task-id>`. Its pytest step reads `NB_LIB_EXTRACT_RAWDATA`, both extract notebooks, and `NB_CREATE_DDL` as JSON and checks the L1 timestamp contract (`tests/test_l1_ts_contract.py`, `tests/test_3p_l1_contract.py`). It does not compile code cells, and it does not cover a new notebook.
+- Run `python -m agent_kit verify --task <task-id>`. Its pytest step reads `NB_LIB_EXTRACT_RAWDATA`, both extract notebooks, and `NB_CREATE_DDL` as JSON and checks the L1 timestamp contract (`tests/test_l1_ts_contract.py`, `tests/test_3p_l1_contract.py`). It does not execute Spark runtime cells, and it does not cover a new notebook without dedicated tests.
 - Compile every Python code cell of each notebook you changed. The command blanks `%` line magics such as `%run`, skips `%%` cells and non-Python cells, and does not execute anything. Run it from the repository root, in PowerShell or Bash:
 
   ```text

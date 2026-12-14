@@ -11,3 +11,5 @@ __pycache__/
 .ai/events.jsonl
 .ai/last_verify.json
 .ai/memory/snapshots/
+.ai/memory/observations.jsonl
+dist/

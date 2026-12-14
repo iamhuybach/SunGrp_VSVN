@@ -29,9 +29,9 @@ The operator guide `docs/context/03_OPERATOR_GUIDE.md` describes what the reposi
 
 ## Read budget
 
-- Markdown: run `python scripts/vv.py toc <file>`, then `python scripts/vv.py show <file> "<heading prefix>"`. The prefix must match one heading. `"1."` also matches `1.1` and fails as ambiguous, so use `"1. Bảng ctrl"`.
+- Markdown: run `python -m agent_kit toc <file>`, then `python -m agent_kit show <file> "<heading prefix>"`. The prefix must match one heading. `"1."` also matches `1.1` and fails as ambiguous, so use `"1. Bảng ctrl"`.
 - Guide anchors: `"1. Bảng ctrl"`, `"2. Data lineage"`, `"3. Thêm một field"`, `"4. Thêm một bảng"`, `"5. Tham số"`, and subsections such as `"5.4"`.
-- Notebooks: `python scripts/vv.py show notebooks/<name>.ipynb id:<cell id>`, `def:<function>`, or `grep:<regex>`. Search before opening cells.
+- Notebooks: `python -m agent_kit show notebooks/<name>.ipynb id:<cell id>`, `def:<function>`, or `grep:<regex>`. Search before opening cells.
 
 ## Procedure by guide section
 
@@ -116,10 +116,10 @@ If a guide edit reveals a procedure this skill lacks, record it in `decision.md`
 
 ## Checks before handing off
 
-- `python scripts/vv.py toc docs/context/03_OPERATOR_GUIDE.md` lists the five `##` sections in order.
+- `python -m agent_kit toc docs/context/03_OPERATOR_GUIDE.md` lists the five `##` sections in order.
 - No `CONFLICT` remains unless the task is at `user_decision`. List every `MISSING` in the handoff.
-- Each anchor this skill names still resolves with `python scripts/vv.py show`.
-- `python scripts/vv.py doctor` prints no `WARN`.
+- Each anchor this skill names still resolves with `python -m agent_kit show`.
+- `python -m agent_kit doctor` prints no errors or warnings.
 
 ## Stop conditions
 

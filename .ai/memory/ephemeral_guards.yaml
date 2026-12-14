@@ -1,0 +1,10 @@
+- id: guard-legacy-info-is-active
+  title: Legacy POI is_active=false retention deploy order
+  content: Never run old NB_GLD_SRV_POI_INFO before deploying keep-false retention (ADR-0005), as 2,609 LEGACY_INIT rows hold is_active = false.
+  expires_on: "2027-01-15"
+  owner: data-platform
+- id: guard-d13-copy-job-freeze
+  title: Schedule & Copy Job freeze check
+  content: Confirm Fabric schedules and PostgreSQL Copy Job are only re-enabled after D-13, is_active, and cover-image runtime deployments complete on target env.
+  expires_on: "2027-01-15"
+  owner: data-platform

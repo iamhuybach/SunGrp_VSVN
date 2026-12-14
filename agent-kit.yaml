@@ -11,6 +11,8 @@ project:
     - Canonical POI identifier is `poi_id` (never `poi_uid`, never includes language): third-party `uuid_format(md5(concat(source_name, source_id)))`, partner `uuid_format(md5(concat(id, 'partner')))`.
     - DDL notebook discipline follows `docs/context/02_NAMING_CONVENTION.md` §2-§2.1 (`NB_SETUP_INITIAL_DDL` vs `NB_CREATE_DDL`) and pipeline `FL_00` pre-check contracts; `ctrl_*` changes require `docs/context/CTRL_TABLES_CONTEXT.md` or verified DEV evidence.
     - Serving API `services/data-serving-service/` reads only PostgreSQL `apps.srv_poi_*` derived from `lh_vv_gold.dbo.gld_srv_poi_*` (`sql/postgres/gld_srv_serve.pg.sql`, no Flyway).
+    - Code-First Verification (ADR-0008): never infer code behavior from comments or doc titles; new code in `tools/**` and `platform/**` bans prose/changelog comments and allows only CI-verified `# ADR-XXXX` / `# INV-XXX` pointers and tool directives.
+    - Durable architectural decisions live in `knowledge/adr/`; archived tasks and legacy notebooks are retrieved read-only via `python -m tools.vsvn archive <list|search|show>`.
 
 packs:
   enabled:
@@ -76,3 +78,43 @@ mcp:
   postgres_readonly:
     enabled: true
     dsn_env: VV_SERVING_PG_URL
+
+verify:
+  exclude_globs:
+    - ".ai/**"
+    - ".git/**"
+    - "**/__pycache__/**"
+    - "**/.pytest_cache/**"
+    - "notebooks_lgc/**"
+    - "sql/portal/init/portal_master_seed.pg.sql"
+    - "dist/**"
+  lanes:
+    python_ruff:
+      enabled: true
+      kind: command
+      globs: ["tools/**/*.py", "tests/**/*.py", "scripts/**/*.py", "platform/**/*.py"]
+      command: ["{python}", "-X", "utf8", "-m", "ruff", "check", "{files}"]
+    python_pytest:
+      enabled: true
+      kind: command
+      globs: ["tools/**/*.py", "tests/**/*.py", "scripts/**/*.py", "platform/**/*.py", "notebooks/**/*.ipynb", "sql/**/*.sql", "docs/context/api-mapping/**/*.md"]
+      command: ["{python}", "-X", "utf8", "-m", "pytest", "-q"]
+      required_files: ["tests"]
+    sqlfluff_lint:
+      enabled: true
+      kind: command
+      globs: ["**/*.pg.sql"]
+      command: ["{python}", "-X", "utf8", "-m", "sqlfluff", "lint", "--dialect", "postgres", "{files}"]
+    vsvn_invariants:
+      enabled: true
+      kind: command
+      globs: ["**/*"]
+      command: ["{python}", "-X", "utf8", "-m", "tools.vsvn", "check-invariants"]
+      required_files: ["tools/check_invariants.py"]
+    java_maven:
+      enabled: true
+      kind: command
+      cwd: "services/data-serving-service"
+      globs: ["services/data-serving-service/**/*.java", "services/data-serving-service/pom.xml"]
+      command: ["{mvnw}", "-q", "-B", "test"]
+      required_files: ["services/data-serving-service/pom.xml"]

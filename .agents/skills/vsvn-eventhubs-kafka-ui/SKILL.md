@@ -5,7 +5,7 @@ description: Fast-open the local Kafka UI for the VSVN Dev Event Hubs namespace.
 
 # Event Hubs Kafka UI
 
-This is a local Docker shortcut, not an engineering task. Do not run `python scripts/vv.py`, do not create a task, and do not read notebooks, pipelines, DDL, or task artifacts.
+This is a local Docker shortcut, not an engineering task. Do not run `python -m agent_kit`, do not create a task, and do not read notebooks, pipelines, DDL, or task artifacts.
 
 Facts live in `docs/context/EVENTHUBS_KAFKA_UI.md`. The fast path does not need that file.
 

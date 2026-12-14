@@ -34,8 +34,8 @@ Spring Boot read-only API over PostgreSQL schema `apps` (`srv_poi_info`, `srv_po
 
 ## Local database for agents
 
-The Cursor MCP server `vv-serving-postgres-local` (`.cursor/mcp.json`) is read-only and reads `VV_SERVING_PG_URL` from the OS environment. Point it at the compose database only. A DEV or production database needs the user's explicit approval for that run, as for Fabric probes.
+The read-only PostgreSQL MCP server configured in `.agents/mcp_config.json` reads `VV_SERVING_PG_URL` from the OS environment. Point it at the compose database only. A DEV or production database needs the user's explicit approval for that run, as for Fabric probes.
 
 ## Review and verification
 
-`vv.py verify` runs the `maven` lane for changes here and fails without JDK 26 or Docker. Reviewers: `api-contract-reviewer`, `app-security-reviewer`, `jpa-performance-reviewer` (WORKFLOW §7). Runtime proof: user-run `docker compose` smoke in `runtime-runbook.md`.
+`python -m agent_kit verify` runs the `java_maven` lane for Java changes here and fails without JDK 26 or Docker. Reviewers routed by `agent-kit.yaml`: `api-contract-reviewer`, `app-security-reviewer`, `jpa-performance-reviewer`. Runtime proof: user-run `docker compose` smoke in `runtime-runbook.md`.
