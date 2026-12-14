@@ -6,7 +6,7 @@
         "--with",
         "mcp==1.30.0",
         "--overrides",
-        "D:/Su's Project/SunGrp_VSVN/.agents/postgres-mcp-overrides.txt",
+        ".agents/postgres-mcp-overrides.txt",
         "--from",
         "postgres-mcp==0.3.0",
         "postgres-mcp",

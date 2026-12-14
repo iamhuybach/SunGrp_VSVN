@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "path": "D:/Su's Project/su_with_agent/plugins",
+      "path": "~/.gemini/config/plugins",
       "include_only": [
         "ak-core",
         "ak-mission-control",
