@@ -51,13 +51,13 @@ Sai lệch triển khai làm đổi hành vi runtime (`decision.md` `## Sai lệ
 ## Điều kiện tiên quyết
 
 1. Cutover S4 đã được người dùng duyệt: RUN 10.2 và R10 xong (task `20261210-amenity-consumer-cutover`, `r04_legacy.json`).
-2. Đã dừng lịch của `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_30M` và `PL_VV_TRANS_SLV_TO_GLD_1H`. Copy Job tạm dừng, gồm cả hai activity `srv_poi_amenity` và `srv_poi_info` (D-08 cutover). Tên item Copy Job: `<CẦN NGƯỜI DÙNG CUNG CẤP: tên Copy Job trên Fabric DEV (B-1, T3)>`.
+2. Đã dừng lịch của `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_30M` và `PL_VV_TRANS_SLV_TO_GLD_1H`. Copy Job tạm dừng, gồm cả ba bảng `srv_poi_amenity`, `srv_poi_info`, `srv_poi_multi_lang` (D-08 cutover). Tên item Copy Job: `CJ_SYNC_DATA_TO_SERVING_DB` (id `99d8c90e-419a-4e35-a40b-bc0de201fa2d`, theo B-1 từ T3).
 3. Ba khoá `wm_flow__` trống (`lock_exec_id IS NULL`). Xem truy vấn B4 ở mục Baseline.
 4. Test repo xanh trên commit được duyệt:
    `python -m pytest -q tests/test_initial_ddl_contract.py tests/test_gld_init_legacy_poi_sandbox_contract.py tests/test_gld_srv_poi_contract.py tests/test_srv_poi_serving_contract.py tests/test_legacy_gold_poi_init_contract.py tests/test_poi_amenity_contract.py tests/test_poi_media_amenity_contract.py`, rồi `python -m pytest -q tests`.
 5. Commit được duyệt để deploy: `0e4a7c6` (main; 9 notebook D-13) và `f4ee481` (main; D-20/D-22: `NB_CREATE_DDL`, `NB_SETUP_GLD_INIT_DDL`, `NB_SETUP_INITIAL_DDL`). Người dùng push rồi Git sync.
 6. Trong cửa sổ chạy, không ai chạy tay notebook ENR/GLD/legacy ngoài các bước dưới đây.
-7. Phase B (bước 10) chỉ chạy khi đã có B-1..B-3 từ T3. Hiện T3 chưa có task. Xem DỪNG S3.
+7. Phase B (bước 10) chỉ chạy khi đã có B-1..B-3 và P04 từ T3 (`20261213-serving-api-copy-job`). Theo D-30 (2026-12-14), B-1, B-2, P04 đã đủ; người dùng duyệt vượt DỪNG S3 để chạy trước 10.0–10.5 (`R11-D13`), giữ B-3 (SHA + ADO build number) ghi nhận ở bước 10.6 ngay sau khi `R11-D13` PASS.
 
 ## Baseline trước khi chạy
 
@@ -211,20 +211,33 @@ Lưu vào `r03_nodes.json` (mục `r_d13_3_6`, `r_d13_7`).
 - duyệt kết quả Fabric (R-D13-1..8, gồm phần legacy do task mới báo);
 - quyết định thời điểm bước 11 (D-16/A-10): mặc định giữ lịch pipeline và Copy Job dừng tới khi Phase B đạt; phương án khác là bật lịch pipeline ngay sau S2 và chỉ giữ Copy Job dừng. Ghi câu trả lời vào mục Kết quả.
 
-**Bước 9. DỪNG S3 (evidence từ T3).** Chỉ sang Phase B khi có đủ:
-- B-1 (cấu hình Copy Job): `<CẦN NGƯỜI DÙNG CUNG CẤP: mapping mode của Copy Job (phải map theo tên cột; loại cột chỉ có ở gold như story, local_tips, review_summary, load_origin, old_address, price_level, price_min, price_max (row_hash có ở apps, vẫn map); khoá amenity mới poi_id, amenity_group, amenity, lang; write mode; có nạp lại đầy đủ amenity vào bảng rỗng được không)>`. Nếu Copy Job không map theo tên cột thì **dừng** (D-15).
-- B-2: `<CẦN NGƯỜI DÙNG CUNG CẤP: danh sách đối tượng phụ thuộc trên apps.srv_poi_amenity, apps.srv_poi_info, apps.srv_poi_multi_lang kèm lệnh DROP / CREATE lại từng đối tượng>`. Danh sách phải khớp kết quả P04.
-- B-3: `<CẦN NGƯỜI DÙNG CUNG CẤP: bản build API T3 đọc cột mới (định danh build/tag)>`.
-- P04: `evidence/results/p04_pg_baseline.txt`.
+**Bước 9. DỪNG S3 (evidence từ T3 `20261213-serving-api-copy-job`, handoff `d13-phase-b-inputs.md`).** Đã kiểm đủ điều kiện sang Phase B (10.0–10.5) theo D-30 (2026-12-14):
+- **B-1 (cấu hình Copy Job — ĐẠT, `b1_copy_job.json`):**
+  - Item Fabric DEV: `CJ_SYNC_DATA_TO_SERVING_DB` (id `99d8c90e-419a-4e35-a40b-bc0de201fa2d`). Nguồn: `SELECT *, CURRENT_TIMESTAMP AS ingestion_ts FROM dbo.gld_srv_poi_<t>` trên SQL analytics endpoint của `lh_vv_gold`.
+  - Mapping mode: **tường minh theo tên cột** (`TabularTranslator`, danh sách cố định, không theo vị trí) → **đạt D-15**. Các cột chỉ có ở gold (`old_address`, `price_level`, `price_min`, `price_max`, `load_origin` ở info; `story`, `local_tips`, `review_summary`, `load_origin` ở multi_lang; `load_origin` ở amenity) không nằm trong mapping; info không có `business_category_code`.
+  - Copy mode: `jobMode = CDC`, `readMethod = SnapshotPlusIncremental`, watermark `created_at`, `updated_at`, `nullWatermarkBehavior = Skip` (gold không có dòng NULL watermark). Write mode: `Upsert` trên cả ba bảng; hỗ trợ reset incremental state từng bảng để chạy full snapshot reload (D-07 T3).
+  - Lịch trên UI đang tắt (không chạy từ 2026-12-10); riêng JSON `.schedules` vẫn ghi `enabled: true`, cần kiểm lại UI tắt ngay trước bước 10.4.
+- **B-2 (đối tượng phụ thuộc PG DEV — ĐẠT, `p04_pg_baseline.txt`):**
+  - Không có view/rule, FK (vào/ra), trigger, RLS/policy, column grant, default ACL, publication, function, sequence hay comment phụ thuộc trên cả ba bảng `apps.srv_poi_amenity`, `apps.srv_poi_info`, `apps.srv_poi_multi_lang`.
+  - Chỉ có PK và NOT NULL đi cùng `DROP TABLE` / `CREATE TABLE`; owner cả ba bảng là `pgadmin`, `relacl` là `NULL` (không có GRANT tường minh → bước 10.2 bắt buộc chạy `ALTER TABLE apps.srv_poi_amenity OWNER TO pgadmin;` để giữ quyền truy cập cho Copy Job và API).
+- **B-3 (bản build API T3 — ĐẠT, hoàn tất bước 10.6 ngày 2026-12-14):**
+  - `SunGrp_VSVN_API` nhánh `develop` commit `539c8af` (`696d52c..539c8af`), ADO **`BUILD #20261214.1` SUCCEEDED**, image `data/data-serving-service:20261214.1` đã deploy DEV.
+  - Handoff `.ai/tasks/20261213-serving-api-copy-job/handoffs/d13-phase-b-inputs.md` chuyển trạng thái **COMPLETE**. Probe P-2 & P-5 trên DB DEV đều PASS (`poi_with_cover_n=55017`, `first_pick_null_order_n=0`, không có cover rỗng, nhãn đa ngôn ngữ và amenities D-13 đạt 100%).
+- **P04:** `evidence/results/p04_pg_baseline.txt` (sao chép từ `.ai/tasks/20261213-serving-api-copy-job/evidence/results/p04_b2_pg.txt`, superset của P04, đo 2026-12-14 09:43 +07 trên PostgreSQL 18.6 DEV).
 
-**Bước 10. Phase B (PostgreSQL DEV, Copy Job vẫn dừng).** Các bước con chạy bằng `psql -v ON_ERROR_STOP=1`.
+**Bước 10. Phase B (PostgreSQL DEV, lịch Copy Job và lịch pipeline Fabric vẫn dừng).** Các bước SQL chạy trên PostgreSQL DEV bằng DBeaver (tắt auto-commit khi chạy khối `BEGIN … COMMIT`, hoặc chạy bằng `psql -v ON_ERROR_STOP=1`).
 
-10.0 Pre-query idempotency. Nếu kết quả là 1 thì 10.1–10.2 đã xong: bỏ qua, sang 10.3.
+10.0 Pre-query idempotency (đã sửa theo phát hiện B-2: bảng cũ vốn đã có cột `amenity`, nên kiểm bằng cặp cột mới `lang` + `amenity_label` và không còn `amenity_raw`). Nếu `phase_b_ddl_done = true` thì 10.1–10.2 đã xong: bỏ qua, sang 10.3. Nếu `false`: cả ba `bak_*` đều `NULL` thì chạy 10.1 → 10.2; nếu `bak_*` đã tồn tại từ lần thử trước thì chỉ so lại số dòng rồi chạy 10.2.
 
 ```sql
-SELECT count(*) FROM information_schema.columns
-WHERE table_schema = 'apps' AND table_name = 'srv_poi_amenity' AND column_name = 'amenity';
-SELECT to_regclass('apps.srv_poi_amenity_bak_20261211');
+SELECT count(*) FILTER (WHERE column_name IN ('lang', 'amenity_label')) = 2
+   AND count(*) FILTER (WHERE column_name = 'amenity_raw') = 0 AS phase_b_ddl_done
+FROM information_schema.columns
+WHERE table_schema = 'apps' AND table_name = 'srv_poi_amenity';
+
+SELECT to_regclass('apps.srv_poi_amenity_bak_20261211') AS bak_amenity,
+       to_regclass('apps.srv_poi_info_bak_20261211') AS bak_info,
+       to_regclass('apps.srv_poi_multi_lang_bak_20261211') AS bak_multi_lang;
 ```
 
 10.1 Backup ba bảng và so số dòng (GATE-003: backup info giữ nhãn `business_category` cũ cho rollback). Nếu backup đã có từ lần thử trước, không tạo lại: chỉ so số dòng.
@@ -238,25 +251,62 @@ UNION ALL SELECT 'info', (SELECT count(*) FROM apps.srv_poi_info), (SELECT count
 UNION ALL SELECT 'multi_lang', (SELECT count(*) FROM apps.srv_poi_multi_lang), (SELECT count(*) FROM apps.srv_poi_multi_lang_bak_20261211);
 ```
 
-10.2 Một transaction, theo ghi chú header của `sql/postgres/gld_srv_serve.pg.sql`. Người chạy soạn file ngoài repo, rồi chạy `psql -v ON_ERROR_STOP=1 -f <file>`:
+10.2 Một transaction, theo ghi chú header của `sql/postgres/gld_srv_serve.pg.sql` và kết quả B-2 (`p04_pg_baseline.txt`). Chạy nguyên khối từ `BEGIN;` đến `COMMIT;` trong một phiên duy nhất:
 
 ```sql
 BEGIN;
--- <CẦN NGƯỜI DÙNG CUNG CẤP: lệnh gỡ đối tượng phụ thuộc theo B-2>
+-- B-2: không có đối tượng phụ thuộc nào (view/rule/FK/trigger/policy) cần gỡ
 DROP TABLE apps.srv_poi_amenity;
--- chép đúng khối CREATE TABLE apps.srv_poi_amenity (...) trong sql/postgres/gld_srv_serve.pg.sql
+CREATE TABLE apps.srv_poi_amenity (
+    poi_id text NOT NULL,
+    business_sector text,
+    category_group text,
+    amenity_group text NOT NULL,
+    amenity text NOT NULL,
+    lang text NOT NULL,
+    category_group_label text,
+    amenity_group_label text,
+    amenity_label text,
+    row_hash text,
+    created_at timestamp without time zone,
+    updated_at timestamp without time zone,
+    deleted_at timestamp without time zone,
+    ingestion_ts timestamp without time zone,
+    PRIMARY KEY (poi_id, amenity_group, amenity, lang)
+);
+ALTER TABLE apps.srv_poi_amenity OWNER TO pgadmin;  -- B-2: giữ owner pgadmin (no-op nếu phiên chạy là pgadmin)
 ALTER TABLE apps.srv_poi_info DROP COLUMN IF EXISTS business_category_code;
 ALTER TABLE apps.srv_poi_multi_lang ADD COLUMN business_sector_label text, ADD COLUMN business_category_label text;
--- <CẦN NGƯỜI DÙNG CUNG CẤP: lệnh tạo lại đối tượng phụ thuộc theo B-2>
+-- B-2: không có đối tượng phụ thuộc hay GRANT nào cần tạo lại (relacl vốn NULL)
 COMMIT;
 ```
 
-Lỗi ở bất kỳ lệnh nào thì transaction rollback và `apps` không đổi. Sửa rồi chạy lại từ 10.0. Hai cột nhãn nằm cuối bảng (sau `ingestion_ts`), nên Copy Job bắt buộc map theo tên cột.
+Kiểm tra ngay sau `COMMIT` (kỳ vọng: `owner = pgadmin`, `acl_null = t`, PK là `PRIMARY KEY (poi_id, amenity_group, amenity, lang)`):
 
-10.3 T3 áp mapping và khoá Copy Job (B-1). Chu kỳ đầu phải ghi lại **mọi** dòng của ba bảng: full reload, hoặc upsert theo khoá (mọi dòng gold đã đổi `row_hash`/`updated_at` ở bước 6, sau lần chạy Copy Job cuối). `apps.srv_poi_info.business_category` còn nhãn cũ tới khi dòng đó được ghi lại (GATE-003).
-10.4 Bật Copy Job (`<CẦN NGƯỜI DÙNG CUNG CẤP: tên Copy Job>`) và chạy đúng một chu kỳ. Từ 10.2 tới 10.6, API DEV cũ không đọc được `apps.srv_poi_amenity` mới: coi là cửa sổ bảo trì API.
-10.5 Chạy R11-D13 (mục Kiểm tra kết quả, gồm đối chiếu md5) và lưu vào `evidence/results/r05_phase_b.txt`. Không đạt: không deploy API; T3 full reload bảng lệch, chạy lại R11-D13; vẫn lệch thì RB-3.
-10.6 Chỉ khi R11-D13 đạt: T3 deploy API (B-3).
+```sql
+SELECT pg_get_userbyid(relowner) AS owner, relacl IS NULL AS acl_null
+FROM pg_class WHERE oid = 'apps.srv_poi_amenity'::regclass;
+SELECT pg_get_constraintdef(oid) AS pk_def
+FROM pg_constraint WHERE conrelid = 'apps.srv_poi_amenity'::regclass AND contype = 'p';
+```
+
+Lỗi ở bất kỳ lệnh nào trong khối `BEGIN … COMMIT` thì transaction rollback và `apps` không đổi. Sửa rồi chạy lại từ 10.0. Hai cột nhãn nằm cuối `apps.srv_poi_multi_lang` (sau `ingestion_ts`), nên Copy Job bắt buộc map theo tên cột.
+
+10.3 Cập nhật cấu hình Copy Job `CJ_SYNC_DATA_TO_SERVING_DB` trên Fabric DEV (theo B-1; **chưa bật lịch**):
+- **Kiểm trước metadata SQL analytics endpoint của `lh_vv_gold`:** xác nhận endpoint đã đồng bộ schema mới của `dbo.gld_srv_poi_info`, `dbo.gld_srv_poi_multi_lang`, `dbo.gld_srv_poi_amenity` (nếu còn cột cũ thì bấm Refresh/Sync metadata trên SQL analytics endpoint trước).
+- **`srv_poi_info`:** giữ nguyên mapping (không có `business_category_code`; không map `old_address`, `price_level`, `price_min`, `price_max`, `load_origin`); upsert key giữ `poi_id`.
+- **`srv_poi_multi_lang`:** thêm 2 cột vào mapping tường minh theo tên cột (`business_sector_label` → `business_sector_label`, `business_category_label` → `business_category_label`; tổng 16 cột; không map `story`, `local_tips`, `review_summary`, `load_origin`); upsert key giữ `poi_id, lang`.
+- **`srv_poi_amenity`:** thay toàn bộ danh sách mapping cũ (13 cột) bằng 14 cột mới map 1-1 theo tên: `poi_id`, `business_sector`, `category_group`, `amenity_group`, `amenity`, `lang`, `category_group_label`, `amenity_group_label`, `amenity_label`, `row_hash`, `created_at`, `updated_at`, `deleted_at`, `ingestion_ts` (bỏ `load_origin`, `amenity_raw`, `amenity_en`, `amenity_vi`, `service_flags`); đổi upsert key từ `poi_id, amenity_raw, business_sector, amenity_group` sang `poi_id, amenity_group, amenity, lang`.
+- **Reset incremental state (watermark) cho cả 3 bảng** (`srv_poi_amenity`, `srv_poi_multi_lang`, `srv_poi_info`) sau khi lưu cấu hình, để chu kỳ đầu chạy full snapshot reload (ghi lại cả các dòng có `updated_at` cũ hơn watermark và thay toàn bộ nhãn `business_category` cũ ở `apps.srv_poi_info` — GATE-003).
+
+10.4 Kiểm lại trên UI rằng **lịch của `CJ_SYNC_DATA_TO_SERVING_DB` vẫn đang TẮT** (do JSON `.schedules` từng ghi `enabled: true`), sau đó bấm **Run** chạy tay **đúng một chu kỳ** (không bật lại lịch Copy Job hay lịch pipeline Fabric ở bước này). Từ 10.2 tới 10.6, API DEV cũ không đọc được `apps.srv_poi_amenity` mới: coi là cửa sổ bảo trì API.
+
+10.5 Chạy **R11-D13** (mục Kiểm tra kết quả, gồm đối chiếu đếm dòng, PK, cột, đếm nhãn và md5 hai phía PostgreSQL DEV vs Fabric Gold) và lưu vào `evidence/results/r05_phase_b.txt`.
+- Lưu ý từ B-2: `Upsert` không xoá dòng; nếu `apps.srv_poi_info` hoặc `apps.srv_poi_multi_lang` có khoá cũ không còn tồn tại trong gold thì PG `n` > gold `n` và md5 sẽ lệch (không phải lỗi Copy Job) — dừng hỏi người dùng quyết định (xoá khoá mồ côi hay chấp nhận).
+- Không đạt: không deploy API; kiểm mapping/full reload bảng lệch, chạy lại R11-D13; vẫn lệch thì xem xét RB-3.
+- **Điểm dừng phiên (D-30):** ngay sau khi `R11-D13` PASS, **dừng tại đây** để người dùng quay lại phiên T3 thực hiện bước 10.6 (deploy API + ghi B-3), rồi mới quay lại D-13 thực hiện bước 11.
+
+10.6 Chỉ khi R11-D13 đạt: T3 deploy API (copy sang `D:\git\SunGrp_VSVN_API` + push `develop`) và ghi nhận B-3 (commit SHA + ADO build number).
 
 > Gỡ chặn D-25 khi task `20261212-gld-info-is-active-retention` gửi kết quả đạt (mục "Thông điệp gửi lại task D-13" trong runbook của task đó). **Đã đạt 2026-12-13** (`decision.md` lịch sử). Chặn D-26/D-27 cũng đã gỡ: cover đạt 2026-12-13.
 >
@@ -512,25 +562,48 @@ Cần thấy trong log:
   - `NB_00_ORCHES_SLV_TO_GLD`: `p_pl_name = "PL_VV_TRANS_SLV_TO_GLD_1H"`, `p_force_nodes = "gld_srv_poi_amenity"`.
 
   Dòng `LEGACY_INIT` được khôi phục từ backup. `apps` không bị đụng (Copy Job dừng). Dòng `wm_e__gld_srv_poi_multi_lang__slv_ref_dictionary_amenities` không bị `d13rbpy` xoá.
-- **RB-3** (sau Phase B):
-  1. Dừng Copy Job.
-  2. Transaction ngược trên PostgreSQL DEV:
+- **RB-3** (sau Phase B; **cảnh báo sau bước 10.6:** nếu đã deploy bản API mới lên DEV ở 10.6 thì chạy RB-3 sẽ không tương thích với bản API mới — `amenities` lỗi 500 và xoá cột nhãn làm gãy mọi endpoint `multi_lang`; vì T3 D-09 không revert `develop`, mọi RB-3 sau 10.6 cần quyết định tường minh của người dùng tại thời điểm đó):
+  1. Dừng Copy Job (`CJ_SYNC_DATA_TO_SERVING_DB`).
+  2. Transaction ngược trên PostgreSQL DEV (DDL cũ lấy từ `p04_pg_baseline.txt`, B-2 không có đối tượng phụ thuộc hay GRANT):
      ```sql
      BEGIN;
-     -- <CẦN NGƯỜI DÙNG CUNG CẤP: lệnh gỡ đối tượng phụ thuộc theo B-2>
+     -- B-2: không có đối tượng phụ thuộc cần gỡ
      DROP TABLE apps.srv_poi_amenity;
-     -- chép DDL cũ của apps.srv_poi_amenity từ evidence/results/p04_pg_baseline.txt (pg_dump -s)
-     INSERT INTO apps.srv_poi_amenity (<danh sách cột cũ theo P04>)
-       SELECT <danh sách cột cũ theo P04> FROM apps.srv_poi_amenity_bak_20261211;
+     CREATE TABLE apps.srv_poi_amenity (
+         poi_id text NOT NULL,
+         business_sector text NOT NULL,
+         amenity_group text NOT NULL,
+         amenity_raw text NOT NULL,
+         amenity text,
+         amenity_en text,
+         amenity_vi text,
+         service_flags text,
+         row_hash text,
+         created_at timestamp without time zone,
+         updated_at timestamp without time zone,
+         deleted_at timestamp without time zone,
+         ingestion_ts timestamp without time zone,
+         CONSTRAINT srv_poi_amenity_pkey PRIMARY KEY (poi_id, business_sector, amenity_group, amenity_raw)
+     );
+     ALTER TABLE apps.srv_poi_amenity OWNER TO pgadmin;
+     INSERT INTO apps.srv_poi_amenity (
+         poi_id, business_sector, amenity_group, amenity_raw, amenity,
+         amenity_en, amenity_vi, service_flags, row_hash,
+         created_at, updated_at, deleted_at, ingestion_ts
+     )
+       SELECT poi_id, business_sector, amenity_group, amenity_raw, amenity,
+              amenity_en, amenity_vi, service_flags, row_hash,
+              created_at, updated_at, deleted_at, ingestion_ts
+       FROM apps.srv_poi_amenity_bak_20261211;
      ALTER TABLE apps.srv_poi_multi_lang DROP COLUMN business_sector_label, DROP COLUMN business_category_label;
      -- khôi phục nhãn info cũ từ backup (dòng mới sau backup giữ giá trị hiện tại, Copy Job cũ ghi lại ở bước 5)
      UPDATE apps.srv_poi_info i SET business_category = b.business_category
        FROM apps.srv_poi_info_bak_20261211 b WHERE b.poi_id = i.poi_id;
-     -- <CẦN NGƯỜI DÙNG CUNG CẤP: lệnh tạo lại đối tượng phụ thuộc theo B-2>
+     -- B-2: không có đối tượng phụ thuộc hay GRANT cần tạo lại
      COMMIT;
      ```
   3. Làm RB-2.
-  4. T3 revert mapping Copy Job và API.
+  4. T3 revert mapping Copy Job (và API nếu chưa quá 10.6; sau 10.6 theo quyết định người dùng).
   5. Chạy một chu kỳ Copy Job để khôi phục nhãn info.
 - **RB-C** (sau S6, D-28): khôi phục hai từ điển cũ theo RB-C của runbook cutover:
   - tạo lại bảng bằng DDL ở commit `04a827c`, hoặc theo B1 `r00_baseline.txt` của task cutover;
@@ -566,10 +639,10 @@ Không gỡ khoá của flow (`lock_exec_id` không mang hai tiền tố trên).
 | Legacy `gld_init` / `gld` PLAN→RUN; RUN lần hai `NOT_COMMITTED` | `evidence/results/r04_legacy_d13.json` | ĐẠT (task `20261211-legacy-gold-init-reconcile`): 7.1 `gil-0ca65eae…`, 7.2 `lgp-70f89277…`, 7.3 `lgp-7b6f0613…` cả sáu bảng `NOT_COMMITTED`. Evidence nằm ở task đó | 2026-12-13 / người dùng |
 | R-D13-7 (chạy lại có ép: 0 dòng cập nhật) | `r03_nodes.json` (`r_d13_7`), `r04_legacy_d13.json` | ĐẠT. Mục 2: PLAN cả ba flow 0 Dirty Edge, pin = `last_src_version`; RUN `0324f149…` (ENR), `e1aad1b3…` (30M), `8b869914…` (1H): cả 4 node 0/0/0, `trg_version` giữ 3/36/6/4; L1 entity và warns trùng lần 2026-12-11; L2 ba khoá NULL; L4 0 dòng. Mục 3 (legacy) ĐẠT ở task legacy | 2026-12-13 / người dùng |
 | DỪNG S2: duyệt Fabric; thời điểm bước 11 (D-16). Phần legacy, R-D13-3..6, R-D13-7 mục 2 đã xong; D-26 đã chốt (task cover) | — | ĐẠT (D-29): người dùng duyệt; lịch pipeline và Copy Job chờ sau Phase B (D-16 gốc); 11 POI ngành rỗng và 8 dòng multi_lang không entity `accepted-risk` | 2026-12-13 / người dùng |
-| DỪNG S3: B-1, B-2, B-3 (T3); P04 | `evidence/results/p04_pg_baseline.txt` | | |
-| Phase B + R11-D13 (S5 cutover) | `evidence/results/r05_phase_b.txt` | | |
-| Bước 11: bật lịch pipeline và Copy Job | — | | |
-| DỪNG S4: S6 `amdictdroppy` có / không (D-28) | `evidence/results/r06_amdictdrop.json` (task này) | | |
+| DỪNG S3: B-1, B-2, B-3 (T3); P04 | `evidence/results/p04_pg_baseline.txt` | ĐẠT điều kiện vào Phase B 10.0–10.5 (D-30): B-1 (`CJ_SYNC_DATA_TO_SERVING_DB` map tường minh theo tên cột, đạt D-15, hỗ trợ reset từng bảng, lịch UI tắt); B-2 (PG 18.6 DEV không đối tượng phụ thuộc, owner `pgadmin`, `relacl` NULL); B-3 (code API T3 đã PASS toàn bộ gate tại `SunGrp_VSVN`, người dùng duyệt vượt S3 để chạy 10.0–10.5 trước và ghi nhận SHA + ADO build tại 10.6 sau khi R11-D13 PASS) | 2026-12-14 / người dùng |
+| Phase B + R11-D13 (S5 cutover) | `evidence/results/r05_phase_b.txt` | **ĐẠT toàn bộ Phase B (10.0–10.6, 2026-12-14):** backup khớp P04 (`121992/55285/165664`), 10.2 `owner=pgadmin`, `acl_null=true`, PK `(poi_id, amenity_group, amenity, lang)`; 10.4 Copy Job `CJ_SYNC_DATA_TO_SERVING_DB` Succeeded cho toàn bộ bảng `srv_poi_*`; 10.5 `R11-D13` khớp tuyệt đối 100% PG vs Gold (`info` 60219/0 md5 `05b851f1…`, `multi_lang` 178042/3 label 177700/177700 md5 `3180918f…`, `amenity` 361992/0 md5 `71b2f668…`), đóng `API-001`. **10.6 ĐẠT (T3 B-3):** `SunGrp_VSVN_API` `develop` `539c8af`, ADO `BUILD #20261214.1` SUCCEEDED (`data/data-serving-service:20261214.1` deployed DEV), Probe P-2 & P-5 PASS (`poi_with_cover_n=55017`, `first_pick_null_order_n=0`). **Ghi chú trước bước 11:** xử lý hoặc tắt activity `enr.gld_enr_poi_info → apps.enr_poi_info` (lỗi `business_category_vi` từ cutover `6b14bbc`) trước khi bật lại lịch Copy Job | 2026-12-14 / người dùng |
+| Bước 11: bật lịch pipeline và Copy Job | — | **ĐẠT (2026-12-14):** lịch 3 pipeline (`ENR_15M` 15p, `GLD_30M` 30p, `GLD_1H` 60p) đã bật, `l2_locks` đều `SUCCESS`/`lock_exec_id=null`, `l4` rỗng. Đã sửa `apps.enr_poi_info` + mapping 33 cột `enr.gld_enr_poi_info → apps.enr_poi_info` trên `CJ_SYNC_DATA_TO_SERVING_DB`; Copy Job Succeeded toàn bộ 6 bảng, hậu kiểm `apps.enr_poi_info`: `n=66292`, `cat_code_n=66193` (99 NULL khớp 99 POI ngành NULL), `max_upd=2026-12-14 06:40:07.144`, `max_ing=2026-12-14 08:27:15.703` | 2026-12-14 / người dùng |
+| DỪNG S4: S6 `amdictdroppy` có / không (D-28) | `evidence/results/r06_amdictdrop.json` (task này) | **ĐẠT (Có — chạy S6, 2026-12-14):** GATE-005 đạt (`entity` `success_n=2, bad=0`; `amenity` `success_n=4, bad=0`); lần 1 backup `_bak_20261210` + `DROP` cả 2 từ điển cũ (`ref_dictionary_amenities` `bak_n=175`, `ref_dictionary_place_type` `bak_n=387`); chạy lại lần 2 idempotent (`exists=false, bak=true`, không ghi); khoá `wm_flow__PL_VV_TRANS_SLV_TO_ENR_15M` nhả sạch (`status=SUCCESS, lock_exec_id=null`), 0 khoá `amdictdrop-`/`amcut-` | 2026-12-14 / người dùng |
 | Rollback (nếu có) | `evidence/results/r09_d13_rollback.json` | | |
 
 Khi closeout: hai dòng "Phase B + R11 (S5)" và "`amdictdroppy` (S6)" trong bảng kết quả của runbook task `20261210-amenity-consumer-cutover` trỏ sang task này (`r05_phase_b.txt`, `r06_amdictdrop.json`).
