@@ -1,7 +1,7 @@
 # Resume
 
 ## Status
-`waiting_runtime`. Gates: local_verification pass; specialist_review and risk_gate pass (round 4, Fable, EX-REVIEW); runtime pending. RTF-001 (runtime fix `map_src` lineage) accepted-risk by user.
+`done` (closed 2026-12-14). All gates `pass` (including `runtime`, with S5 `r05_phase_b.txt` and S6 `r06_amdictdrop.json` completed in `20261211-d13-label-code-contract` per D-14/D-15). `EX-REVIEW` removed from `task-state.yaml`. RTF-001 (runtime fix `map_src` lineage) accepted-risk by user.
 
 ## Done (runtime)
 - Steps 1-9: S2 (D-08 pause), r00, `amcutpy`, init DDL, ENR (S3 approved), GLD_30M/1H (r03), P05 + D-11 + 9.1 (S4a approved).
@@ -10,8 +10,8 @@
 - RUN 10.2 `lgp-1b6316bd…`, R10 + idempotency + media heal PASS (`r10_s4_checks.py`), Fabric item already absent. S4 APPROVED 2026-12-11.
 
 ## Next action
-1. Close this task: no runtime step is left (steps 1-11 and S4 PASS; step 14 moved to D-13 by D-15). Set the runtime gate from the recorded results, remove EX-REVIEW from `task-state.yaml` before any Codex run-gate, run `python scripts/vv.py closeout 20261210-amenity-consumer-cutover`, then `vv.py validate`.
-2. Business backlog table (no new task): probe `evidence/probes/p14_amenity_unmapped_business.py`; the user runs it in Fabric and exports the display for the business team. Only counts go to the repo.
+1. Task closed (`done`, 2026-12-14).
+2. Optional business backlog table (no new task): probe `evidence/probes/p14_amenity_unmapped_business.py`; the user runs it in Fabric and exports the display for the business team. Only counts go to the repo.
 
 ## Moved out (D-13, D-14, D-15)
 - D-15: step 14 (S6 `amdictdroppy`) runs in the D-13 task after its Phase B and schedule step.

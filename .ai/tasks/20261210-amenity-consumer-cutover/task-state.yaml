@@ -2,10 +2,10 @@ schema_version: 1
 task:
   id: 20261210-amenity-consumer-cutover
   title: Amenity consumer cutover, steps 5-8
-  status: waiting_runtime
+  status: done
   owner: user
   created_at: '2026-12-10'
-  updated_at: '2026-12-10'
+  updated_at: '2026-12-14'
 classification:
   complexity: high
   risk_level: high
@@ -96,23 +96,13 @@ exceptions:
   approved_on: '2026-12-09'
   scope: main lane of this task until closeout (grok-4.7 quota exhausted); same authority
     as Main in AGENTS.md §2
-- id: EX-REVIEW
-  kind: model_override
-  role: review
-  model: claude-fable-5-2
-  effort: medium
-  runtime: claude-code
-  approved_by: user
-  approved_on: '2026-12-10'
-  scope: review round 4 (passed 2026-12-10; justifies models.review.actual); remove
-    before any Codex run-gate
 gates:
   evidence: pass
   architecture: pass
   local_verification: pass
   specialist_review: pass
   risk_gate: pass
-  runtime: pending
+  runtime: pass
 rounds:
   verification: 2
   review: 4

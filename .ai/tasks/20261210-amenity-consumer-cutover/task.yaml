@@ -4,9 +4,9 @@ task:
   title: Amenity consumer cutover, steps 5-8
   tier: 2
   tier_label: Tier 2 (Complex / High-Risk)
-  status: waiting_runtime
+  status: done
   created_at: '2026-12-10T00:00:00Z'
-  updated_at: '2026-12-13T20:29:54Z'
+  updated_at: '2026-12-14T08:39:00Z'
 classification:
   risk_level: high
   behavior_change: true
@@ -137,7 +137,7 @@ gates:
   local_verify: pass
   specialist_review: pass
   adversarial_risk_gate: pass
-  runtime: pending
+  runtime: pass
 decisions:
 - id: MIG-01
   topic: Chuyển sang Agent Kit v1.0
@@ -155,6 +155,8 @@ summary:
   - 'Step 10: 10.0 deploy merged notebook; 10.0b p06 = 0/0; PLAN 10.1 and 10.2 (`lgp-24aa39bf…`);
     p07 explains 10.2 soft deletes (prd wins, D-12); RUN 10.1 `gil-03fc1988…` SUCCESS
     (info v3->v4 updated 26798, amenity v0->v1 inserted 94002).'
-  next_action: RUN 10.2 `lgp-1b6316bd…`, R10 + idempotency + media heal PASS (`r10_s4_checks.py`),
-    Fabric item already absent. S4 APPROVED 2026-12-11.
-  waiting_on: user
+  - S5 (Phase B + R11-D13) & S6 (`amdictdroppy`) PASS in task `20261211-d13-label-code-contract`
+    (`r05_phase_b.txt`, `r06_amdictdrop.json`, 2026-12-14); `EX-REVIEW` removed from
+    `task-state.yaml`; `runtime` gate = `pass`.
+  next_action: Task `20261210-amenity-consumer-cutover` closed (`done`).
+  waiting_on: None
