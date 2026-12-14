@@ -1,0 +1,107 @@
+table: gld_enr_poi_info
+fq: lh_vv_gold.enr.gld_enr_poi_info
+layer: gold
+lakehouse: lh_vv_gold
+schema: enr
+order: 8
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: poi_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: source_name
+  spark_type: STRING
+  nullable: true
+- name: source_id
+  spark_type: STRING
+  nullable: true
+- name: language_code
+  spark_type: STRING
+  nullable: true
+- name: poi_name
+  spark_type: STRING
+  nullable: true
+- name: poi_name_normalized
+  spark_type: STRING
+  nullable: true
+- name: types
+  spark_type: STRING
+  nullable: true
+- name: operating_status
+  spark_type: STRING
+  nullable: true
+- name: primary_type
+  spark_type: STRING
+  nullable: true
+- name: website_url
+  spark_type: STRING
+  nullable: true
+- name: house_number
+  spark_type: STRING
+  nullable: true
+- name: street
+  spark_type: STRING
+  nullable: true
+- name: ward
+  spark_type: STRING
+  nullable: true
+- name: city
+  spark_type: STRING
+  nullable: true
+- name: full_address
+  spark_type: STRING
+  nullable: true
+- name: lat
+  spark_type: DOUBLE
+  nullable: true
+- name: lng
+  spark_type: DOUBLE
+  nullable: true
+- name: business_sector
+  spark_type: STRING
+  nullable: true
+- name: business_category
+  spark_type: STRING
+  nullable: true
+- name: business_category_code
+  spark_type: STRING
+  nullable: true
+- name: rating
+  spark_type: DECIMAL(4,2)
+  nullable: true
+- name: user_rating_count
+  spark_type: BIGINT
+  nullable: true
+- name: price_level
+  spark_type: INT
+  nullable: true
+- name: opening_hours_text
+  spark_type: STRING
+  nullable: true
+- name: review_json
+  spark_type: STRING
+  nullable: true
+- name: cost
+  spark_type: BIGINT
+  nullable: true
+- name: is_enriched_multi_lang
+  spark_type: BOOLEAN
+  nullable: true
+- name: is_enriched_destination
+  spark_type: BOOLEAN
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true

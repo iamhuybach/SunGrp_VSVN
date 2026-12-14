@@ -1,0 +1,22 @@
+source_group: partner
+order: 22
+source_table: order_item_hotels
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_order_item_hotels
+key: order_id
+columns:
+- order_id
+- order_ref_id
+- check_in_date
+- checkout_date
+- number_of_room
+- hotel_id
+- pnr
+- room_type_id
+- rate_plan_id
+- raw_data
+- src_created_at
+- src_updated_at
+toast_columns:
+- raw_data

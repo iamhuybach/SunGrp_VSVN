@@ -1,0 +1,33 @@
+table: ctrl_mng_migration_history
+fq: lh_vv_ctrl.dbo.ctrl_mng_migration_history
+layer: ctrl
+lakehouse: lh_vv_ctrl
+schema: dbo
+order: 100
+managed_by: vsvn_migrations
+partition_by: []
+comment: Immutable versioned migration execution ledger replacing NB_CREATE_DDL ad-hoc
+  cells.
+tblproperties: null
+columns:
+- name: migration_id
+  spark_type: STRING
+  nullable: false
+- name: checksum_sha256
+  spark_type: STRING
+  nullable: false
+- name: status
+  spark_type: STRING
+  nullable: false
+- name: exec_id
+  spark_type: STRING
+  nullable: false
+- name: applied_at
+  spark_type: TIMESTAMP
+  nullable: false
+- name: duration_ms
+  spark_type: BIGINT
+  nullable: true
+- name: summary_json
+  spark_type: STRING
+  nullable: true

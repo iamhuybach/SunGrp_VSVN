@@ -1,0 +1,20 @@
+source_group: partner
+order: 7
+source_table: product_variants
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_product_variants
+key: id
+columns:
+- id
+- product_id
+- status
+- external_id
+- attributes
+- raw_sync_data
+- src_created_at
+- src_updated_at
+- deleted_at
+toast_columns:
+- attributes
+- raw_sync_data

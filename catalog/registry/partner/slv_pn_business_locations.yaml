@@ -1,0 +1,24 @@
+source_group: partner
+order: 14
+source_table: business_locations
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_business_locations
+key: id
+columns:
+- id
+- name
+- type
+- address
+- direction_note
+- partner_id
+- business_scenario
+- src_created_at
+- last_updated_at
+- last_updated_by
+- metadata
+- created_by
+toast_columns:
+- address
+- direction_note
+- metadata

@@ -1,0 +1,22 @@
+source_group: cms
+order: 3
+source_table: $
+target_schema: lh_vv_silver.dbo
+target_table: slv_cms_news
+key:
+- document_id
+- locale
+columns:
+- document_id
+- locale
+- id
+- slug
+- cms_created_at
+- cms_updated_at
+- cms_published_at
+- title
+- sapo
+- is_featured
+- block_content_json
+- seo_json
+- news_category_json

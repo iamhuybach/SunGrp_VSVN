@@ -1,0 +1,68 @@
+table: ctrl_cdc_state
+fq: lh_vv_ctrl.dbo.ctrl_cdc_state
+layer: ctrl
+lakehouse: lh_vv_ctrl
+schema: dbo
+order: 6
+partition_by:
+- src_tbl
+comment: State CDC theo entity - đảm bảo chạy lại không áp dụng event cũ
+tblproperties: null
+columns:
+- name: trg_schema
+  spark_type: STRING
+  nullable: true
+  description: Schema bảng đích (khoá)
+- name: trg_tbl
+  spark_type: STRING
+  nullable: true
+  description: Bảng đích (khoá)
+- name: entity_key
+  spark_type: STRING
+  nullable: true
+  description: 'Giá trị khoá; khoá ghép nối bằng | (khoá). 3rd-party: poi_id cho mọi
+    bảng'
+- name: src_schema
+  spark_type: STRING
+  nullable: true
+  description: Schema bảng nguồn raw
+- name: src_tbl
+  spark_type: STRING
+  nullable: true
+  description: Bảng nguồn raw
+- name: src_object
+  spark_type: STRING
+  nullable: true
+  description: Bảng trong Debezium source.table
+- name: cdc_op
+  spark_type: STRING
+  nullable: true
+  description: 'Op của event mới nhất: c | r | u | d'
+- name: cdc_ts_ms
+  spark_type: BIGINT
+  nullable: true
+  description: 'source.ts_ms của event mới nhất (3rd-party: crawled_at tính ms)'
+- name: cdc_lsn
+  spark_type: BIGINT
+  nullable: true
+  description: source.lsn của event mới nhất
+- name: raw_ingested_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: 'EventProcessedUtcTime của event mới nhất (3rd-party: crawled_at)'
+- name: is_deleted
+  spark_type: BOOLEAN
+  nullable: true
+  description: Entity đang ở trạng thái xoá mềm
+- name: src_version
+  spark_type: BIGINT
+  nullable: true
+  description: Delta version raw của lần áp dụng
+- name: last_run_id
+  spark_type: STRING
+  nullable: true
+  description: run_id lần cập nhật gần nhất
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Thời điểm cập nhật state (UTC)

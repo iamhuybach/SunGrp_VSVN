@@ -8,7 +8,7 @@ date: 2026-12-14
 # ADR-0008: Zero-Prose Pointer-Only Code Policy
 
 ## Decision
-- Newly authored Python (`tools/**`, `platform/**`) and Java code bans prose comments describing behavior, changelog comments (`[SỬA dd/mm]`, `[THÊM ...]`), commented-out code, and redundant docstrings.
+- Newly authored Python (`tools/**`, `lakehouse/**`) and Java code bans prose comments describing behavior, changelog comments (`[SỬA dd/mm]`, `[THÊM ...]`), commented-out code, and redundant docstrings.
 - Encode business intent via explicit function/constant names and executable regression tests.
 - Permitted exceptions (machine-verified):
   1. Whitelisted tooling directives (`# noqa: ...`, `# type: ignore[...]`, `# pylint: ...`, `# %%`, `@SuppressWarnings`).

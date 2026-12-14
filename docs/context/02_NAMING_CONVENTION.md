@@ -48,7 +48,9 @@ Quy tắc:
 
 Notebook cũ (không đổi tên): `NB_00_POI_PIPELINE_ORCHESTRATOR`, `NB_10…NB_60` (3P cũ), `1. parsing_bronze_partner`, `2.1 transform_partner_to_gold_poi_master`, `2.2 nb_cms_transform`, `3.1 …`, `4. …`, `5. nb_prepare_product_for_ingestion`, `6. …`.
 
-### 2.1 Hai notebook DDL: dựng môi trường trống và patch
+### 2.1 Hai notebook DDL: dựng môi trường trống và patch (Chuyển đổi sang Declarative `catalog/`)
+
+> **Kiến trúc mới (từ 14/12/2026):** Nguồn sự thật DDL & cấu hình `ctrl_*` chuyển sang file khai báo theo từng bảng/luồng trong `catalog/` (`catalog/tables/`, `catalog/registry/`, `catalog/pipelines/`). Lệnh `python -X utf8 -m tools.vsvn build-fabric` biên dịch ra `dist/fabric/notebooks/NB_APPLY_CATALOG.ipynb` (reconciler idempotent dùng cho cả môi trường trống lẫn môi trường đang chạy) và `NB_MIGRATE_RUNNER.ipynb` (chạy các migration bất biến 1-file/1-thay-đổi trong `lakehouse/migrations/`). Không mở thêm cell patch mới vào `NB_CREATE_DDL.ipynb`; bảng dưới đây chỉ còn giá trị tham chiếu trong giai đoạn chuyển tiếp.
 
 | Notebook | Chứa gì | Chạy ở đâu |
 |---|---|---|

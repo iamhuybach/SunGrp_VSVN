@@ -1,0 +1,125 @@
+table: gld_srv_poi_multi_lang
+fq: lh_vv_gold.dbo.gld_srv_poi_multi_lang
+layer: gold
+lakehouse: lh_vv_gold
+schema: dbo
+order: 14
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: poi_name
+  spark_type: STRING
+  nullable: true
+- name: source_name
+  spark_type: STRING
+  nullable: true
+- name: time_to_spend
+  spark_type: STRING
+  nullable: true
+- name: best_time
+  spark_type: STRING
+  nullable: true
+- name: cost
+  spark_type: STRING
+  nullable: true
+- name: description
+  spark_type: STRING
+  nullable: true
+- name: experience
+  spark_type: STRING
+  nullable: true
+- name: story
+  spark_type: STRING
+  nullable: true
+- name: local_tips
+  spark_type: STRING
+  nullable: true
+- name: review_summary
+  spark_type: STRING
+  nullable: true
+- name: business_sector_label
+  spark_type: STRING
+  nullable: true
+- name: business_category_label
+  spark_type: STRING
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: load_origin
+  spark_type: STRING
+  nullable: true
+postgres_serving:
+  enabled: true
+  schema: apps
+  table: srv_poi_multi_lang
+  primary_key:
+  - poi_id
+  - lang
+  columns:
+  - name: poi_id
+    pg_type: text
+    nullable: false
+  - name: lang
+    pg_type: text
+    nullable: false
+  - name: poi_name
+    pg_type: text
+    nullable: true
+  - name: source_name
+    pg_type: text
+    nullable: true
+  - name: time_to_spend
+    pg_type: text
+    nullable: true
+  - name: best_time
+    pg_type: text
+    nullable: true
+  - name: cost
+    pg_type: text
+    nullable: true
+  - name: description
+    pg_type: text
+    nullable: true
+  - name: experience
+    pg_type: text
+    nullable: true
+  - name: business_sector_label
+    pg_type: text
+    nullable: true
+  - name: business_category_label
+    pg_type: text
+    nullable: true
+  - name: row_hash
+    pg_type: text
+    nullable: true
+  - name: created_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: updated_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: deleted_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: ingestion_ts
+    pg_type: timestamp without time zone
+    nullable: true
+  indexes: []

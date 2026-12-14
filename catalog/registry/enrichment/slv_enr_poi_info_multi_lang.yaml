@@ -1,0 +1,21 @@
+source_group: enrichment
+order: 1
+source_table: $
+source_schema: null
+target_schema: lh_vv_silver.dbo
+target_table: slv_enr_poi_info_multi_lang
+key:
+- poi_id
+- lang
+columns:
+- poi_id
+- lang
+- time_to_spend
+- best_time
+- cost
+- description
+- experience
+- source_name
+- translated_at
+- poi_name
+- review_summary

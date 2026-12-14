@@ -1,0 +1,46 @@
+table: slv_pm_amenity_map_source
+fq: lh_vv_silver.dbo.slv_pm_amenity_map_source
+layer: silver
+lakehouse: lh_vv_silver
+schema: dbo
+order: 26
+partition_by: []
+comment: null
+tblproperties: null
+columns:
+- name: enum_map_id
+  spark_type: STRING
+  nullable: true
+- name: source
+  spark_type: STRING
+  nullable: true
+- name: map_type
+  spark_type: STRING
+  nullable: true
+- name: enum_map_value
+  spark_type: STRING
+  nullable: true
+- name: enum_group_code
+  spark_type: STRING
+  nullable: true
+- name: enum_code
+  spark_type: STRING
+  nullable: true
+- name: is_active
+  spark_type: BOOLEAN
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: _loaded_at
+  spark_type: STRING
+  nullable: true
+- name: _pipeline_run_id
+  spark_type: STRING
+  nullable: true
+- name: _watermark_from
+  spark_type: STRING
+  nullable: true

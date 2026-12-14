@@ -1,0 +1,52 @@
+table: ctrl_mng_pipeline_config
+fq: lh_vv_ctrl.dbo.ctrl_mng_pipeline_config
+layer: ctrl
+lakehouse: lh_vv_ctrl
+schema: dbo
+order: 1
+partition_by: []
+comment: null
+tblproperties: null
+columns:
+- name: id
+  spark_type: BIGINT
+  nullable: true
+- name: pl_name
+  spark_type: STRING
+  nullable: true
+- name: src_schema
+  spark_type: STRING
+  nullable: true
+- name: src_tbl
+  spark_type: STRING
+  nullable: true
+- name: trg_schema
+  spark_type: STRING
+  nullable: true
+- name: trg_tbl
+  spark_type: STRING
+  nullable: true
+- name: is_active
+  spark_type: INT
+  nullable: true
+- name: priority
+  spark_type: INT
+  nullable: true
+- name: load_mode
+  spark_type: STRING
+  nullable: true
+  description: CDC (Debezium, partner) | DOC | DOC_ARRAY | LANG | LANG_ARRAY (snapshot,
+    3rd-party). NULL = CDC
+- name: align_path
+  spark_type: STRING
+  nullable: true
+  description: 'DOC_ARRAY / LANG_ARRAY: mảng tính từ gốc payload ghép theo vị trí,
+    đọc bằng json_path _align.<trường>'
+- name: dedup_order
+  spark_type: STRING
+  nullable: true
+  description: 'Snapshot: chọn 1 dòng khi 1 tài liệu có nhiều dòng cùng khoá, vd is_original
+    DESC, created_at DESC'
+- name: nb_name
+  spark_type: STRING
+  nullable: true

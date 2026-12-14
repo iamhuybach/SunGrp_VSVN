@@ -1,0 +1,15 @@
+source_group: partner
+order: 18
+source_table: business_service_poi_link
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_business_service_poi_link
+key: id
+columns:
+- id
+- business_service_id
+- poi_id
+- src_created_at
+- src_updated_at
+- lang
+toast_columns: []

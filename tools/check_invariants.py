@@ -92,7 +92,7 @@ def check_inv_001_gold_isolation(repo_root: Path) -> list[Finding]:
     if nb_dir.is_dir():
         targets.extend(sorted(nb_dir.glob("NB_GLD_*.ipynb")))
         targets.extend(sorted(nb_dir.glob("NB_ENR_*.ipynb")))
-    gold_nodes = repo_root / "platform" / "nodes" / "gold"
+    gold_nodes = repo_root / "lakehouse" / "nodes" / "gold"
     if gold_nodes.is_dir():
         targets.extend(sorted(gold_nodes.rglob("*.py")))
 
@@ -120,7 +120,7 @@ def check_inv_002_canonical_poi_id(repo_root: Path) -> list[Finding]:
     findings: list[Finding] = []
     scan_roots = [
         repo_root / "tools",
-        repo_root / "platform",
+        repo_root / "lakehouse",
         repo_root / "services" / "data-serving-service" / "src" / "main",
     ]
     self_path = (repo_root / "tools" / "check_invariants.py").resolve()
@@ -261,7 +261,7 @@ def check_inv_006_zero_prose_comments(
     adr_statuses = _load_adr_statuses(repo_root)
     roots = list(python_roots) if python_roots is not None else [
         repo_root / "tools",
-        repo_root / "platform",
+        repo_root / "lakehouse",
     ]
     for base in roots:
         if not base.is_dir():
@@ -318,8 +318,8 @@ def check_inv_007_no_delta_command_subquery(repo_root: Path) -> list[Finding]:
     targets: list[Path] = []
     if (repo_root / "notebooks").is_dir():
         targets.extend(sorted((repo_root / "notebooks").glob("*.ipynb")))
-    if (repo_root / "platform").is_dir():
-        targets.extend(sorted((repo_root / "platform").rglob("*.py")))
+    if (repo_root / "lakehouse").is_dir():
+        targets.extend(sorted((repo_root / "lakehouse").rglob("*.py")))
     for path in targets:
         rel = path.relative_to(repo_root).as_posix()
         text = _notebook_code_text(path) if path.suffix == ".ipynb" else path.read_text(encoding="utf-8", errors="ignore")

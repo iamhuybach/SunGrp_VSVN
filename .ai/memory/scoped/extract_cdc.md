@@ -3,8 +3,8 @@ domain: extract_cdc
 globs:
   - "notebooks/NB_EXTRACT_*.ipynb"
   - "notebooks/NB_LIB_EXTRACT_RAWDATA.ipynb"
-  - "platform/nodes/extract/**"
-  - "platform/vsvn_core/extract/**"
+  - "lakehouse/nodes/extract/**"
+  - "lakehouse/vsvn_core/extract/**"
   - "catalog/registry/**"
 ---
 - Order enrichment/CDC state strictly by monotonic `version` (with `EventProcessedUtcTime, event_id` tie-breakers), never wall-clock time alone, or late higher-version events get permanently dropped.

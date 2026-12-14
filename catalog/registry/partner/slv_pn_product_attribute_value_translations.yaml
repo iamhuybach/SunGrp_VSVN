@@ -1,0 +1,13 @@
+source_group: partner
+order: 6
+source_table: product_attribute_value_translations
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_product_attribute_value_translations
+key: id
+columns:
+- id
+- attribute_id
+- locale
+- name
+toast_columns: []

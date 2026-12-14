@@ -4,7 +4,7 @@ globs:
   - "notebooks/NB_CREATE_DDL.ipynb"
   - "notebooks/NB_SETUP_*.ipynb"
   - "catalog/**"
-  - "platform/migrations/**"
+  - "lakehouse/migrations/**"
   - "pipelines/**"
 ---
 - Never mask the original exception inside a lock-release `finally` block, and always re-verify lock lease ownership after long CTAS/count steps before committing manifests.

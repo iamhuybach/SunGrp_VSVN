@@ -1,0 +1,18 @@
+source_group: partner
+order: 3
+source_table: product_attributes
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_product_attributes
+key: id
+columns:
+- id
+- external_id
+- code
+- status
+- product_category_scope
+- raw_sync_data
+- src_created_at
+- src_updated_at
+toast_columns:
+- raw_sync_data

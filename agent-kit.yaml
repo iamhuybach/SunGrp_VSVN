@@ -9,9 +9,9 @@ project:
     - Ingestion flows Event Hub -> Eventstream -> Bronze; Spark SQL/PySpark notebooks transform; Fabric Data Pipeline (`PL_VV_TRANS_SLV_TO_ENR_15M`, 10-15m cadence, 30-60m SLA) orchestrates.
     - Gold exposes serving projections only and never reads another Gold table; shared canonical entities and reusable rules belong in Silver (`slv_pn_` partner, `slv_3p_` third-party, `gld_` gold).
     - Canonical POI identifier is `poi_id` (never `poi_uid`, never includes language): third-party `uuid_format(md5(concat(source_name, source_id)))`, partner `uuid_format(md5(concat(id, 'partner')))`.
-    - DDL notebook discipline follows `docs/context/02_NAMING_CONVENTION.md` §2-§2.1 (`NB_SETUP_INITIAL_DDL` vs `NB_CREATE_DDL`) and pipeline `FL_00` pre-check contracts; `ctrl_*` changes require `docs/context/CTRL_TABLES_CONTEXT.md` or verified DEV evidence.
+    - DDL & schema SSoT lives in per-entity `catalog/` YAML compiled into `dist/fabric/notebooks/NB_APPLY_CATALOG.ipynb` and `services/data-serving-service/db/generated/srv_poi_tables.pg.sql` (`tools/vsvn`); stateful/non-additive changes use immutable files under `lakehouse/migrations/` (`NB_MIGRATE_RUNNER`), superseding dual-write edits to legacy `NB_SETUP_INITIAL_DDL` / `NB_CREATE_DDL`.
     - Serving API `services/data-serving-service/` reads only PostgreSQL `apps.srv_poi_*` derived from `lh_vv_gold.dbo.gld_srv_poi_*` (`sql/postgres/gld_srv_serve.pg.sql`, no Flyway).
-    - Code-First Verification (ADR-0008): never infer code behavior from comments or doc titles; new code in `tools/**` and `platform/**` bans prose/changelog comments and allows only CI-verified `# ADR-XXXX` / `# INV-XXX` pointers and tool directives.
+    - Code-First Verification (ADR-0008): never infer code behavior from comments or doc titles; new code in `tools/**` and `lakehouse/**` bans prose/changelog comments and allows only CI-verified `# ADR-XXXX` / `# INV-XXX` pointers and tool directives.
     - Durable architectural decisions live in `knowledge/adr/`; archived tasks and legacy notebooks are retrieved read-only via `python -m tools.vsvn archive <list|search|show>`.
 
 packs:
@@ -92,12 +92,12 @@ verify:
     python_ruff:
       enabled: true
       kind: command
-      globs: ["tools/**/*.py", "tests/**/*.py", "scripts/**/*.py", "platform/**/*.py"]
+      globs: ["tools/**/*.py", "tests/**/*.py", "scripts/**/*.py", "lakehouse/**/*.py"]
       command: ["{python}", "-X", "utf8", "-m", "ruff", "check", "{files}"]
     python_pytest:
       enabled: true
       kind: command
-      globs: ["tools/**/*.py", "tests/**/*.py", "scripts/**/*.py", "platform/**/*.py", "notebooks/**/*.ipynb", "sql/**/*.sql", "docs/context/api-mapping/**/*.md"]
+      globs: ["tools/**/*.py", "tests/**/*.py", "scripts/**/*.py", "lakehouse/**/*.py", "catalog/**/*.yaml", "notebooks/**/*.ipynb", "sql/**/*.sql", "docs/context/api-mapping/**/*.md"]
       command: ["{python}", "-X", "utf8", "-m", "pytest", "-q"]
       required_files: ["tests"]
     sqlfluff_lint:
@@ -111,6 +111,18 @@ verify:
       globs: ["**/*"]
       command: ["{python}", "-X", "utf8", "-m", "tools.vsvn", "check-invariants"]
       required_files: ["tools/check_invariants.py"]
+    catalog_pg_drift:
+      enabled: true
+      kind: command
+      globs: ["catalog/**/*.yaml", "services/data-serving-service/db/generated/**/*.sql", "tools/gen_postgres_ddl.py"]
+      command: ["{python}", "-X", "utf8", "-m", "tools.vsvn", "gen-pg-ddl", "--check"]
+      required_files: ["catalog"]
+    catalog_docs_drift:
+      enabled: true
+      kind: command
+      globs: ["catalog/**/*.yaml", "knowledge/adr/**/*.md", "knowledge/generated/**/*.md", "tools/gen_docs.py"]
+      command: ["{python}", "-X", "utf8", "-m", "tools.vsvn", "gen-docs", "--check"]
+      required_files: ["catalog"]
     java_maven:
       enabled: true
       kind: command

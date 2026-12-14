@@ -5,10 +5,10 @@ globs:
   - "notebooks/NB_ENR_*.ipynb"
   - "notebooks/NB_GLD_*.ipynb"
   - "notebooks/NB_LIB_TRANSFORM_SLV_GLD.ipynb"
-  - "platform/nodes/silver/**"
-  - "platform/nodes/enrich/**"
-  - "platform/nodes/gold/**"
-  - "platform/vsvn_core/transform/**"
+  - "lakehouse/nodes/silver/**"
+  - "lakehouse/nodes/enrich/**"
+  - "lakehouse/nodes/gold/**"
+  - "lakehouse/vsvn_core/transform/**"
 ---
 - In Delta `MERGE ON`, use null-safe equality (`<=>`) whenever any key component may be NULL; plain `=` inserts duplicate rows on every rerun.
 - Multi-column `countDistinct(a, b)` in Spark silently drops tuples containing NULL; coalesce sentinels or group-by count when validating composite keys.

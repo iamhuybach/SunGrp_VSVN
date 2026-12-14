@@ -1,0 +1,44 @@
+table: gld_enr_poi_review
+fq: lh_vv_gold.enr.gld_enr_poi_review
+layer: gold
+lakehouse: lh_vv_gold
+schema: enr
+order: 9
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: review_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: rating
+  spark_type: DECIMAL(3,1)
+  nullable: true
+- name: review_text
+  spark_type: STRING
+  nullable: true
+- name: review_date
+  spark_type: TIMESTAMP
+  nullable: true
+- name: review_updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: is_enriched_multi_lang
+  spark_type: BOOLEAN
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true

@@ -1,0 +1,29 @@
+source_group: partner
+order: 11
+source_table: product_post_translations
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_product_post_translations
+key: id
+columns:
+- id
+- product_post_id
+- locale
+- title
+- short_description
+- tags
+- filter_tags
+- ai_tags
+- faqs
+- sections
+- meta_title
+- meta_description
+- slug
+- src_created_at
+- src_updated_at
+toast_columns:
+- tags
+- filter_tags
+- ai_tags
+- faqs
+- sections

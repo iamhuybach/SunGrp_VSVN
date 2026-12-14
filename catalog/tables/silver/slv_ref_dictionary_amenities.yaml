@@ -1,0 +1,68 @@
+table: slv_ref_dictionary_amenities
+fq: lh_vv_silver.dbo.slv_ref_dictionary_amenities
+layer: silver
+lakehouse: lh_vv_silver
+schema: dbo
+order: 28
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: source_name
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: map_type
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: enum_map_value
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: enum_group_code
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: enum_code
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: lang
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: is_category
+  spark_type: BOOLEAN NOT NULL
+  nullable: false
+- name: business_sector_code
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: business_sector
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: category_group_code
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: category_group
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: amenity_group
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: enum_label
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: enum_map_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: amenity_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true

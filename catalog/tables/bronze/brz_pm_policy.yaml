@@ -1,0 +1,73 @@
+table: brz_pm_policy
+fq: lh_vv_bronze.dbo.brz_pm_policy
+layer: bronze
+lakehouse: lh_vv_bronze
+schema: dbo
+order: 24
+partition_by: []
+comment: null
+tblproperties: null
+columns:
+- name: policy_id
+  spark_type: STRING
+  nullable: true
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: business_sector_code
+  spark_type: STRING
+  nullable: true
+- name: business_sector
+  spark_type: STRING
+  nullable: true
+- name: category_group_code
+  spark_type: STRING
+  nullable: true
+- name: category_group
+  spark_type: STRING
+  nullable: true
+- name: policy_group_code
+  spark_type: STRING
+  nullable: true
+- name: policy_group
+  spark_type: STRING
+  nullable: true
+- name: group_policy_code
+  spark_type: STRING
+  nullable: true
+- name: group_policy
+  spark_type: STRING
+  nullable: true
+- name: policy_code
+  spark_type: STRING
+  nullable: true
+- name: policy
+  spark_type: STRING
+  nullable: true
+- name: enum
+  spark_type: STRING
+  nullable: true
+- name: sort_order
+  spark_type: INT
+  nullable: true
+- name: policy_hash
+  spark_type: STRING
+  nullable: true
+- name: is_active
+  spark_type: BOOLEAN
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: _loaded_at
+  spark_type: STRING
+  nullable: true
+- name: _pipeline_run_id
+  spark_type: STRING
+  nullable: true
+- name: _watermark_from
+  spark_type: STRING
+  nullable: true

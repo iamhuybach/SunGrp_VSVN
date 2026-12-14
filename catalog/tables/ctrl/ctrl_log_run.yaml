@@ -1,0 +1,141 @@
+table: ctrl_log_run
+fq: lh_vv_ctrl.dbo.ctrl_log_run
+layer: ctrl
+lakehouse: lh_vv_ctrl
+schema: dbo
+order: 4
+partition_by: []
+comment: Log mỗi lần chạy notebook extract CDC
+tblproperties: null
+columns:
+- name: exec_id
+  spark_type: STRING
+  nullable: true
+  description: ID mỗi lần notebook chạy (uuid) - khoá
+- name: run_id
+  spark_type: STRING
+  nullable: true
+  description: 'RunId của pipeline (chạy tay: = exec_id)'
+- name: pl_name
+  spark_type: STRING
+  nullable: true
+  description: Pipeline, khớp ctrl_mng_pipeline_config.pl_name
+- name: nb_name
+  spark_type: STRING
+  nullable: true
+  description: Notebook thực thi
+- name: src_schema
+  spark_type: STRING
+  nullable: true
+  description: Schema bảng nguồn raw, vd lh_vv_bronze.dbo
+- name: src_tbl
+  spark_type: STRING
+  nullable: true
+  description: Bảng nguồn raw, vd partner_raw_data
+- name: watermark_id
+  spark_type: STRING
+  nullable: true
+  description: Khớp ctrl_mng_watermark.watermark_id
+- name: run_mode
+  spark_type: STRING
+  nullable: true
+  description: INCREMENTAL | FULL_RELOAD | DRY_RUN
+- name: table_filter
+  spark_type: STRING
+  nullable: true
+  description: Danh sách trg_tbl khi chạy lại một phần, NULL = tất cả
+- name: src_version_from
+  spark_type: BIGINT
+  nullable: true
+  description: last_src_version trước khi chạy
+- name: src_version_to
+  spark_type: BIGINT
+  nullable: true
+  description: Delta version snapshot đã đọc
+- name: watermark_from
+  spark_type: TIMESTAMP
+  nullable: true
+  description: watermark_value trước khi chạy
+- name: watermark_to
+  spark_type: TIMESTAMP
+  nullable: true
+  description: 'Max watermark_column của phần đã đọc (partner: EventProcessedUtcTime,
+    3rd-party: crawled_at)'
+- name: overlap_minutes
+  spark_type: INT
+  nullable: true
+  description: Số phút đọc lùi so với watermark_from
+- name: read_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event đọc được
+- name: valid_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event hợp lệ đưa vào xử lý
+- name: ignored_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event bỏ qua (bảng chưa cấu hình, tombstone, truncate...)
+- name: rejected_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event lỗi ghi vào ctrl_cdc_reject
+- name: ignored_detail
+  spark_type: STRING
+  nullable: true
+  description: JSON số event bỏ qua theo src_object/lý do
+- name: tbl_total_count
+  spark_type: INT
+  nullable: true
+  description: Số bảng đích trong phạm vi chạy
+- name: tbl_success_count
+  spark_type: INT
+  nullable: true
+  description: Số bảng SUCCESS
+- name: tbl_failed_count
+  spark_type: INT
+  nullable: true
+  description: Số bảng FAILED
+- name: tbl_no_data_count
+  spark_type: INT
+  nullable: true
+  description: Số bảng không có event
+- name: status
+  spark_type: STRING
+  nullable: true
+  description: RUNNING | SUCCESS | PARTIAL_FAILED | FAILED | NO_DATA | SKIPPED_CONCURRENT
+    | ABANDONED
+- name: started_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Bắt đầu (UTC)
+- name: ended_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Kết thúc (UTC)
+- name: duration_ms
+  spark_type: BIGINT
+  nullable: true
+  description: Thời gian chạy (ms)
+- name: run_params
+  spark_type: STRING
+  nullable: true
+  description: JSON tham số notebook
+- name: error_message
+  spark_type: STRING
+  nullable: true
+  description: Lỗi tổng (tóm tắt)
+- name: read_mode
+  spark_type: STRING
+  nullable: true
+  description: 'Cách đọc raw: VERSION | FULL'
+- name: read_note
+  spark_type: STRING
+  nullable: true
+  description: 'Chi tiết cách đọc: khoảng version, số file, lý do đọc FULL'
+- name: output_versions_json
+  spark_type: STRING
+  nullable: true
+  description: 'NB_00: version các bảng pl sở hữu khi run SUCCESS / NO_DATA (lát cắt
+    cho luồng khác)'

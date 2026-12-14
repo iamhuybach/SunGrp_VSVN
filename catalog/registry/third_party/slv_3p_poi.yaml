@@ -1,0 +1,16 @@
+source_group: third_party
+order: 1
+source_table: $
+target_schema: lh_vv_silver.dbo
+target_table: slv_3p_poi
+key: poi_id
+columns:
+- poi_id
+- source_name
+- source_id
+- language_code
+- poi_name
+- poi_name_normalized
+- types_json
+- operating_status
+- primary_type

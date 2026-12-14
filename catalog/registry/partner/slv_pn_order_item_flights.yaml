@@ -1,0 +1,33 @@
+source_group: partner
+order: 23
+source_table: order_item_flights
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_order_item_flights
+key: order_id
+columns:
+- order_id
+- order_ref_id
+- provider
+- pnr
+- booking_id
+- segment_id
+- carrier_code
+- carrier_name
+- departure
+- departure_time
+- departure_terminal
+- arrival
+- arrival_time
+- arrival_terminal
+- flight_number
+- booking_class
+- aircraft
+- fare_basis_code
+- fare_basis_detail
+- raw_data
+- src_created_at
+- src_updated_at
+toast_columns:
+- fare_basis_detail
+- raw_data

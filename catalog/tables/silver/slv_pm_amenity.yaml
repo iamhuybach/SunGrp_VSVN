@@ -1,0 +1,61 @@
+table: slv_pm_amenity
+fq: lh_vv_silver.dbo.slv_pm_amenity
+layer: silver
+lakehouse: lh_vv_silver
+schema: dbo
+order: 25
+partition_by: []
+comment: null
+tblproperties: null
+columns:
+- name: amenity_id
+  spark_type: STRING
+  nullable: true
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: business_sector_code
+  spark_type: STRING
+  nullable: true
+- name: business_sector
+  spark_type: STRING
+  nullable: true
+- name: category_group_code
+  spark_type: STRING
+  nullable: true
+- name: category_group
+  spark_type: STRING
+  nullable: true
+- name: enum_group_code
+  spark_type: STRING
+  nullable: true
+- name: amenity_group
+  spark_type: STRING
+  nullable: true
+- name: enum_code
+  spark_type: STRING
+  nullable: true
+- name: enum_label
+  spark_type: STRING
+  nullable: true
+- name: amenity_hash
+  spark_type: STRING
+  nullable: true
+- name: is_active
+  spark_type: BOOLEAN
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: _loaded_at
+  spark_type: STRING
+  nullable: true
+- name: _pipeline_run_id
+  spark_type: STRING
+  nullable: true
+- name: _watermark_from
+  spark_type: STRING
+  nullable: true

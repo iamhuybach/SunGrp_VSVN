@@ -1,0 +1,114 @@
+table: ctrl_cdc_reject
+fq: lh_vv_ctrl.dbo.ctrl_cdc_reject
+layer: ctrl
+lakehouse: lh_vv_ctrl
+schema: dbo
+order: 7
+partition_by:
+- src_tbl
+comment: Event CDC lỗi, không áp dụng được vào bảng đích
+tblproperties: null
+columns:
+- name: event_hash
+  spark_type: STRING
+  nullable: true
+  description: 'Partner: sha2(concat_ws U+0001, coalesce source, op, before, after).
+    3rd-party: hash riêng của tài liệu hoặc phần tử'
+- name: pl_name
+  spark_type: STRING
+  nullable: true
+  description: Pipeline
+- name: src_schema
+  spark_type: STRING
+  nullable: true
+  description: Schema bảng nguồn raw
+- name: src_tbl
+  spark_type: STRING
+  nullable: true
+  description: Bảng nguồn raw
+- name: src_object
+  spark_type: STRING
+  nullable: true
+  description: Bảng trong Debezium source.table
+- name: src_db
+  spark_type: STRING
+  nullable: true
+  description: 'Database trong Debezium source.db (3rd-party: source_name)'
+- name: trg_schema
+  spark_type: STRING
+  nullable: true
+  description: Schema bảng đích (nếu xác định được)
+- name: trg_tbl
+  spark_type: STRING
+  nullable: true
+  description: Bảng đích (nếu xác định được)
+- name: cdc_op
+  spark_type: STRING
+  nullable: true
+  description: Op của event
+- name: entity_key
+  spark_type: STRING
+  nullable: true
+  description: Khoá entity (có thể NULL nếu lỗi thiếu khoá)
+- name: cdc_ts_ms
+  spark_type: BIGINT
+  nullable: true
+  description: source.ts_ms
+- name: cdc_lsn
+  spark_type: BIGINT
+  nullable: true
+  description: source.lsn
+- name: raw_ingested_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: EventProcessedUtcTime
+- name: reject_reason
+  spark_type: STRING
+  nullable: true
+  description: MISSING_ENTITY_KEY | MISSING_EVENT_ORDER | MISSING_RAW_CURSOR | INVALID_PAYLOAD
+- name: reject_detail
+  spark_type: STRING
+  nullable: true
+  description: Mô tả chi tiết
+- name: before_payload
+  spark_type: STRING
+  nullable: true
+  description: Giá trị before gốc
+- name: after_payload
+  spark_type: STRING
+  nullable: true
+  description: 'Giá trị after gốc (3rd-party: normalized_payload, hoặc phần tử lỗi
+    của 1 bảng)'
+- name: source_payload
+  spark_type: STRING
+  nullable: true
+  description: 'Giá trị source gốc (3rd-party: JSON event_id, source_name, source_id,
+    language_code, crawled_at)'
+- name: first_run_id
+  spark_type: STRING
+  nullable: true
+  description: run_id lần đầu phát hiện
+- name: last_run_id
+  spark_type: STRING
+  nullable: true
+  description: run_id lần gần nhất phát hiện
+- name: reject_count
+  spark_type: INT
+  nullable: true
+  description: Số lần bị đọc lại và reject
+- name: first_rejected_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Lần đầu reject (UTC)
+- name: last_rejected_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Lần gần nhất reject (UTC)
+- name: is_resolved
+  spark_type: BOOLEAN
+  nullable: true
+  description: Đã xử lý xong (đánh dấu tay hoặc khi nạp lại)
+- name: resolved_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Thời điểm đánh dấu đã xử lý

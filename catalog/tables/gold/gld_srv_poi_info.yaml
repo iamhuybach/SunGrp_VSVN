@@ -1,0 +1,253 @@
+table: gld_srv_poi_info
+fq: lh_vv_gold.dbo.gld_srv_poi_info
+layer: gold
+lakehouse: lh_vv_gold
+schema: dbo
+order: 15
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: poi_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: poi_name
+  spark_type: STRING
+  nullable: true
+- name: source_name
+  spark_type: STRING
+  nullable: true
+- name: business_sector
+  spark_type: STRING
+  nullable: true
+- name: business_category
+  spark_type: STRING
+  nullable: true
+- name: subcategory_tags
+  spark_type: STRING
+  nullable: true
+- name: destination_id
+  spark_type: STRING
+  nullable: true
+- name: destination_name
+  spark_type: STRING
+  nullable: true
+- name: full_address
+  spark_type: STRING
+  nullable: true
+- name: old_address
+  spark_type: STRING
+  nullable: true
+- name: street
+  spark_type: STRING
+  nullable: true
+- name: ward
+  spark_type: STRING
+  nullable: true
+- name: district
+  spark_type: STRING
+  nullable: true
+- name: city
+  spark_type: STRING
+  nullable: true
+- name: country_code
+  spark_type: STRING
+  nullable: true
+- name: postal_code
+  spark_type: STRING
+  nullable: true
+- name: lat
+  spark_type: DOUBLE
+  nullable: true
+- name: lng
+  spark_type: DOUBLE
+  nullable: true
+- name: phone
+  spark_type: STRING
+  nullable: true
+- name: email
+  spark_type: STRING
+  nullable: true
+- name: website_url
+  spark_type: STRING
+  nullable: true
+- name: operating_status
+  spark_type: STRING
+  nullable: true
+- name: is_verified
+  spark_type: BOOLEAN
+  nullable: true
+- name: is_recommended
+  spark_type: BOOLEAN
+  nullable: true
+- name: is_bookable
+  spark_type: BOOLEAN
+  nullable: true
+- name: is_active
+  spark_type: BOOLEAN
+  nullable: true
+- name: operating_hours
+  spark_type: STRING
+  nullable: true
+- name: holiday_exceptions
+  spark_type: STRING
+  nullable: true
+- name: rating_overall
+  spark_type: DECIMAL(4,2)
+  nullable: true
+- name: rating_count
+  spark_type: INT
+  nullable: true
+- name: review_count
+  spark_type: INT
+  nullable: true
+- name: price_level
+  spark_type: INT
+  nullable: true
+- name: price_min
+  spark_type: DECIMAL(18,2)
+  nullable: true
+- name: price_max
+  spark_type: DECIMAL(18,2)
+  nullable: true
+- name: cover_id
+  spark_type: STRING
+  nullable: true
+- name: cover_blob_url
+  spark_type: STRING
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: load_origin
+  spark_type: STRING
+  nullable: true
+postgres_serving:
+  enabled: true
+  schema: apps
+  table: srv_poi_info
+  primary_key:
+  - poi_id
+  columns:
+  - name: poi_id
+    pg_type: text
+    nullable: false
+  - name: poi_name
+    pg_type: text
+    nullable: true
+  - name: source_name
+    pg_type: text
+    nullable: true
+  - name: business_sector
+    pg_type: text
+    nullable: true
+  - name: business_category
+    pg_type: text
+    nullable: true
+  - name: subcategory_tags
+    pg_type: text
+    nullable: true
+  - name: destination_id
+    pg_type: text
+    nullable: true
+  - name: destination_name
+    pg_type: text
+    nullable: true
+  - name: full_address
+    pg_type: text
+    nullable: true
+  - name: street
+    pg_type: text
+    nullable: true
+  - name: ward
+    pg_type: text
+    nullable: true
+  - name: district
+    pg_type: text
+    nullable: true
+  - name: city
+    pg_type: text
+    nullable: true
+  - name: country_code
+    pg_type: text
+    nullable: true
+  - name: postal_code
+    pg_type: text
+    nullable: true
+  - name: lat
+    pg_type: double precision
+    nullable: true
+  - name: lng
+    pg_type: double precision
+    nullable: true
+  - name: phone
+    pg_type: text
+    nullable: true
+  - name: email
+    pg_type: text
+    nullable: true
+  - name: website_url
+    pg_type: text
+    nullable: true
+  - name: operating_status
+    pg_type: text
+    nullable: true
+  - name: is_verified
+    pg_type: boolean
+    nullable: true
+  - name: is_recommended
+    pg_type: boolean
+    nullable: true
+  - name: is_bookable
+    pg_type: boolean
+    nullable: true
+  - name: is_active
+    pg_type: boolean
+    nullable: true
+  - name: operating_hours
+    pg_type: text
+    nullable: true
+  - name: holiday_exceptions
+    pg_type: text
+    nullable: true
+  - name: rating_overall
+    pg_type: numeric(4, 2)
+    nullable: true
+  - name: rating_count
+    pg_type: integer
+    nullable: true
+  - name: review_count
+    pg_type: integer
+    nullable: true
+  - name: cover_id
+    pg_type: text
+    nullable: true
+  - name: cover_blob_url
+    pg_type: text
+    nullable: true
+  - name: row_hash
+    pg_type: text
+    nullable: true
+  - name: created_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: updated_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: deleted_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: ingestion_ts
+    pg_type: timestamp without time zone
+    nullable: true
+  indexes: []

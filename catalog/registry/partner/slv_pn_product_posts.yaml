@@ -1,0 +1,34 @@
+source_group: partner
+order: 10
+source_table: product_posts
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_product_posts
+key: id
+columns:
+- id
+- business_service_id
+- created_by
+- updated_by
+- post_code
+- external_id
+- status
+- original_price
+- markup_percent
+- marketing_price
+- thumbnail_url
+- gallery
+- product_list
+- raw_sync_data
+- validity_from
+- validity_to
+- src_created_at
+- src_updated_at
+- deleted_at
+toast_columns:
+- original_price
+- markup_percent
+- marketing_price
+- gallery
+- product_list
+- raw_sync_data

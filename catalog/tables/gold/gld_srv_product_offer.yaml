@@ -1,0 +1,104 @@
+table: gld_srv_product_offer
+fq: lh_vv_gold.dbo.gld_srv_product_offer
+layer: gold
+lakehouse: lh_vv_gold
+schema: dbo
+order: 20
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: product_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: name
+  spark_type: STRING
+  nullable: true
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: product_type
+  spark_type: STRING
+  nullable: true
+- name: is_active
+  spark_type: BOOLEAN
+  nullable: true
+- name: is_bookable
+  spark_type: BOOLEAN
+  nullable: true
+- name: product_line
+  spark_type: STRING
+  nullable: true
+- name: price_level
+  spark_type: INT
+  nullable: true
+- name: original_price
+  spark_type: DOUBLE
+  nullable: true
+- name: marketing_price
+  spark_type: DOUBLE
+  nullable: true
+- name: markup_percent
+  spark_type: DOUBLE
+  nullable: true
+- name: variant_count
+  spark_type: BIGINT
+  nullable: true
+- name: active_variant_count
+  spark_type: BIGINT
+  nullable: true
+- name: variants_json
+  spark_type: STRING
+  nullable: true
+- name: variant_tickets
+  spark_type: STRING
+  nullable: true
+- name: variant_dates
+  spark_type: STRING
+  nullable: true
+- name: variant_hotels
+  spark_type: STRING
+  nullable: true
+- name: variant_age_groups
+  spark_type: STRING
+  nullable: true
+- name: variant_room_types
+  spark_type: STRING
+  nullable: true
+- name: variant_departures
+  spark_type: STRING
+  nullable: true
+- name: variant_statuses
+  spark_type: STRING
+  nullable: true
+- name: product_attributes
+  spark_type: STRING
+  nullable: true
+- name: business_service_id
+  spark_type: STRING
+  nullable: true
+- name: source_id
+  spark_type: STRING
+  nullable: true
+- name: product_post_id
+  spark_type: STRING
+  nullable: true
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: destination_id
+  spark_type: STRING
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true

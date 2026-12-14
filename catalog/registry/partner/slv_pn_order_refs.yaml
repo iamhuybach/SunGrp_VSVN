@@ -1,0 +1,22 @@
+source_group: partner
+order: 20
+source_table: order_refs
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_order_refs
+key: id
+columns:
+- id
+- order_id
+- status
+- total_payment
+- sub_total
+- external_order_id
+- internal_input_object
+- product_type
+- raw_data
+- src_created_at
+- src_updated_at
+toast_columns:
+- internal_input_object
+- raw_data

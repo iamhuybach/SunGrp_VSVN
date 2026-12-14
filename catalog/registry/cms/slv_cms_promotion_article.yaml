@@ -1,0 +1,26 @@
+source_group: cms
+order: 4
+source_table: $
+target_schema: lh_vv_silver.dbo
+target_table: slv_cms_promotion_article
+key:
+- document_id
+- locale
+columns:
+- document_id
+- locale
+- id
+- slug
+- cms_created_at
+- cms_updated_at
+- cms_published_at
+- title
+- short_description
+- voucher_code
+- promotion_start_datetime
+- promotion_end_datetime
+- usage_start_datetime
+- usage_end_datetime
+- content_json
+- terms_json
+- pois_json

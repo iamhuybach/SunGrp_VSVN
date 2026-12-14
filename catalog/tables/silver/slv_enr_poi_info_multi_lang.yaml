@@ -1,0 +1,65 @@
+table: slv_enr_poi_info_multi_lang
+fq: lh_vv_silver.dbo.slv_enr_poi_info_multi_lang
+layer: silver
+lakehouse: lh_vv_silver
+schema: dbo
+order: 11
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: time_to_spend
+  spark_type: STRING
+  nullable: true
+- name: best_time
+  spark_type: STRING
+  nullable: true
+- name: cost
+  spark_type: STRING
+  nullable: true
+- name: description
+  spark_type: STRING
+  nullable: true
+- name: experience
+  spark_type: STRING
+  nullable: true
+- name: source_name
+  spark_type: STRING
+  nullable: true
+- name: translated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: poi_name
+  spark_type: STRING
+  nullable: true
+- name: review_summary
+  spark_type: STRING
+  nullable: true
+- name: _src_version
+  spark_type: BIGINT
+  nullable: true
+- name: _event_processed_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: _event_id
+  spark_type: STRING
+  nullable: true
+- name: _first_seen_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: _last_seen_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true

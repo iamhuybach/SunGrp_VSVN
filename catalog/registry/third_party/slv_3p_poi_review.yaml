@@ -1,0 +1,14 @@
+source_group: third_party
+order: 8
+source_table: reviews
+target_schema: lh_vv_silver.dbo
+target_table: slv_3p_poi_review
+key: review_id
+columns:
+- review_id
+- poi_id
+- author_name
+- rating
+- text
+- time
+- published_at

@@ -1,0 +1,31 @@
+source_group: partner
+order: 16
+source_table: hotel_rate_plans
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_hotel_rate_plans
+key: id
+columns:
+- id
+- business_service_id
+- code
+- name
+- description
+- status
+- kind
+- meal_plan
+- include_tax
+- include_service_charge
+- is_derived
+- valid_from
+- valid_to
+- is_visible_on_website
+- tags
+- cancellation_policies
+- src_created_at
+- src_updated_at
+- deleted_at
+toast_columns:
+- description
+- tags
+- cancellation_policies

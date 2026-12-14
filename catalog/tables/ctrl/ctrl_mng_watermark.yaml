@@ -1,0 +1,64 @@
+table: ctrl_mng_watermark
+fq: lh_vv_ctrl.dbo.ctrl_mng_watermark
+layer: ctrl
+lakehouse: lh_vv_ctrl
+schema: dbo
+order: 2
+partition_by: []
+comment: null
+tblproperties: null
+columns:
+- name: watermark_id
+  spark_type: STRING
+  nullable: true
+- name: src_schema
+  spark_type: STRING
+  nullable: true
+- name: src_tbl
+  spark_type: STRING
+  nullable: true
+- name: trg_schema
+  spark_type: STRING
+  nullable: true
+- name: trg_tbl
+  spark_type: STRING
+  nullable: true
+- name: watermark_column
+  spark_type: STRING
+  nullable: true
+- name: watermark_value
+  spark_type: TIMESTAMP
+  nullable: true
+- name: last_success_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: status
+  spark_type: STRING
+  nullable: true
+- name: flow_name
+  spark_type: STRING
+  nullable: true
+- name: watermark_sequence
+  spark_type: BIGINT
+  nullable: true
+- name: last_run_id
+  spark_type: STRING
+  nullable: true
+- name: last_src_version
+  spark_type: BIGINT
+  nullable: true
+- name: last_src_table_id
+  spark_type: STRING
+  nullable: true
+- name: error_message
+  spark_type: STRING
+  nullable: true
+- name: lock_exec_id
+  spark_type: STRING
+  nullable: true
+- name: lock_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true

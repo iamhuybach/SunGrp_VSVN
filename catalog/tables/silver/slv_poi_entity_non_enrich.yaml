@@ -1,0 +1,95 @@
+table: slv_poi_entity_non_enrich
+fq: lh_vv_silver.dbo.slv_poi_entity_non_enrich
+layer: silver
+lakehouse: lh_vv_silver
+schema: dbo
+order: 21
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: source_name
+  spark_type: STRING
+  nullable: true
+- name: source_id
+  spark_type: STRING
+  nullable: true
+- name: language_code
+  spark_type: STRING
+  nullable: true
+- name: poi_name
+  spark_type: STRING
+  nullable: true
+- name: poi_name_normalized
+  spark_type: STRING
+  nullable: true
+- name: types_json
+  spark_type: STRING
+  nullable: true
+- name: operating_status
+  spark_type: STRING
+  nullable: true
+- name: primary_type
+  spark_type: STRING
+  nullable: true
+- name: website_url
+  spark_type: STRING
+  nullable: true
+- name: house_number
+  spark_type: STRING
+  nullable: true
+- name: street
+  spark_type: STRING
+  nullable: true
+- name: ward
+  spark_type: STRING
+  nullable: true
+- name: city
+  spark_type: STRING
+  nullable: true
+- name: full_address
+  spark_type: STRING
+  nullable: true
+- name: lat
+  spark_type: DOUBLE
+  nullable: true
+- name: lng
+  spark_type: DOUBLE
+  nullable: true
+- name: business_sector
+  spark_type: STRING
+  nullable: true
+- name: business_category
+  spark_type: STRING
+  nullable: true
+- name: business_category_code
+  spark_type: STRING
+  nullable: true
+- name: opening_hours_text
+  spark_type: STRING
+  nullable: true
+- name: phone
+  spark_type: STRING
+  nullable: true
+- name: email
+  spark_type: STRING
+  nullable: true
+- name: holiday_exceptions
+  spark_type: STRING
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true

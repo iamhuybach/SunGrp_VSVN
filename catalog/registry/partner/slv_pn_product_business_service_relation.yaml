@@ -1,0 +1,14 @@
+source_group: partner
+order: 9
+source_table: product_business_service_relation
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_product_business_service_relation
+key: id
+columns:
+- id
+- product_id
+- business_service_id
+- src_created_at
+- src_updated_at
+toast_columns: []

@@ -1,0 +1,127 @@
+table: ctrl_log_table_run
+fq: lh_vv_ctrl.dbo.ctrl_log_table_run
+layer: ctrl
+lakehouse: lh_vv_ctrl
+schema: dbo
+order: 5
+partition_by: []
+comment: Log từng bảng đích trong mỗi lần chạy extract CDC
+tblproperties: null
+columns:
+- name: exec_id
+  spark_type: STRING
+  nullable: true
+  description: Khớp ctrl_log_run.exec_id
+- name: run_id
+  spark_type: STRING
+  nullable: true
+  description: RunId của pipeline
+- name: pl_name
+  spark_type: STRING
+  nullable: true
+  description: Pipeline
+- name: src_schema
+  spark_type: STRING
+  nullable: true
+  description: Schema bảng nguồn raw
+- name: src_tbl
+  spark_type: STRING
+  nullable: true
+  description: Bảng nguồn raw
+- name: src_object
+  spark_type: STRING
+  nullable: true
+  description: Bảng trong Debezium source.table
+- name: trg_schema
+  spark_type: STRING
+  nullable: true
+  description: Schema bảng đích, vd lh_vv_silver.dbo
+- name: trg_tbl
+  spark_type: STRING
+  nullable: true
+  description: Bảng đích, vd slv_products
+- name: priority
+  spark_type: INT
+  nullable: true
+  description: Wave chạy (ctrl_mng_pipeline_config.priority)
+- name: attempt_no
+  spark_type: INT
+  nullable: true
+  description: Lần thử (1 = lần đầu, >1 = retry)
+- name: input_rows
+  spark_type: BIGINT
+  nullable: true
+  description: 'Số event của bảng trong phần đã đọc (3rd-party: số dòng sau khi tách
+    khối/mảng)'
+- name: stale_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event cũ hơn state, bị bỏ qua
+- name: applicable_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event mới hơn state, được áp dụng
+- name: entity_rows
+  spark_type: BIGINT
+  nullable: true
+  description: 'Số entity (khoá) đưa vào MERGE (3rd-party: số khoá bảng)'
+- name: upsert_event_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event c/r/u được áp dụng
+- name: delete_event_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event d được áp dụng
+- name: inserted_rows
+  spark_type: BIGINT
+  nullable: true
+  description: 'MERGE: số dòng insert'
+- name: updated_rows
+  spark_type: BIGINT
+  nullable: true
+  description: 'MERGE: số dòng update (gồm xoá mềm)'
+- name: cast_null_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số giá trị có ở raw nhưng thành NULL sau chuyển kiểu
+- name: rejected_rows
+  spark_type: BIGINT
+  nullable: true
+  description: Số event của bảng bị reject
+- name: status
+  spark_type: STRING
+  nullable: true
+  description: SUCCESS | FAILED | NO_DATA | SKIPPED
+- name: started_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Bắt đầu (UTC)
+- name: ended_at
+  spark_type: TIMESTAMP
+  nullable: true
+  description: Kết thúc (UTC)
+- name: duration_ms
+  spark_type: BIGINT
+  nullable: true
+  description: Thời gian xử lý bảng (ms)
+- name: error_message
+  spark_type: STRING
+  nullable: true
+  description: Lỗi của bảng (tóm tắt)
+- name: src_versions_json
+  spark_type: STRING
+  nullable: true
+  description: 'Node: JSON {bảng đầu vào: {v, tid, ts, dirty}} đã đọc'
+- name: trg_version
+  spark_type: BIGINT
+  nullable: true
+  description: 'Node: version bảng đích sau MERGE'
+- name: deactivated_rows
+  spark_type: BIGINT
+  nullable: true
+  description: 'Node: số dòng xoá mềm'
+- name: qg_json
+  spark_type: STRING
+  nullable: true
+  description: 'Node: kết quả exit QG, hộp thư, cảnh báo'

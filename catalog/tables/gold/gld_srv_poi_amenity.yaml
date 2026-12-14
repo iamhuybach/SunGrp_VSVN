@@ -1,0 +1,106 @@
+table: gld_srv_poi_amenity
+fq: lh_vv_gold.dbo.gld_srv_poi_amenity
+layer: gold
+lakehouse: lh_vv_gold
+schema: dbo
+order: 18
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: poi_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: business_sector
+  spark_type: STRING
+  nullable: true
+- name: category_group
+  spark_type: STRING
+  nullable: true
+- name: amenity_group
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: amenity
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: lang
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: category_group_label
+  spark_type: STRING
+  nullable: true
+- name: amenity_group_label
+  spark_type: STRING
+  nullable: true
+- name: amenity_label
+  spark_type: STRING
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: load_origin
+  spark_type: STRING
+  nullable: true
+postgres_serving:
+  enabled: true
+  schema: apps
+  table: srv_poi_amenity
+  primary_key:
+  - poi_id
+  - amenity_group
+  - amenity
+  - lang
+  columns:
+  - name: poi_id
+    pg_type: text
+    nullable: false
+  - name: business_sector
+    pg_type: text
+    nullable: true
+  - name: category_group
+    pg_type: text
+    nullable: true
+  - name: amenity_group
+    pg_type: text
+    nullable: false
+  - name: amenity
+    pg_type: text
+    nullable: false
+  - name: lang
+    pg_type: text
+    nullable: false
+  - name: category_group_label
+    pg_type: text
+    nullable: true
+  - name: amenity_group_label
+    pg_type: text
+    nullable: true
+  - name: amenity_label
+    pg_type: text
+    nullable: true
+  - name: row_hash
+    pg_type: text
+    nullable: true
+  - name: created_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: updated_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: deleted_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: ingestion_ts
+    pg_type: timestamp without time zone
+    nullable: true
+  indexes: []

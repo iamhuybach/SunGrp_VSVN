@@ -1,0 +1,31 @@
+source_group: partner
+order: 17
+source_table: business_service_i18ns
+source_schema: public
+target_schema: lh_vv_silver.dbo
+target_table: slv_pn_business_service_i18ns
+key:
+- business_service_id
+- locale
+columns:
+- business_service_id
+- locale
+- name
+- bio
+- story
+- direction_note
+- usps
+- local_tips
+- amentities
+- media
+- src_created_at
+- src_updated_at
+toast_columns:
+- name
+- bio
+- story
+- direction_note
+- usps
+- local_tips
+- amentities
+- media

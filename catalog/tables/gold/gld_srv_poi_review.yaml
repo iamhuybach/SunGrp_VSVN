@@ -1,0 +1,114 @@
+table: gld_srv_poi_review
+fq: lh_vv_gold.dbo.gld_srv_poi_review
+layer: gold
+lakehouse: lh_vv_gold
+schema: dbo
+order: 19
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: review_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: rating_overall
+  spark_type: DECIMAL(4,2)
+  nullable: true
+- name: rating_count
+  spark_type: BIGINT
+  nullable: true
+- name: title
+  spark_type: STRING
+  nullable: true
+- name: review_text
+  spark_type: STRING
+  nullable: true
+- name: rating
+  spark_type: DECIMAL(4,2)
+  nullable: true
+- name: review_date
+  spark_type: STRING
+  nullable: true
+- name: author_name
+  spark_type: STRING
+  nullable: true
+- name: source_name
+  spark_type: STRING
+  nullable: true
+- name: row_hash
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: deleted_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: load_origin
+  spark_type: STRING
+  nullable: true
+postgres_serving:
+  enabled: true
+  schema: apps
+  table: srv_poi_review
+  primary_key:
+  - review_id
+  columns:
+  - name: review_id
+    pg_type: text
+    nullable: false
+  - name: poi_id
+    pg_type: text
+    nullable: true
+  - name: rating_overall
+    pg_type: numeric(4, 2)
+    nullable: true
+  - name: rating_count
+    pg_type: int8
+    nullable: true
+  - name: title
+    pg_type: text
+    nullable: true
+  - name: review_text
+    pg_type: text
+    nullable: true
+  - name: rating
+    pg_type: numeric(4, 2)
+    nullable: true
+  - name: review_date
+    pg_type: text
+    nullable: true
+  - name: author_name
+    pg_type: text
+    nullable: true
+  - name: source_name
+    pg_type: text
+    nullable: true
+  - name: row_hash
+    pg_type: text
+    nullable: true
+  - name: created_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: updated_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: deleted_at
+    pg_type: timestamp without time zone
+    nullable: true
+  - name: ingestion_ts
+    pg_type: timestamp without time zone
+    nullable: true
+  indexes:
+  - name: idx_srv_poi_review_poi_id
+    columns:
+    - poi_id
+    - review_date
+    where: deleted_at IS NULL

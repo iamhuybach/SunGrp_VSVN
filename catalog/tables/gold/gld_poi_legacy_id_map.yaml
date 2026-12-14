@@ -1,0 +1,68 @@
+table: gld_poi_legacy_id_map
+fq: lh_vv_gold.dbo.gld_poi_legacy_id_map
+layer: gold
+lakehouse: lh_vv_gold
+schema: dbo
+order: 101
+managed_by: legacy_init
+partition_by: []
+comment: Canonical legacy_poi_id to poi_id mapping table copied into apps.srv_poi_legacy_id_map.
+tblproperties: null
+columns:
+- name: legacy_poi_id
+  spark_type: STRING
+  nullable: false
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: legacy_ingestion_source
+  spark_type: STRING
+  nullable: true
+- name: source_id
+  spark_type: STRING
+  nullable: true
+- name: source_name
+  spark_type: STRING
+  nullable: true
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: poi_id_status
+  spark_type: STRING
+  nullable: false
+postgres_serving:
+  enabled: true
+  schema: apps
+  table: srv_poi_legacy_id_map
+  primary_key:
+  - legacy_poi_id
+  columns:
+  - name: legacy_poi_id
+    pg_type: text
+    nullable: false
+  - name: lang
+    pg_type: text
+    nullable: true
+  - name: legacy_ingestion_source
+    pg_type: text
+    nullable: true
+  - name: source_id
+    pg_type: text
+    nullable: true
+  - name: source_name
+    pg_type: text
+    nullable: true
+  - name: poi_id
+    pg_type: text
+    nullable: true
+  - name: poi_id_status
+    pg_type: text
+    nullable: false
+  - name: ingestion_ts
+    pg_type: timestamp without time zone
+    nullable: true
+  indexes:
+  - name: idx_srv_poi_legacy_id_map_poi_id
+    columns:
+    - poi_id
+    where: poi_id_status = 'OK' AND poi_id IS NOT NULL

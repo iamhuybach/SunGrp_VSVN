@@ -1,0 +1,12 @@
+pl_name: PL_VV_TRANS_SLV_TO_GLD_1H
+edges:
+- src_schema: lh_vv_silver.dbo
+  src_tbl: slv_poi_amenity
+  trg_schema: lh_vv_gold.dbo
+  trg_tbl: gld_srv_poi_amenity
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_GLD_SRV_POI_AMENITY

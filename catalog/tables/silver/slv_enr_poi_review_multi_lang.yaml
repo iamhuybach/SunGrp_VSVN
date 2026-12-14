@@ -1,0 +1,32 @@
+table: slv_enr_poi_review_multi_lang
+fq: lh_vv_silver.dbo.slv_enr_poi_review_multi_lang
+layer: silver
+lakehouse: lh_vv_silver
+schema: dbo
+order: 13
+partition_by: []
+comment: null
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: review_id
+  spark_type: STRING NOT NULL
+  nullable: false
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: title
+  spark_type: STRING
+  nullable: true
+- name: review_text
+  spark_type: STRING
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true
