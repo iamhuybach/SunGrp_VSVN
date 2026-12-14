@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,16 +22,7 @@ FABRIC_METADATA: dict[str, Any] = {
     },
 }
 
-NODE_PARAM_CELL = (
-    'p_exec_id = ""\n'
-    'p_run_id = ""\n'
-    'p_pl_name = ""\n'
-    'p_trg_fq = ""\n'
-    'p_pinned_json = ""\n'
-    'p_mode = "RUN"\n'
-    'p_force = "false"\n'
-    'p_history_limit = "1000"\n'
-)
+CELL_MARKER_RE = re.compile(r"^#\s*%%\s+(parameters|cell)\s+id=([A-Za-z0-9_-]+)\s*$")
 
 
 def _to_source_lines(text: str) -> list[str]:
@@ -152,44 +144,78 @@ def compile_migrate_runner_notebook(repo_root: Path) -> dict[str, Any]:
     return _notebook_doc(cells)
 
 
-def _extract_module_constants(node_path: Path) -> dict[str, str]:
-    tree = ast.parse(node_path.read_text(encoding="utf-8"), filename=str(node_path))
+def _extract_header_constants(src: str, filename: str) -> dict[str, str]:
+    tree = ast.parse(src, filename=filename)
     found: dict[str, str] = {}
     for stmt in tree.body:
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
             name = stmt.targets[0].id
-            if name in {"NODE_NOTEBOOK_NAME", "NODE_LIBRARY", "NODE_TITLE"} and isinstance(stmt.value, ast.Constant):
+            if name in {"FABRIC_NOTEBOOK_NAME", "FABRIC_NOTEBOOK_KIND", "FABRIC_RUN_LIBRARY"} and isinstance(
+                stmt.value, ast.Constant
+            ):
                 found[name] = str(stmt.value.value)
     return found
 
 
-def compile_python_node_notebook(node_path: Path) -> tuple[str, dict[str, Any]]:
-    meta = _extract_module_constants(node_path)
-    nb_name = meta.get("NODE_NOTEBOOK_NAME") or f"NB_{node_path.stem.upper()}"
-    lib_name = meta.get("NODE_LIBRARY") or "NB_LIB_TRANSFORM_SLV_GLD"
-    title = meta.get("NODE_TITLE") or f"Generated node notebook `{nb_name}`."
-    src = node_path.read_text(encoding="utf-8")
-    spec_wire = (
-        "import inspect\n"
-        "_sig = inspect.signature(build_spec)\n"
-        "_kwargs = {'f_mod': F, 'config_error_cls': ConfigError}\n"
-        "if 'qg_error_cls' in _sig.parameters:\n"
-        "    _kwargs['qg_error_cls'] = QualityGateError\n"
-        "SPEC = build_spec(NodeSpec, **_kwargs)\n"
-    )
-    cells = [
-        _md_cell(f"{node_path.stem}_md", f"# {nb_name}\n\n{title}"),
-        _code_cell(f"{node_path.stem}_param", NODE_PARAM_CELL, parameters=True),
-        _code_cell(f"{node_path.stem}_run", f"%run {lib_name}\n"),
-        _code_cell(f"{node_path.stem}_body", src),
-        _code_cell(f"{node_path.stem}_spec", spec_wire),
-        _code_cell(
-            f"{node_path.stem}_exec",
-            "RES = run_node(SPEC, p_exec_id, p_run_id, p_pinned_json, p_mode, p_force, p_pl_name, p_trg_fq, p_history_limit)\n",
-        ),
-        _code_cell(f"{node_path.stem}_exit", "notebookutils.notebook.exit(finish_node(RES))\n"),
+def compile_percent_python_notebook(py_path: Path) -> tuple[str, dict[str, Any]]:
+    raw = py_path.read_text(encoding="utf-8")
+    meta = _extract_header_constants(raw, str(py_path))
+    nb_name = meta.get("FABRIC_NOTEBOOK_NAME") or f"NB_{py_path.stem.upper()}"
+    nb_kind = meta.get("FABRIC_NOTEBOOK_KIND") or "node"
+    run_lib = meta.get("FABRIC_RUN_LIBRARY") or ""
+
+    sections: list[tuple[str, str, list[str]]] = []
+    cur_kind = ""
+    cur_id = ""
+    cur_buf: list[str] = []
+    for line in raw.splitlines(keepends=True):
+        m = CELL_MARKER_RE.match(line.strip())
+        if m:
+            if cur_id:
+                sections.append((cur_kind, cur_id, cur_buf))
+            cur_kind = m.group(1)
+            cur_id = m.group(2)
+            cur_buf = []
+        elif cur_id:
+            cur_buf.append(line)
+    if cur_id:
+        sections.append((cur_kind, cur_id, cur_buf))
+
+    if not sections:
+        raise ValueError(f"{py_path}: no `# %%` cell sections found")
+
+    cells: list[dict[str, Any]] = [
+        _md_cell(f"{py_path.stem}_md", f"# {nb_name}\n\nCompiled from `{py_path.name}` ({nb_kind}).")
     ]
+    run_inserted = False
+    for sec_kind, sec_id, buf in sections:
+        body = "".join(buf).strip() + "\n"
+        is_param = sec_kind == "parameters"
+        cells.append(_code_cell(sec_id, body, parameters=is_param))
+        if is_param and run_lib and not run_inserted:
+            cells.append(_code_cell(f"{py_path.stem}_run", f"%run {run_lib}\n"))
+            run_inserted = True
+    if run_lib and not run_inserted:
+        cells.insert(1, _code_cell(f"{py_path.stem}_run", f"%run {run_lib}\n"))
+
     return nb_name, _notebook_doc(cells)
+
+
+def discover_percent_python_sources(repo_root: Path) -> list[Path]:
+    sources: list[Path] = []
+    for rel in (
+        "lakehouse/vsvn_core/extract/rawdata_lib.py",
+        "lakehouse/vsvn_core/transform/slv_gld_lib.py",
+    ):
+        p = repo_root / rel
+        if p.is_file():
+            sources.append(p)
+    nodes_root = repo_root / "lakehouse" / "nodes"
+    if nodes_root.is_dir():
+        for p in sorted(nodes_root.rglob("*.py")):
+            if not p.name.startswith("_"):
+                sources.append(p)
+    return sources
 
 
 def build_all_fabric_notebooks(repo_root: Path, *, out_dir: Path | None = None) -> list[Path]:
@@ -207,15 +233,11 @@ def build_all_fabric_notebooks(repo_root: Path, *, out_dir: Path | None = None) 
     mig_path.write_text(json.dumps(mig_nb, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     written.append(mig_path)
 
-    nodes_root = repo_root / "lakehouse" / "nodes"
-    if nodes_root.is_dir():
-        for py_path in sorted(nodes_root.rglob("*.py")):
-            if py_path.name.startswith("_"):
-                continue
-            nb_name, doc = compile_python_node_notebook(py_path)
-            nb_path = dest / f"{nb_name}.ipynb"
-            nb_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            written.append(nb_path)
+    for py_path in discover_percent_python_sources(repo_root):
+        nb_name, doc = compile_percent_python_notebook(py_path)
+        nb_path = dest / f"{nb_name}.ipynb"
+        nb_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        written.append(nb_path)
 
     return written
 
@@ -225,6 +247,7 @@ def main() -> int:
     paths = build_all_fabric_notebooks(repo_root)
     for p in paths:
         print(f"[BUILT] {p.relative_to(repo_root).as_posix()} ({p.stat().st_size} bytes)")
+    print(f"Total Fabric notebooks compiled: {len(paths)}")
     return 0
 
 

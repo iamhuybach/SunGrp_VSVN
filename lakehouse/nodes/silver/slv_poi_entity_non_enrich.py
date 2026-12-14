@@ -1,0 +1,352 @@
+FABRIC_NOTEBOOK_NAME = 'NB_SLV_POI_ENTITY_NON_ENRICH'
+FABRIC_NOTEBOOK_KIND = 'node'
+FABRIC_RUN_LIBRARY = 'NB_LIB_TRANSFORM_SLV_GLD'
+
+# %% parameters id=b1entityparam
+p_exec_id = ""
+p_run_id = ""
+p_pl_name = ""
+p_trg_fq = ""
+p_pinned_json = ""
+p_mode = "RUN"
+p_force = "false"
+p_history_limit = "1000"
+
+# %% cell id=b1entityjson
+import json
+
+JSON_OK, JSON_NO_VALUE, JSON_NULL, JSON_INVALID = "OK", "NO_VALUE", "NULL_JSON", "INVALID_JSON"
+MAX_JSON_DEPTH = 64
+
+def _first_text(value):
+    """Chuỗi đầu tiên khác rỗng (đã trim). Mảng -> phần tử chuỗi đầu tiên khác rỗng; kiểu khác -> None."""
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, str) and item.strip():
+            return item.strip()
+    return None
+
+def first_child_value(text, key):
+    """Giá trị đầu tiên của khoá con `key` ở mọi độ sâu, theo thứ tự trong tài liệu (duyệt sâu trước).
+
+    Duyệt bằng stack. Sâu hơn MAX_JSON_DEPTH, hoặc json.loads ném RecursionError, trả JSON_INVALID.
+    Input : text — chuỗi JSON hoặc None ; key — tên khoá con
+    Output: (giá trị | None, OK | NO_VALUE | NULL_JSON | INVALID_JSON)
+    Ví dụ : first_child_value('{"facilities": {"classification": {"main_category": ["Hotel"]}}}', "main_category")
+            -> ("Hotel", "OK")
+    """
+    if text is None:
+        return None, JSON_NULL
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError, RecursionError):
+        return None, JSON_INVALID
+    if doc is None:
+        return None, JSON_NULL
+
+    stack = [("visit", doc, 1)]
+    while stack:
+        item = stack.pop()
+        if item[0] == "visit":
+            _, node, depth = item
+            if depth > MAX_JSON_DEPTH:
+                return None, JSON_INVALID
+            if isinstance(node, dict):
+                for name, value in reversed(list(node.items())):
+                    stack.append(("pair", name, value, depth))
+            elif isinstance(node, list):
+                for child in reversed(node):
+                    stack.append(("visit", child, depth + 1))
+            continue
+        _, name, value, depth = item
+        if name == key:
+            found = _first_text(value)
+            if found is not None:
+                return found, JSON_OK
+        stack.append(("visit", value, depth + 1))
+    return None, JSON_NO_VALUE
+
+JSON_NOT_STRING = "NOT_STRING"
+
+def top_level_text(text, key):
+    """Giá trị chuỗi của khoá `key` ở tầng gốc object JSON. Không tìm ở độ sâu khác, không trim.
+
+    Input : text — chuỗi JSON hoặc None ; key — tên khoá
+    Output: (chuỗi | None, OK | NO_VALUE | NULL_JSON | INVALID_JSON | NOT_STRING)
+    Ví dụ : top_level_text('{"website_url": "https://a.example/"}', "website_url") -> ("https://a.example/", "OK")
+            top_level_text('{"website_url": 1}', "website_url") -> (None, "NOT_STRING")
+    """
+    if text is None:
+        return None, JSON_NULL
+    if isinstance(text, str) and text.startswith("[") and text.count("[") > 1000:
+        return None, JSON_INVALID
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError, RecursionError):
+        return None, JSON_INVALID
+    if doc is None:
+        return None, JSON_NULL
+    if not isinstance(doc, dict) or doc.get(key) is None:
+        return None, JSON_NO_VALUE
+    value = doc[key]
+    return (value, JSON_OK) if isinstance(value, str) else (None, JSON_NOT_STRING)
+
+CLASSIFICATION = "classification"
+
+def place_type_value(text, category_group_code, enum_group_code):
+    """Giá trị place type partner: <cg>.<eg>, không có thì <cg>.classification.<eg> (D-80, D-94).
+
+    Chuỗi giữ đúng chữ (D-84). Mảng lấy phần tử đầu (D-85).
+    Input : text — chuỗi JSON amentities hoặc None ; category_group_code, enum_group_code — đường dẫn của ngành
+    Output: (giá trị | None, OK | NO_VALUE | NULL_JSON | INVALID_JSON | NOT_STRING, độ dài mảng | 1 | 0)
+    Ví dụ : place_type_value('{"facilities": {"classification": {"main_category": ["Hotel"]}}}',
+                             "facilities", "main_category") -> ("Hotel", "OK", 1)
+    """
+    if text is None:
+        return None, JSON_NULL, 0
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError, RecursionError):
+        return None, JSON_INVALID, 0
+    if not isinstance(doc, dict) or not category_group_code or not enum_group_code:
+        return None, JSON_NO_VALUE, 0
+    group = doc.get(category_group_code)
+    if not isinstance(group, dict):
+        return None, JSON_NO_VALUE, 0
+    value = group.get(enum_group_code)
+    nested = group.get(CLASSIFICATION)
+    if value is None and isinstance(nested, dict):
+        value = nested.get(enum_group_code)
+    if value is None:
+        return None, JSON_NO_VALUE, 0
+    if isinstance(value, list):
+        first = value[0] if value else None
+        return (first, JSON_OK, len(value)) if isinstance(first, str) else (None, JSON_NOT_STRING, len(value))
+    return (value, JSON_OK, 1) if isinstance(value, str) else (None, JSON_NOT_STRING, 0)
+
+# %% cell id=b1entitybuild
+GOOGLE = "google"
+PARTNER = "partner"
+OTHER = "other"
+POI_COLS = ("poi_id", "source_name", "source_id", "language_code", "poi_name", "poi_name_normalized", "types_json",
+            "operating_status", "primary_type")
+CONTACT_COLS = ("website_url",)
+ADDRESS_COLS = ("house_number", "street", "ward", "city", "full_address", "lat", "lng")
+CATEGORY_COLS = ("business_sector", "business_category", "business_category_code")
+ESTIMATE_COLS = ()
+HOURS_COLS = ("opening_hours_text",)
+DETAIL_COLS = ("phone", "email", "holiday_exceptions")
+OUT_COLS = POI_COLS + CONTACT_COLS + ADDRESS_COLS + CATEGORY_COLS + ESTIMATE_COLS + HOURS_COLS + DETAIL_COLS
+DICT_COLS = ("source_name", "map_type", "enum_map_value", "enum_group_code", "enum_code", "lang", "is_category",
+             "business_sector_code", "business_sector", "category_group_code", "enum_label")
+PARTNER_ADDRESS = {"house_number": "address_line1", "street": "street", "ward": "ward", "city": "city",
+                   "full_address": "full_address"}
+website_url_of = F.udf(lambda text: top_level_text(text, "website_url"), "struct<value:string,status:string>")
+place_type_of = F.udf(place_type_value, "struct<value:string,status:string,n:int>")
+
+def _live(df: DataFrame) -> DataFrame:
+    return df.where(~F.coalesce(F.col("deleted"), F.lit(False)))
+
+def _dictionary(ctx: NodeContext):
+    d = ctx.input("dict")
+    missing = [c for c in DICT_COLS if c not in d.columns]
+    if missing:
+        raise ConfigError(f"slv_ref_dictionary_amenities thiếu cột {missing}")
+    d = d.select(*DICT_COLS)
+    cat_en = d.where(F.col("is_category") & (F.col("lang") == "en"))
+    sector_en = (d.where(F.col("lang") == "en").groupBy(F.col("business_sector_code").alias("business_sector"))
+                 .agg(F.min("business_sector").alias("_sector_label")))
+    return cat_en, F.broadcast(sector_en)
+
+def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: DataFrame) -> DataFrame:
+    g = (cat_en.where((F.col("source_name") == GOOGLE) & (F.col("map_type") == "gg_type"))
+         .select(F.lower(F.trim("enum_map_value")).alias("_k"),
+                 F.struct(F.col("business_sector_code").alias("business_sector"),
+                          F.col("enum_code").alias("business_category_code"),
+                          F.col("enum_label").alias("business_category")).alias("_cat"))
+         .distinct())
+    dup = g.groupBy("_k").count().where("count > 1").count()
+    if dup:
+        raise QualityGateError(f"slv_ref_dictionary_amenities: {dup} gg_type place type khớp > 1 giá trị")
+    g = F.broadcast(g)
+    by_primary = (poi.select("poi_id", F.lower(F.trim("primary_type")).alias("_k"))
+                  .join(g, "_k").select("poi_id", F.col("_cat").alias("_p")))
+    by_types = (poi.select("poi_id", F.posexplode(F.from_json("types_json", "array<string>")).alias("_pos", "_t"))
+                .withColumn("_k", F.lower(F.trim("_t"))).join(g, "_k")
+                .groupBy("poi_id").agg(F.min_by("_cat", "_pos").alias("_m")))
+    addr = ctx.input("address").select("poi_id", *ADDRESS_COLS, F.lit(1).alias("_a"))
+    contact = ctx.input("contact").where(F.col("poi_id").isNotNull()).select("poi_id", *CONTACT_COLS, "phone")
+    dup_contact = contact.groupBy("poi_id").count().where("count > 1").count()
+    if dup_contact:
+        msg = "slv_3p_poi_contact: "
+        raise QualityGateError(f"{msg}{dup_contact} poi_id trùng, cần USER_DECISION; không ghi entity")
+    hours = ctx.input("hours").select("poi_id", F.col("periods_json").alias("opening_hours_text"))
+    out = (poi.join(by_primary, "poi_id", "left").join(by_types, "poi_id", "left").join(addr, "poi_id", "left")
+           .join(contact, "poi_id", "left").join(hours, "poi_id", "left"))
+    agg = out.agg(F.count(F.lit(1)).alias("rows"), F.count("_p").alias("by_primary"),
+                  F.count(F.when(F.col("_p").isNull(), F.col("_m"))).alias("by_types"),
+                  F.count("_a").alias("with_address"), F.count("website_url").alias("with_website"),
+                  F.count("opening_hours_text").alias("with_hours"),
+                  F.count("phone").alias("with_phone")).first()
+    unmatched = agg["rows"] - agg["by_primary"] - agg["by_types"]
+    ctx.metrics.update(google_rows=agg["rows"], by_primary=agg["by_primary"], by_types=agg["by_types"],
+                       unmatched=unmatched, google_fallback=unmatched,
+                       google_with_address=agg["with_address"], google_with_website=agg["with_website"],
+                       google_with_hours=agg["with_hours"], google_with_phone=agg["with_phone"],
+                       dict_google_rows=g.count())
+
+    def pick(c):
+        return F.when(F.col("_p").isNotNull(), F.col(f"_p.{c}")).when(F.col("_m").isNotNull(), F.col(f"_m.{c}"))
+
+    out = out.withColumn("business_sector", F.coalesce(pick("business_sector"), F.lit(OTHER))).join(
+        sector_en, "business_sector", "left")
+    return out.select(*POI_COLS, *CONTACT_COLS, *ADDRESS_COLS, "business_sector",
+                      F.coalesce(pick("business_category"), F.col("_sector_label"), F.lit(OTHER)).alias("business_category"),
+                      F.coalesce(pick("business_category_code"), F.col("business_sector")).alias("business_category_code"),
+                      *HOURS_COLS, "phone", F.lit(None).cast("string").alias("email"),
+                      F.lit(None).cast("string").alias("holiday_exceptions"))
+
+def _partner_place(ctx: NodeContext, base: DataFrame, cat_en: DataFrame, sector_en: DataFrame) -> DataFrame:
+    pn = cat_en.where((F.col("source_name") == PARTNER) & (F.col("map_type") == "enum"))
+    paths = pn.select(F.col("business_sector_code").alias("business_sector"),
+                      "category_group_code", "enum_group_code").distinct()
+    multi = paths.groupBy("business_sector").count().where("count > 1").count()
+    if multi:
+        raise QualityGateError(f"slv_ref_dictionary_amenities: {multi} ngành có > 1 đường dẫn place type partner")
+    pmap = pn.select(F.col("business_sector_code").alias("business_sector"),
+                     F.col("enum_map_value").alias("primary_type"),
+                     F.struct(F.col("enum_code").alias("business_category_code"),
+                              F.col("enum_label").alias("business_category")).alias("_pc")).distinct()
+    if pmap.groupBy("business_sector", "primary_type").count().where("count > 1").count():
+        raise QualityGateError("slv_ref_dictionary_amenities: giá trị place type partner khớp > 1 mã")
+    paths = F.broadcast(paths)
+    other = (base.select("id", F.col("business_sector").alias("_own"), "_am")
+             .crossJoin(paths).where(~F.col("business_sector").eqNullSafe(F.col("_own")))
+             .where(place_type_of(F.col("_am"), F.col("category_group_code"), F.col("enum_group_code")).getField("value").isNotNull())
+             .select("id").distinct().count())
+    ctx.metrics.update(partner_key_outside_sector=other, dict_partner_paths=paths.count())
+    return (base.join(paths, "business_sector", "left")
+            .withColumn("_pt", place_type_of(F.col("_am"), F.col("category_group_code"), F.col("enum_group_code")))
+            .withColumn("primary_type", F.col("_pt.value"))
+            .join(F.broadcast(pmap), ["business_sector", "primary_type"], "left")
+            .join(sector_en, "business_sector", "left"))
+
+def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) -> DataFrame:
+    vi = (_live(ctx.input("i18n")).where(F.col("locale") == "vi")
+          .select(F.col("business_service_id").alias("id"), F.col("name").alias("_vi_name"),
+                  F.col("amentities").alias("_vi_am")))
+    svc = (_live(ctx.input("svc"))
+           .select("id", F.col("name").alias("_svc_name"), F.col("amentities").alias("_svc_am"), "phone", "email",
+                   "business_sector", "operation_status", "address", "website_urls", F.lit(True).alias("_svc")))
+    base = (vi.join(svc, "id", "left")
+            .withColumn("name", F.coalesce("_vi_name", "_svc_name"))
+            .withColumn("_am", F.coalesce("_vi_am", "_svc_am"))
+            .withColumn("_hours", F.get_json_object(F.col("_am"), "$.policies.operating_hours"))
+            .withColumn("_holiday", F.get_json_object(F.col("_am"), "$.policies.holiday_exceptions"))
+            .withColumn("_web", website_url_of(F.col("website_urls"))))
+    out = _partner_place(ctx, base, cat_en, sector_en).persist()
+    ctx.cached.append(out)
+    svc_live, vi_live = svc.count(), vi.count()
+    agg = out.agg(F.count(F.lit(1)).alias("rows"), F.count("primary_type").alias("primary"),
+                  F.count("_pc").alias("place_matched"),
+                  F.count(F.when(F.col("_pc").isNull() & F.col("business_sector").isNotNull(), 1)).alias("place_fallback"),
+                  F.count(F.when(F.col("business_sector").isNull(), 1)).alias("sector_null"),
+                  F.count(F.when(F.col("_pt.n") > 1, 1)).alias("vehicle_multi"),
+                  F.count("_hours").alias("with_hours"),
+                  F.count("phone").alias("with_phone"), F.count("email").alias("with_email"),
+                  F.count("_holiday").alias("with_holiday"),
+                  F.count("_svc").alias("with_service")).first()
+    status = {r["s"]: r["n"] for r in out.groupBy(F.col("_pt.status").alias("s")).count()
+              .withColumnRenamed("count", "n").collect()}
+    web = {r["s"]: r["n"] for r in out.groupBy(F.col("_web.status").alias("s")).count()
+           .withColumnRenamed("count", "n").collect()}
+    without_service = agg["rows"] - agg["with_service"]
+    ctx.metrics.update(partner_live=svc_live, partner_vi_live=vi_live, partner_rows=agg["rows"],
+                       partner_without_vi=svc.join(vi, "id", "left_anti").count(),
+                       partner_without_service=without_service,
+                       partner_primary=agg["primary"], partner_place_matched=agg["place_matched"],
+                       partner_place_fallback=agg["place_fallback"], partner_sector_null=agg["sector_null"],
+                       partner_vehicle_types_multi=agg["vehicle_multi"],
+                       partner_with_hours=agg["with_hours"],
+                       partner_with_phone=agg["with_phone"], partner_with_email=agg["with_email"],
+                       partner_with_holiday=agg["with_holiday"],
+                       partner_place_status=status,
+                       partner_website=web)
+    ctx.warn("partner_without_service", without_service)
+    cols = {
+        "poi_id": uuid_md5(F.col("id"), F.lit(PARTNER)),
+        "source_name": F.lit(PARTNER),
+        "source_id": F.col("id"),
+        "language_code": F.lit("vi"),
+        "poi_name": F.col("name"),
+        "poi_name_normalized": F.lower(F.col("name")),
+        "operating_status": F.col("operation_status"),
+        "primary_type": F.col("primary_type"),
+        "website_url": F.col("_web.value"),
+        "opening_hours_text": F.col("_hours"),
+        "phone": F.col("phone"),
+        "email": F.col("email"),
+        "holiday_exceptions": F.col("_holiday"),
+        "business_sector": F.col("business_sector"),
+        "business_category_code": F.coalesce(F.col("_pc.business_category_code"), F.col("business_sector")),
+        "business_category": F.coalesce(F.col("_pc.business_category"), F.col("_sector_label"), F.col("business_sector")),
+        **{c: F.get_json_object("address", f"$.{k}") for c, k in PARTNER_ADDRESS.items()},
+    }
+    return out.select(*[cols.get(c, F.lit(None)).cast(schema[c].dataType).alias(c) for c in OUT_COLS])
+
+def build(ctx: NodeContext) -> DataFrame:
+    src = ctx.input("poi")
+    missing = [c for c in POI_COLS if c not in src.columns]
+    if missing:
+        raise ConfigError(f"slv_poi_entity_non_enrich: slv_3p_poi thiếu cột {missing}")
+    if "website_url" not in ctx.input("contact").columns:
+        raise ConfigError("slv_poi_entity_non_enrich: slv_3p_poi_contact thiếu cột website_url")
+    if "phone" not in ctx.input("contact").columns:
+        raise ConfigError("slv_poi_entity_non_enrich: slv_3p_poi_contact thiếu cột phone")
+    missing_svc = [c for c in ("phone", "email") if c not in ctx.input("svc").columns]
+    if missing_svc:
+        raise ConfigError(f"slv_poi_entity_non_enrich: slv_pn_business_services thiếu cột {missing_svc}")
+    if "website_urls" not in ctx.input("svc").columns:
+        raise ConfigError("slv_poi_entity_non_enrich: slv_pn_business_services thiếu cột website_urls")
+    if "periods_json" not in ctx.input("hours").columns:
+        raise ConfigError("slv_poi_entity_non_enrich: slv_3p_poi_opening_hours thiếu cột periods_json")
+    if "amentities" not in ctx.input("i18n").columns:
+        raise ConfigError("slv_poi_entity_non_enrich: slv_pn_business_service_i18ns thiếu cột amentities")
+    cat_en, sector_en = _dictionary(ctx)
+    ctx.metrics.update(dict_category_en_rows=cat_en.count())
+    SOURCE_AS_GOOGLE = ("sgm",)
+    as_google = F.lower(F.trim("source_name")).isin(*SOURCE_AS_GOOGLE)
+    ctx.metrics.update(sgm_as_google_rows=src.where(as_google).count())
+    src = src.withColumn("source_name", F.when(as_google, F.lit(GOOGLE)).otherwise(F.col("source_name")))
+    total = src.count()
+    google = _google(ctx, src.where(F.lower(F.trim("source_name")) == GOOGLE).select(*POI_COLS), cat_en, sector_en)
+    ctx.metrics.update(non_google_rows=total - ctx.metrics["google_rows"])
+    if total and not ctx.metrics["google_rows"]:
+        raise QualityGateError("slv_poi_entity_non_enrich: slv_3p_poi không có dòng google")
+    return google.unionByName(_partner(ctx, cat_en, sector_en, google.schema))
+
+SPEC = NodeSpec(
+    trg_tbl="slv_poi_entity_non_enrich",
+    inputs={"poi": "slv_3p_poi", "address": "slv_3p_poi_address", "contact": "slv_3p_poi_contact",
+            "dict": "slv_ref_dictionary_amenities", "svc": "slv_pn_business_services",
+            "i18n": "slv_pn_business_service_i18ns", "hours": "slv_3p_poi_opening_hours"},
+    pk=("poi_id",),
+    build=build,
+    required_inputs=("poi", "address", "contact", "dict", "svc", "i18n"),
+    block_checks=(("opening_hours_other_source", "coalesce(lower(trim(source_name)), '') NOT IN ('google', 'partner') "
+                  "AND opening_hours_text IS NOT NULL"),
+                  ("phone_email_holiday_other_source", "coalesce(lower(trim(source_name)), '') NOT IN ('google', 'partner') "
+                   "AND coalesce(phone, email, holiday_exceptions) IS NOT NULL"),
+                  ("category_code_without_label", "business_category_code IS NOT NULL AND business_category IS NULL"),),
+    unique_checks=(("partner_source_id_unique", ("source_id",), "source_name = 'partner'"),),
+    warn_checks=(("types_json_unparsed",
+                  "types_json IS NOT NULL AND from_json(types_json, 'array<string>') IS NULL"),
+                 ("place_type_fallback", "business_category_code <=> business_sector"),
+                 ("partner_opening_hours_null", "lower(trim(source_name)) = 'partner' AND opening_hours_text IS NULL")),
+    write_mode="MERGE",
+)
+
+# %% cell id=b1entityres
+RES = run_node(SPEC, p_exec_id, p_run_id, p_pinned_json, p_mode, p_force, p_pl_name, p_trg_fq, p_history_limit)
+
+# %% cell id=b1entityexit
+notebookutils.notebook.exit(finish_node(RES))

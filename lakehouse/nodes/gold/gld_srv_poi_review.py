@@ -1,104 +1,79 @@
-from __future__ import annotations
+FABRIC_NOTEBOOK_NAME = 'NB_GLD_SRV_POI_REVIEW'
+FABRIC_NOTEBOOK_KIND = 'node'
+FABRIC_RUN_LIBRARY = 'NB_LIB_TRANSFORM_SLV_GLD'
 
-from typing import Any
+# %% parameters id=srvrvparam
+p_exec_id = ""
+p_run_id = ""
+p_pl_name = ""
+p_trg_fq = ""
+p_pinned_json = ""
+p_mode = "RUN"
+p_force = "false"
+p_history_limit = "1000"
 
-NODE_NOTEBOOK_NAME = "NB_GLD_SRV_POI_REVIEW"
-NODE_LIBRARY = "NB_LIB_TRANSFORM_SLV_GLD"
-NODE_TITLE = "RECOMPUTE `lh_vv_gold.dbo.gld_srv_poi_review` from `slv_3p_poi_review`, `slv_3p_poi_rating`, and `slv_3p_poi`."
-
+# %% cell id=srvrvbuild
 REVIEW_COLS = ("review_id", "poi_id", "rating", "text", "time", "author_name")
 RATING_COLS = ("poi_id", "rating_overall", "rating_count")
 SOURCE_TYPES = {
     "slv_3p_poi_review": {"rating": "decimal(4,2)"},
     "slv_3p_poi_rating": {"rating_overall": "decimal(4,2)", "rating_count": "bigint"},
 }
-GOOGLE_SOURCE_NAME = "google"
-OUT_COLS = (
-    "review_id",
-    "poi_id",
-    "rating_overall",
-    "rating_count",
-    "title",
-    "review_text",
-    "rating",
-    "review_date",
-    "author_name",
-    "source_name",
-)
+SOURCE_NAME = "google"
+OUT_COLS = ("review_id", "poi_id", "rating_overall", "rating_count", "title", "review_text",
+            "rating", "review_date", "author_name", "source_name")
 
-
-def require_columns(df: Any, cols: tuple[str, ...], source_name: str, error_cls: type[Exception]) -> None:
+def _require(df, cols, name, hint=""):
     missing = [c for c in cols if c not in df.columns]
     if missing:
-        raise error_cls(f"gld_srv_poi_review: {source_name} missing {missing}")
+        raise ConfigError(f"gld_srv_poi_review: {name} thiếu {missing}{hint}")
 
-
-def require_types(df: Any, source_name: str, error_cls: type[Exception]) -> None:
+def _types(df, name):
     got = dict(df.dtypes)
-    bad = {c: got[c] for c, expected in SOURCE_TYPES[source_name].items() if got[c] != expected}
+    bad = {c: got[c] for c, t in SOURCE_TYPES[name].items() if got[c] != t}
     if bad:
-        raise error_cls(f"gld_srv_poi_review: {source_name} type mismatch {bad}, expected {SOURCE_TYPES[source_name]}")
+        raise ConfigError(f"gld_srv_poi_review: {name} sai kiểu {bad}, cần {SOURCE_TYPES[name]}")
 
-
-def filter_existing_parent_pois(df: Any, poi: Any, ctx: Any, *, f_mod: Any) -> Any:
-    keys = poi.select("poi_id").where(f_mod.col("poi_id").isNotNull()).distinct()
-    dropped = df.join(keys, "poi_id", "left_anti").agg(f_mod.countDistinct("poi_id").alias("n")).first()["n"]
+def gate_parent(df, poi, ctx):
+    """Giữ dòng có poi_id trong slv_3p_poi (left_semi). Đếm poi_id mồ côi bị bỏ vào qg_json."""
+    keys = poi.select("poi_id").where(F.col("poi_id").isNotNull()).distinct()
+    dropped = df.join(keys, "poi_id", "left_anti").agg(F.countDistinct("poi_id").alias("n")).first()["n"]
     ctx.warn("orphan_poi_dropped", dropped)
     return df.join(keys, "poi_id", "left_semi")
 
-
-def build_node(
-    ctx: Any,
-    *,
-    f_mod: Any,
-    config_error_cls: type[Exception],
-    qg_error_cls: type[Exception],
-) -> Any:
+def build(ctx):
     rv = ctx.input("review")
     rt = ctx.input("rating")
     poi = ctx.input("poi")
-    require_columns(rv, REVIEW_COLS, "slv_3p_poi_review", config_error_cls)
-    require_columns(rt, RATING_COLS, "slv_3p_poi_rating", config_error_cls)
-    require_columns(poi, ("poi_id",), "slv_3p_poi", config_error_cls)
-    require_types(rv, "slv_3p_poi_review", config_error_cls)
-    require_types(rt, "slv_3p_poi_rating", config_error_cls)
-    rv = filter_existing_parent_pois(rv, poi, ctx, f_mod=f_mod)
+    _require(rv, REVIEW_COLS, "slv_3p_poi_review")
+    _require(rt, RATING_COLS, "slv_3p_poi_rating")
+    _require(poi, ("poi_id",), "slv_3p_poi")
+    _types(rv, "slv_3p_poi_review")
+    _types(rt, "slv_3p_poi_rating")
+    rv = gate_parent(rv, poi, ctx)
     rt = rt.select(*RATING_COLS)
-    dup = rt.where(f_mod.col("poi_id").isNotNull()).groupBy("poi_id").count().where("count > 1").count()
+    dup = rt.where(F.col("poi_id").isNotNull()).groupBy("poi_id").count().where("count > 1").count()
     if dup:
-        raise qg_error_cls(f"gld_srv_poi_review: slv_3p_poi_rating has {dup} duplicate poi_id rows")
-    review = rv.select(
-        "review_id",
-        "poi_id",
-        "rating",
-        f_mod.col("text").alias("review_text"),
-        f_mod.col("time").alias("review_date"),
-        "author_name",
-        f_mod.lit(GOOGLE_SOURCE_NAME).alias("source_name"),
-        f_mod.lit(None).cast("string").alias("title"),
-    )
-    rows = review.join(rt.withColumn("_rated", f_mod.lit(True)), "poi_id", "left")
+        raise QualityGateError(f"gld_srv_poi_review: slv_3p_poi_rating {dup} poi_id có hơn một dòng")
+    review = rv.select("review_id", "poi_id", "rating", F.col("text").alias("review_text"),
+                       F.col("time").alias("review_date"), "author_name",
+                       F.lit(SOURCE_NAME).alias("source_name"),
+                       F.lit(None).cast("string").alias("title"))
+    rows = review.join(rt.withColumn("_rated", F.lit(True)), "poi_id", "left")
     ctx.metrics.update(rating_matched=rows.where("_rated IS NOT NULL").count())
     return rows.select(*OUT_COLS)
 
+SPEC = NodeSpec(
+    trg_tbl="gld_srv_poi_review",
+    inputs={"review": "slv_3p_poi_review", "rating": "slv_3p_poi_rating", "poi": "slv_3p_poi"},
+    pk=("review_id",),
+    build=build,
+    required_inputs=("review", "poi"),
+    write_mode="MERGE",
+)
 
-def build_spec(
-    node_spec_cls: Any,
-    *,
-    f_mod: Any,
-    config_error_cls: type[Exception],
-    qg_error_cls: type[Exception],
-) -> Any:
-    return node_spec_cls(
-        trg_tbl="gld_srv_poi_review",
-        inputs={"review": "slv_3p_poi_review", "rating": "slv_3p_poi_rating", "poi": "slv_3p_poi"},
-        pk=("review_id",),
-        build=lambda ctx: build_node(
-            ctx,
-            f_mod=f_mod,
-            config_error_cls=config_error_cls,
-            qg_error_cls=qg_error_cls,
-        ),
-        required_inputs=("review", "poi"),
-        write_mode="MERGE",
-    )
+# %% cell id=srvrvres
+RES = run_node(SPEC, p_exec_id, p_run_id, p_pinned_json, p_mode, p_force, p_pl_name, p_trg_fq, p_history_limit)
+
+# %% cell id=srvrvexit
+notebookutils.notebook.exit(finish_node(RES))
