@@ -16,6 +16,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import vn.visitvietnam.dataserving.api.dto.CompactPoiResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiAmenityGroupResponse;
+import vn.visitvietnam.dataserving.api.dto.PoiFeatureResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiExperiencesResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiPracticalInfoResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiGalleryItemResponse;
@@ -52,6 +53,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -323,65 +326,67 @@ class PoiServiceTest {
     // ── API 10: Amenities Tests ──────────────────────────────────────────────
 
     @Test
-    @DisplayName("API 10: map cột amenity sang cây D-01, service_flags khác amenity_vi")
-    void shouldMapAmenityColumnsToD01Fields() {
-        SrvPoiAmenity row = SrvPoiAmenity.builder()
+    @DisplayName("API 10: map cột amenity D-13 sang cây có nhãn theo chuỗi ngôn ngữ (req -> vi -> en -> min)")
+    void shouldMapAmenityColumnsToD13FieldsWithLanguageFallback() {
+        SrvPoiAmenity viRow = SrvPoiAmenity.builder()
                 .poiId("poi_01")
                 .businessSector("accommodation")
+                .categoryGroup("dining")
                 .amenityGroup("facilities_and_services")
-                .amenityRaw("outdoorSeating")
                 .amenity("outdoor_seating")
-                .amenityEn("Outdoor Seating")
-                .amenityVi("Không gian ngoài trời")
-                .serviceFlags("Food/service")
+                .lang("vi")
+                .categoryGroupLabel("Ẩm thực")
+                .amenityGroupLabel("Tiện nghi & dịch vụ")
+                .amenityLabel("Không gian ngoài trời")
+                .build();
+        SrvPoiAmenity enRow = SrvPoiAmenity.builder()
+                .poiId("poi_01")
+                .businessSector("accommodation")
+                .categoryGroup("dining")
+                .amenityGroup("facilities_and_services")
+                .amenity("outdoor_seating")
+                .lang("en")
+                .categoryGroupLabel("Dining")
+                .amenityGroupLabel("Facilities & Services")
+                .amenityLabel("Outdoor Seating")
                 .build();
 
-        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(row));
+        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(viRow, enRow));
 
-        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_01");
-        assertThat(amenities).hasSize(1);
-        assertThat(amenities.getFirst().amenityGroup()).isEqualTo("facilities_and_services");
-        PoiAmenityGroupResponse.Item item = amenities.getFirst().items().getFirst();
-        assertThat(item.amenityCode()).isEqualTo("outdoor_seating");
-        assertThat(item.serviceFlags()).isEqualTo("Food/service");
+        List<PoiAmenityGroupResponse> enResult = poiService.getAmenities("poi_01", "en");
+        assertThat(enResult).hasSize(1);
+        assertThat(enResult.getFirst().amenityGroup()).isEqualTo("facilities_and_services");
+        assertThat(enResult.getFirst().amenityGroupLabel()).isEqualTo("Facilities & Services");
+        PoiAmenityGroupResponse.Item enItem = enResult.getFirst().items().getFirst();
+        assertThat(enItem.amenityCode()).isEqualTo("outdoor_seating");
+        assertThat(enItem.amenityLabel()).isEqualTo("Outdoor Seating");
+        assertThat(enItem.categoryGroup()).isEqualTo("dining");
+        assertThat(enItem.categoryGroupLabel()).isEqualTo("Dining");
+
+        // Request ko with only vi/en rows falls back to vi
+        List<PoiAmenityGroupResponse> koResult = poiService.getAmenities("poi_01", "ko");
+        assertThat(koResult.getFirst().amenityGroupLabel()).isEqualTo("Tiện nghi & dịch vụ");
+        assertThat(koResult.getFirst().items().getFirst().amenityLabel()).isEqualTo("Không gian ngoài trời");
     }
 
     @Test
-    @DisplayName("API 10: sắp amenity_group rồi amenity_code rồi amenity_raw")
+    @DisplayName("API 10: sắp amenity_group rồi amenity_code và rơi qua chuỗi ngôn ngữ khi nhãn rỗng")
     void shouldOrderAmenityGroupsAndItemsDeterministically() {
-        SrvPoiAmenity laterGroup = amenity("facilities_and_services", "wifi", "free_wi_fi");
-        SrvPoiAmenity second = amenity("accessibility", "ramp_b", "wheelchair_ramp");
-        SrvPoiAmenity first = amenity("accessibility", "ramp_a", "step_free");
+        SrvPoiAmenity laterGroup = amenity("facilities_and_services", "free_wi_fi", "en", "Free Wi-Fi");
+        SrvPoiAmenity second = amenity("accessibility", "wheelchair_ramp", "vi", "   ");
+        SrvPoiAmenity secondEn = amenity("accessibility", "wheelchair_ramp", "en", "Wheelchair Ramp");
+        SrvPoiAmenity first = amenity("accessibility", "step_free", "vi", "Lối đi không bậc");
 
         when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01"))
-                .thenReturn(List.of(laterGroup, second, first));
+                .thenReturn(List.of(laterGroup, second, secondEn, first));
 
-        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_01");
+        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_01", "vi");
         assertThat(amenities).extracting(PoiAmenityGroupResponse::amenityGroup)
                 .containsExactly("accessibility", "facilities_and_services");
         assertThat(amenities.getFirst().items()).extracting(PoiAmenityGroupResponse.Item::amenityCode)
                 .containsExactly("step_free", "wheelchair_ramp");
-    }
-
-    @Test
-    @DisplayName("API 10: bỏ dòng amenity_raw chứa json_type")
-    void shouldFilterJsonTypeAmenityRows() {
-        SrvPoiAmenity kept = amenity("accessibility", "ramp", "step_free");
-        SrvPoiAmenity dirty = SrvPoiAmenity.builder()
-                .poiId("poi_01")
-                .businessSector("accommodation")
-                .amenityGroup("accessibility")
-                .amenityRaw("json_type in ('bar','pub')")
-                .amenity("bar")
-                .amenityEn("Bar")
-                .amenityVi("Quán bar")
-                .build();
-
-        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(kept, dirty));
-
-        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_01");
-        assertThat(amenities.getFirst().items()).hasSize(1);
-        assertThat(amenities.getFirst().items().getFirst().amenityCode()).isEqualTo("step_free");
+        assertThat(amenities.getFirst().items().get(1).amenityLabel()).isEqualTo("Wheelchair Ramp");
+        assertThat(amenities.get(1).items().getFirst().amenityLabel()).isEqualTo("Free Wi-Fi");
     }
 
     @Test
@@ -389,7 +394,7 @@ class PoiServiceTest {
     void shouldReturnEmptyListWhenPoiHasNoAmenities() {
         when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_empty")).thenReturn(Collections.emptyList());
 
-        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_empty");
+        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_empty", "vi");
         assertThat(amenities).isNotNull().isEmpty();
     }
 
@@ -397,13 +402,115 @@ class PoiServiceTest {
     @DisplayName("API 10: trả amenity khi không có dòng srv_poi_info")
     void shouldReturnAmenitiesWhenInfoRowIsAbsent() {
         when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_amenity_only"))
-                .thenReturn(List.of(amenity("accessibility", "ramp", "step_free")));
+                .thenReturn(List.of(amenity("accessibility", "step_free", "vi", "Không bậc")));
 
-        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_amenity_only");
+        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_amenity_only", "vi");
 
         assertThat(amenities).hasSize(1);
         assertThat(amenities.getFirst().items().getFirst().amenityCode()).isEqualTo("step_free");
         verifyNoInteractions(poiInfoRepository);
+    }
+
+    @Test
+    @DisplayName("Cover D-04: compact và features ưu tiên info.cover_blob_url (không gọi gallery), rỗng mới fallback gallery 1 batch")
+    void shouldResolveCoverFromInfoFirstThenBatchedGallery() {
+        SrvPoiInfo withInfo = SrvPoiInfo.builder()
+                .poiId("p1").poiName("P1").coverId("info-m1").coverBlobUrl("pois/info-1.jpg")
+                .businessSector("attraction").businessCategory("landmark").build();
+        SrvPoiInfo idOnlyNoBlob = SrvPoiInfo.builder()
+                .poiId("p2").poiName("P2").coverId("stale-id").coverBlobUrl("   ")
+                .businessSector("attraction").businessCategory("landmark").build();
+        SrvPoiInfo noCover = SrvPoiInfo.builder()
+                .poiId("p3").poiName("P3").coverId(null).coverBlobUrl(null)
+                .businessSector("attraction").businessCategory("landmark").build();
+
+        when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(withInfo, idOnlyNoBlob, noCover));
+        when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of(
+                SrvPoiMultiLang.builder().poiId("p1").lang("en").businessSectorLabel("Attraction").businessCategoryLabel(" ").build(),
+                SrvPoiMultiLang.builder().poiId("p1").lang("vi").businessSectorLabel("Tham quan").businessCategoryLabel("Di tích").build()
+        ));
+        when(mediaGalleryRepository.findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")))).thenReturn(List.of(
+                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-blank").blobUrl("  ").isCover(true).build(),
+                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").blobUrl("pois/gal-2.jpg").isCover(true).build()
+        ));
+
+        List<CompactPoiResponse> compact = poiService.getCompactPois(List.of("p1", "p2", "p3"), "en");
+        assertThat(compact.get(0).cover()).isEqualTo(new CompactPoiResponse.Cover("info-m1", "pois/info-1.jpg"));
+        assertThat(compact.get(0).businessTags().businessSectorLabel()).isEqualTo("Attraction");
+        assertThat(compact.get(0).businessTags().businessCategoryLabel()).isEqualTo("Di tích");
+        assertThat(compact.get(1).cover()).isEqualTo(new CompactPoiResponse.Cover("gal-2", "pois/gal-2.jpg"));
+        assertThat(compact.get(1).businessTags().businessSectorLabel()).isNull();
+        assertThat(compact.get(2).cover()).isNull();
+        verify(mediaGalleryRepository, times(1)).findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")));
+
+        // When all POIs have info cover, zero gallery calls
+        reset(mediaGalleryRepository);
+        when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(withInfo));
+        poiService.getCompactPois(List.of("p1"), "en");
+        verifyNoInteractions(mediaGalleryRepository);
+
+        // Features endpoint: info cover first, gallery fallback, {null, null} when absent, plus business_tags labels
+        reset(mediaGalleryRepository);
+        when(poiInfoRepository.countFeatures(any(), any(), anyInt(), any())).thenReturn(3L);
+        when(poiInfoRepository.findFeatureIds(any(), any(), anyInt(), any(), anyInt(), anyLong()))
+                .thenReturn(List.of("p1", "p2", "p3"));
+        when(poiInfoRepository.findAllById(List.of("p1", "p2", "p3"))).thenReturn(List.of(withInfo, idOnlyNoBlob, noCover));
+        when(mediaGalleryRepository.findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")))).thenReturn(List.of(
+                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").blobUrl("pois/gal-2.jpg").isCover(true).build()
+        ));
+        PoiService.FeaturePage features = poiService.getFeatures(null, new BigDecimal("4.5"), 100, null, "en", 0, 10);
+        assertThat(features.items()).hasSize(3);
+        assertThat(features.items().get(0).cover()).isEqualTo(new PoiFeatureResponse.Cover("info-m1", "pois/info-1.jpg"));
+        assertThat(features.items().get(0).businessTags().businessSectorLabel()).isEqualTo("Attraction");
+        assertThat(features.items().get(0).businessTags().businessCategoryLabel()).isEqualTo("Di tích");
+        assertThat(features.items().get(1).cover()).isEqualTo(new PoiFeatureResponse.Cover("gal-2", "pois/gal-2.jpg"));
+        assertThat(features.items().get(2).cover()).isEqualTo(new PoiFeatureResponse.Cover(null, null));
+        verify(mediaGalleryRepository, times(1)).findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")));
+    }
+
+    @Test
+    @DisplayName("API 10: chọn lang nhỏ nhất theo thứ tự từ điển khi không có lang yêu cầu, vi hay en (tầng 4 I-4)")
+    void shouldFallBackAmenityToLexicographicallySmallestLang() {
+        SrvPoiAmenity zhRow = amenity("accessibility", "step_free", "zh", "无障碍");
+        SrvPoiAmenity jaRow = amenity("accessibility", "step_free", "ja", "バリアフリー");
+        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(zhRow, jaRow));
+
+        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_01", "ko");
+        assertThat(amenities).hasSize(1);
+        assertThat(amenities.getFirst().items().getFirst().amenityLabel()).isEqualTo("バリアフリー");
+    }
+
+    @Test
+    @DisplayName("Practical-info: required_fields=business_tags tải multi_lang, còn id/name không tải multi_lang hay gallery")
+    void shouldLoadMultiLangForBusinessTagsProjectionOnlyWhenNeeded() {
+        SrvPoiInfo poi = SrvPoiInfo.builder()
+                .poiId("poi_01").poiName("A").businessSector("attraction").businessCategory("landmark").build();
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(infoSlice(poi));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en", "vi"))))
+                .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("en")
+                        .businessSectorLabel("Attraction").businessCategoryLabel("Landmark").build()));
+
+        PracticalInfoQuery tagsQuery = new PracticalInfoQuery(
+                List.of("poi_01"), EnumSet.of(PracticalInfoQuery.Field.BUSINESS_TAGS),
+                null, null, "en", 0, 10, null, Sort.Direction.ASC);
+        Object tagsItem = poiService.searchPracticalInfo(tagsQuery).items().getFirst();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> tagsMap = (Map<String, Object>) tagsItem;
+        PoiPracticalInfoResponse.BusinessTags bt = (PoiPracticalInfoResponse.BusinessTags) tagsMap.get("business_tags");
+        assertThat(bt.businessSectorLabel()).isEqualTo("Attraction");
+        assertThat(bt.businessCategoryLabel()).isEqualTo("Landmark");
+        verify(multiLangRepository, times(1)).findByPoiIdInAndLangIn(any(), any());
+        verifyNoInteractions(mediaGalleryRepository);
+
+        reset(multiLangRepository);
+        PracticalInfoQuery idOnlyQuery = new PracticalInfoQuery(
+                List.of("poi_01"), EnumSet.of(PracticalInfoQuery.Field.ID, PracticalInfoQuery.Field.NAME),
+                null, null, "en", 0, 10, null, Sort.Direction.ASC);
+        poiService.searchPracticalInfo(idOnlyQuery);
+        verifyNoInteractions(multiLangRepository);
+        verifyNoInteractions(mediaGalleryRepository);
     }
 
     @Test
@@ -628,16 +735,17 @@ class PoiServiceTest {
                 new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(poi, poi.getPoiId(), false, null)), 1);
     }
 
-    private static SrvPoiAmenity amenity(String group, String raw, String code) {
+    private static SrvPoiAmenity amenity(String group, String code, String lang, String label) {
         return SrvPoiAmenity.builder()
                 .poiId("poi_01")
                 .businessSector("accommodation")
+                .categoryGroup("general")
                 .amenityGroup(group)
-                .amenityRaw(raw)
                 .amenity(code)
-                .amenityEn(code)
-                .amenityVi(code)
-                .serviceFlags("Suitability")
+                .lang(lang)
+                .categoryGroupLabel("Chung")
+                .amenityGroupLabel(group)
+                .amenityLabel(label)
                 .build();
     }
 }

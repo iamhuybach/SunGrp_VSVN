@@ -51,7 +51,9 @@ public record PoiPracticalInfoResponse(
 
     public record BusinessTags(
             @JsonProperty("business_sector") String businessSector,
-            @JsonProperty("business_category") String businessCategory
+            @JsonProperty("business_category") String businessCategory,
+            @JsonProperty("business_sector_label") String businessSectorLabel,
+            @JsonProperty("business_category_label") String businessCategoryLabel
     ) {}
 
     public record Status(

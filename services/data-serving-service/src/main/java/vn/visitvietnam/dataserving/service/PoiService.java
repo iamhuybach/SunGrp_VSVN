@@ -12,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.visitvietnam.dataserving.api.dto.CompactPoiResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiAmenityGroupResponse;
@@ -81,10 +82,15 @@ public class PoiService {
 
     public record FeaturePage(List<PoiFeatureResponse> items, long total) {}
 
-    @Transactional(readOnly = true)
+    private record ResolvedCover(String id, String fileKey) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<CompactPoiResponse> getCompactPois(List<String> ids, String targetLang) {
         String lang = blankToDefault(targetLang);
         List<String> resolvedIds = poiIdResolver.resolveAll(ids).values().stream().distinct().toList();
+        if (resolvedIds.isEmpty()) {
+            return List.of();
+        }
         List<SrvPoiInfo> pois = poiInfoRepository.findAll(
                 PoiSpecifications.filter(resolvedIds),
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("poiId")));
@@ -92,8 +98,9 @@ public class PoiService {
             return List.of();
         }
         Map<String, Map<String, SrvPoiMultiLang>> multiLangByPoi = loadLangs(pois.stream().map(SrvPoiInfo::getPoiId).toList(), lang);
+        Map<String, ResolvedCover> covers = resolveCovers(pois);
         return pois.stream()
-                .map(poi -> mapToCompactResponse(poi, lang, multiLangByPoi.get(poi.getPoiId())))
+                .map(poi -> mapToCompactResponse(poi, lang, multiLangByPoi.get(poi.getPoiId()), covers.get(poi.getPoiId())))
                 .toList();
     }
 
@@ -107,7 +114,7 @@ public class PoiService {
         return PageResponse.of(items, page, size, mediaPage.getTotalElements());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewsPage getReviews(String poiId, int page, int size) {
         String resolved = poiIdResolver.resolve(poiId);
         Sort sort = Sort.by(Sort.Order.desc("reviewDate"), Sort.Order.asc("reviewId"));
@@ -131,7 +138,7 @@ public class PoiService {
         return new ReviewsPage(PageResponse.of(items, page, size, reviewPage.getTotalElements()), summary);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FeaturePage getFeatures(List<String> sectors, BigDecimal minRating, int minReviewCount, String ratingSource,
             String targetLang, int page, int size) {
         List<String> normalized = normalizeSectors(sectors);
@@ -145,14 +152,23 @@ public class PoiService {
         Map<String, SrvPoiInfo> byId = poiInfoRepository.findAllById(ids).stream()
                 .filter(poi -> poi.getDeletedAt() == null)
                 .collect(Collectors.toMap(SrvPoiInfo::getPoiId, poi -> poi));
-        String lang = blankToDefault(targetLang);
-        Map<String, Map<String, SrvPoiMultiLang>> langs = loadLangs(ids, lang);
-        List<PoiFeatureResponse> items = new ArrayList<>();
+        List<SrvPoiInfo> orderedPois = new ArrayList<>(ids.size());
         for (String id : ids) {
             SrvPoiInfo poi = byId.get(id);
             if (poi != null) {
-                items.add(mapFeature(poi, lang, langs.get(id)));
+                orderedPois.add(poi);
             }
+        }
+        if (orderedPois.isEmpty()) {
+            return new FeaturePage(List.of(), total);
+        }
+        String lang = blankToDefault(targetLang);
+        List<String> liveIds = orderedPois.stream().map(SrvPoiInfo::getPoiId).toList();
+        Map<String, Map<String, SrvPoiMultiLang>> langs = loadLangs(liveIds, lang);
+        Map<String, ResolvedCover> covers = resolveCovers(orderedPois);
+        List<PoiFeatureResponse> items = new ArrayList<>(orderedPois.size());
+        for (SrvPoiInfo poi : orderedPois) {
+            items.add(mapFeature(poi, lang, langs.get(poi.getPoiId()), covers.get(poi.getPoiId())));
         }
         return new FeaturePage(items, total);
     }
@@ -181,7 +197,7 @@ public class PoiService {
         return new PoiExperiencesResponse(List.of());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PoiPracticalInfoResponse getPracticalInfo(String poiId, String targetLang) {
         List<SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow> rows = legacyIdMapRepository
                 .findPracticalInfoPage(List.of(poiId), null, null, null, false, 1, 0).rows();
@@ -191,7 +207,7 @@ public class PoiService {
         return assemble(rows, blankToDefault(targetLang), EnumSet.allOf(PracticalInfoQuery.Field.class)).getFirst();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PracticalInfoPage searchPracticalInfo(PracticalInfoQuery query) {
         boolean project = query.fields() != null && !query.fields().isEmpty();
         EnumSet<PracticalInfoQuery.Field> selected = project
@@ -222,7 +238,8 @@ public class PoiService {
         boolean loadLang = selected.contains(PracticalInfoQuery.Field.DESCRIPTION)
                 || selected.contains(PracticalInfoQuery.Field.TIME_TO_SPEND)
                 || selected.contains(PracticalInfoQuery.Field.COST)
-                || selected.contains(PracticalInfoQuery.Field.BEST_TIME);
+                || selected.contains(PracticalInfoQuery.Field.BEST_TIME)
+                || selected.contains(PracticalInfoQuery.Field.BUSINESS_TAGS);
         Map<String, Map<String, SrvPoiMultiLang>> langs = Map.of();
         if (loadLang) {
             int blankLegacy = 0;
@@ -242,7 +259,9 @@ public class PoiService {
         Map<String, SrvPoiMediaGallery> covers = new HashMap<>();
         if (selected.contains(PracticalInfoQuery.Field.COVER)) {
             for (SrvPoiMediaGallery row : mediaGalleryRepository.findActiveCoversByPoiIdIn(ids)) {
-                covers.putIfAbsent(row.getPoiId(), row);
+                if (isNonBlank(row.getBlobUrl())) {
+                    covers.putIfAbsent(row.getPoiId(), row);
+                }
             }
         }
         List<PoiPracticalInfoResponse> out = new ArrayList<>(rows.size());
@@ -294,7 +313,11 @@ public class PoiService {
                         poi.getSourceName(),
                         poi.getRatingCount(),
                         poi.getRatingOverall() == null ? null : poi.getRatingOverall().doubleValue()),
-                new PoiPracticalInfoResponse.BusinessTags(poi.getBusinessSector(), poi.getBusinessCategory()),
+                new PoiPracticalInfoResponse.BusinessTags(
+                        poi.getBusinessSector(),
+                        poi.getBusinessCategory(),
+                        firstNonBlank(text(target, SrvPoiMultiLang::getBusinessSectorLabel), text(fallback, SrvPoiMultiLang::getBusinessSectorLabel)),
+                        firstNonBlank(text(target, SrvPoiMultiLang::getBusinessCategoryLabel), text(fallback, SrvPoiMultiLang::getBusinessCategoryLabel))),
                 new PoiPracticalInfoResponse.Status(poi.getOperatingStatus(), poi.getIsVerified(), poi.getIsRecommended(), poi.getIsBookable()),
                 hours == null ? null : new PoiPracticalInfoResponse.OperatingHours(hours),
                 holiday,
@@ -308,31 +331,43 @@ public class PoiService {
     }
 
     @Transactional(readOnly = true)
-    public List<PoiAmenityGroupResponse> getAmenities(String poiId) {
+    public List<PoiAmenityGroupResponse> getAmenities(String poiId, String targetLang) {
         String resolved = poiIdResolver.resolve(poiId);
+        String lang = blankToDefault(targetLang);
         List<SrvPoiAmenity> amenities = amenityRepository.findByPoiIdAndDeletedAtIsNull(resolved);
         if (amenities.isEmpty()) {
             return Collections.emptyList();
         }
-        List<SrvPoiAmenity> validAmenities = amenities.stream()
-                .filter(a -> a.getAmenityRaw() == null || !a.getAmenityRaw().toLowerCase().contains("json_type"))
-                .sorted(Comparator.comparing(SrvPoiAmenity::getAmenityGroup)
-                        .thenComparing(SrvPoiAmenity::getAmenity, Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(SrvPoiAmenity::getAmenityRaw))
-                .toList();
-        if (validAmenities.isEmpty()) {
-            return Collections.emptyList();
+        Comparator<SrvPoiAmenity> langOrder = amenityLangOrder(lang);
+        Map<String, List<SrvPoiAmenity>> byGroup = amenities.stream()
+                .collect(Collectors.groupingBy(SrvPoiAmenity::getAmenityGroup));
+        List<String> sortedGroups = byGroup.keySet().stream().sorted().toList();
+        List<PoiAmenityGroupResponse> result = new ArrayList<>(sortedGroups.size());
+        for (String groupCode : sortedGroups) {
+            List<SrvPoiAmenity> groupRows = byGroup.get(groupCode);
+            String groupLabel = groupRows.stream()
+                    .sorted(langOrder.thenComparing(SrvPoiAmenity::getAmenity, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .map(SrvPoiAmenity::getAmenityGroupLabel)
+                    .filter(PoiService::isNonBlank)
+                    .findFirst()
+                    .orElse(null);
+            Map<String, List<SrvPoiAmenity>> byAmenity = groupRows.stream()
+                    .collect(Collectors.groupingBy(SrvPoiAmenity::getAmenity));
+            List<String> sortedAmenities = byAmenity.keySet().stream().sorted().toList();
+            List<PoiAmenityGroupResponse.Item> items = new ArrayList<>(sortedAmenities.size());
+            for (String amenityCode : sortedAmenities) {
+                List<SrvPoiAmenity> orderedRows = byAmenity.get(amenityCode).stream()
+                        .sorted(langOrder)
+                        .toList();
+                items.add(new PoiAmenityGroupResponse.Item(
+                        amenityCode,
+                        firstNonBlankFrom(orderedRows, SrvPoiAmenity::getAmenityLabel),
+                        firstNonBlankFrom(orderedRows, SrvPoiAmenity::getCategoryGroup),
+                        firstNonBlankFrom(orderedRows, SrvPoiAmenity::getCategoryGroupLabel)));
+            }
+            result.add(new PoiAmenityGroupResponse(groupCode, groupLabel, items));
         }
-        Map<String, List<SrvPoiAmenity>> grouped = validAmenities.stream()
-                .collect(Collectors.groupingBy(SrvPoiAmenity::getAmenityGroup, LinkedHashMap::new, Collectors.toList()));
-        return grouped.entrySet().stream()
-                .map(entry -> new PoiAmenityGroupResponse(
-                        entry.getKey(),
-                        entry.getValue().stream()
-                                .map(a -> new PoiAmenityGroupResponse.Item(
-                                        a.getAmenity(), a.getServiceFlags()))
-                                .toList()))
-                .toList();
+        return result;
     }
 
     List<String> normalizeSectors(List<String> raw) {
@@ -356,11 +391,31 @@ public class PoiService {
         return seen.isEmpty() ? DEFAULT_SECTORS : List.copyOf(seen);
     }
 
-    private CompactPoiResponse mapToCompactResponse(SrvPoiInfo poi, String targetLang, Map<String, SrvPoiMultiLang> multiLangs) {
-        CompactPoiResponse.Cover cover = null;
-        if (poi.getCoverId() != null || poi.getCoverBlobUrl() != null) {
-            cover = new CompactPoiResponse.Cover(poi.getCoverId(), poi.getCoverBlobUrl());
+    private Map<String, ResolvedCover> resolveCovers(List<SrvPoiInfo> pois) {
+        Map<String, ResolvedCover> resolved = new HashMap<>();
+        List<String> missingIds = new ArrayList<>();
+        for (SrvPoiInfo poi : pois) {
+            if (isNonBlank(poi.getCoverBlobUrl())) {
+                resolved.put(poi.getPoiId(), new ResolvedCover(poi.getCoverId(), poi.getCoverBlobUrl()));
+            } else {
+                missingIds.add(poi.getPoiId());
+            }
         }
+        if (!missingIds.isEmpty()) {
+            for (SrvPoiMediaGallery row : mediaGalleryRepository.findActiveCoversByPoiIdIn(missingIds)) {
+                if (isNonBlank(row.getBlobUrl())) {
+                    resolved.putIfAbsent(row.getPoiId(), new ResolvedCover(row.getMediaId(), row.getBlobUrl()));
+                }
+            }
+        }
+        return resolved;
+    }
+
+    private CompactPoiResponse mapToCompactResponse(
+            SrvPoiInfo poi, String targetLang, Map<String, SrvPoiMultiLang> multiLangs, ResolvedCover resolvedCover) {
+        CompactPoiResponse.Cover cover = resolvedCover == null
+                ? null
+                : new CompactPoiResponse.Cover(resolvedCover.id(), resolvedCover.fileKey());
         CompactPoiResponse.Rating rating = null;
         if (poi.getRatingOverall() != null || poi.getRatingCount() != null) {
             rating = new CompactPoiResponse.Rating(
@@ -373,7 +428,9 @@ public class PoiService {
             businessTags = new CompactPoiResponse.BusinessTags(
                     poi.getBusinessSector(),
                     poi.getBusinessCategory(),
-                    subcategories.isEmpty() ? null : subcategories);
+                    subcategories.isEmpty() ? null : subcategories,
+                    langFieldOf(targetLang, multiLangs, SrvPoiMultiLang::getBusinessSectorLabel),
+                    langFieldOf(targetLang, multiLangs, SrvPoiMultiLang::getBusinessCategoryLabel));
         }
         return new CompactPoiResponse(
                 poi.getPoiId(),
@@ -387,7 +444,8 @@ public class PoiService {
                 destinationsOf(poi));
     }
 
-    private PoiFeatureResponse mapFeature(SrvPoiInfo poi, String lang, Map<String, SrvPoiMultiLang> multiLangs) {
+    private PoiFeatureResponse mapFeature(
+            SrvPoiInfo poi, String lang, Map<String, SrvPoiMultiLang> multiLangs, ResolvedCover resolvedCover) {
         List<PoiFeatureResponse.Rating> ratings = List.of();
         if (poi.getRatingOverall() != null || poi.getRatingCount() != null) {
             ratings = List.of(new PoiFeatureResponse.Rating(
@@ -396,13 +454,21 @@ public class PoiService {
                     poi.getRatingOverall() == null ? null : poi.getRatingOverall().doubleValue()));
         }
         List<String> tags = SubcategoryTagsParser.parse(poi.getSubcategoryTags());
+        PoiFeatureResponse.Cover cover = resolvedCover == null
+                ? new PoiFeatureResponse.Cover(null, null)
+                : new PoiFeatureResponse.Cover(resolvedCover.id(), resolvedCover.fileKey());
         return new PoiFeatureResponse(
                 poi.getPoiId(),
                 poi.getPoiName(),
                 descriptionOf(lang, multiLangs),
-                new PoiFeatureResponse.Cover(poi.getCoverId(), poi.getCoverBlobUrl()),
+                cover,
                 ratings,
-                new PoiFeatureResponse.BusinessTags(poi.getBusinessSector(), poi.getBusinessCategory(), tags.isEmpty() ? null : tags),
+                new PoiFeatureResponse.BusinessTags(
+                        poi.getBusinessSector(),
+                        poi.getBusinessCategory(),
+                        tags.isEmpty() ? null : tags,
+                        langFieldOf(lang, multiLangs, SrvPoiMultiLang::getBusinessSectorLabel),
+                        langFieldOf(lang, multiLangs, SrvPoiMultiLang::getBusinessCategoryLabel)),
                 new PoiFeatureResponse.Status(poi.getOperatingStatus(), poi.getIsVerified(), poi.getIsRecommended(), poi.getIsBookable()),
                 StoredJsonParser.operatingHours(poi.getPoiId(), poi.getOperatingHours()),
                 addressOf(poi),
@@ -431,11 +497,54 @@ public class PoiService {
     }
 
     private String descriptionOf(String lang, Map<String, SrvPoiMultiLang> multiLangs) {
+        return langFieldOf(lang, multiLangs, SrvPoiMultiLang::getDescription);
+    }
+
+    private String langFieldOf(
+            String lang,
+            Map<String, SrvPoiMultiLang> multiLangs,
+            java.util.function.Function<SrvPoiMultiLang, String> getter) {
         if (multiLangs == null) {
             return null;
         }
-        return firstNonBlank(text(multiLangs.get(lang), SrvPoiMultiLang::getDescription),
-                text(multiLangs.get(LanguageResolver.DEFAULT_LANG), SrvPoiMultiLang::getDescription));
+        return firstNonBlank(text(multiLangs.get(lang), getter),
+                text(multiLangs.get(LanguageResolver.DEFAULT_LANG), getter));
+    }
+
+    private static Comparator<SrvPoiAmenity> amenityLangOrder(String requestedLang) {
+        return Comparator.comparingInt((SrvPoiAmenity a) -> amenityLangRank(a.getLang(), requestedLang))
+                .thenComparing(SrvPoiAmenity::getLang, Comparator.nullsLast(Comparator.naturalOrder()));
+    }
+
+    private static int amenityLangRank(String rowLang, String requestedLang) {
+        if (rowLang == null) {
+            return 3;
+        }
+        if (rowLang.equals(requestedLang)) {
+            return 0;
+        }
+        if (LanguageResolver.DEFAULT_LANG.equals(rowLang)) {
+            return 1;
+        }
+        if ("en".equals(rowLang)) {
+            return 2;
+        }
+        return 3;
+    }
+
+    private static String firstNonBlankFrom(
+            List<SrvPoiAmenity> rows, java.util.function.Function<SrvPoiAmenity, String> getter) {
+        for (SrvPoiAmenity row : rows) {
+            String value = getter.apply(row);
+            if (isNonBlank(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     private CompactPoiResponse.Address addressOf(SrvPoiInfo poi) {

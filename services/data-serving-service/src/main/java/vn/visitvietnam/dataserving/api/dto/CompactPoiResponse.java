@@ -48,11 +48,11 @@ public record CompactPoiResponse(
     @Schema(description = "Ảnh đại diện (Cover) của POI")
     public record Cover(
             @JsonProperty("id")
-            @Schema(description = "apps.srv_poi_info.cover_id", example = "med_01jk9a7b")
+            @Schema(description = "apps.srv_poi_info.cover_id khi cover_blob_url khác rỗng, ngược lại apps.srv_poi_media_gallery.media_id", example = "med_01jk9a7b")
             String id,
 
             @JsonProperty("file_key")
-            @Schema(description = "apps.srv_poi_info.cover_blob_url", example = "pois/mau/cover.jpg")
+            @Schema(description = "apps.srv_poi_info.cover_blob_url khi khác rỗng, ngược lại apps.srv_poi_media_gallery.blob_url", example = "pois/mau/cover.jpg")
             String fileKey
     ) {}
 
@@ -99,7 +99,15 @@ public record CompactPoiResponse(
 
             @JsonProperty("subcategory_tags")
             @Schema(description = "Danh sách thẻ phân loại chi tiết")
-            List<String> subcategoryTags
+            List<String> subcategoryTags,
+
+            @JsonProperty("business_sector_label")
+            @Schema(description = "Nhãn ngành chính theo ngôn ngữ yêu cầu từ apps.srv_poi_multi_lang.business_sector_label", example = "Tham quan & hoạt động")
+            String businessSectorLabel,
+
+            @JsonProperty("business_category_label")
+            @Schema(description = "Nhãn phân loại chi tiết theo ngôn ngữ yêu cầu từ apps.srv_poi_multi_lang.business_category_label", example = "Điểm tham quan")
+            String businessCategoryLabel
     ) {
         public String primaryCategory() { return businessCategory != null ? businessCategory : businessSector; }
         public List<String> subcategories() { return subcategoryTags; }

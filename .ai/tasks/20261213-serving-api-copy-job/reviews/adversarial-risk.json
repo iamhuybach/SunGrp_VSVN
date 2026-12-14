@@ -1,0 +1,78 @@
+{
+  "verdict": "PASS",
+  "model": "claude-fable-5-2",
+  "effort": "medium",
+  "findings": [
+    {
+      "id": "RG-01",
+      "severity": "P2",
+      "file": ".ai/tasks/20261211-d13-label-code-contract/runtime-runbook.md",
+      "summary": "D-13 runbook step 10.0 still has the false-\"done\" pre-query (column `amenity` already exists on the old table) and step 10.2 still has the B-2 placeholders. If followed as written, 10.1 backup and 10.2 DDL are skipped, then the 10.3 reset + 10.4 cycle rewrites apps.srv_poi_info with no `_bak_20261211` (rollback baseline for old labels lost) while amenity/multi_lang copies fail. This task's handoff reports it correctly, but the fix is not applied; it must land in the D-13 runbook before Phase B starts. Owner: D-13 task."
+    },
+    {
+      "id": "RG-02",
+      "severity": "P2",
+      "file": ".ai/tasks/20261213-serving-api-copy-job/handoffs/d13-phase-b-inputs.md",
+      "summary": "Circular start condition: the handoff says Phase B must not start until the file says COMPLETE, but runtime-runbook.md Part B step 5 sets COMPLETE only after 10.6, which itself requires 10.1–10.5. The only exit is the bracketed 'or user approves' clause. Split the status (e.g. B-1/B-2 READY for 10.1–10.5; B-3 recorded at 10.6) or record the user's approval explicitly."
+    },
+    {
+      "id": "RG-03",
+      "severity": "P2",
+      "file": ".ai/tasks/20261213-serving-api-copy-job/runtime-runbook.md",
+      "summary": "P-2 is listed under baseline but is not a blocking step in Part B. apps.srv_poi_media_gallery is outside the D-07 reset and outside R11-D13, and PG last synced 2026-12-10, before the 12-13 gold cover fix. If the incremental cycle does not carry that fix, practical-info and the compact/features fallback serve stale covers and R11-D13 still passes. Make 'P-2 pass (or gallery reset + reload, then P-2 pass)' an explicit precondition of Part B step 2 (copy)."
+    },
+    {
+      "id": "RG-04",
+      "severity": "P2",
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java",
+      "summary": "resolveCovers (line 394) adds the gallery lookup by poi_id to compact and features; the repo DDL has only PK (media_id, poi_id), so each fallback is a sequential scan unless DEV has an extra index. One statement per request, not N+1. User accepted as backlog (D-11, JPA-001) pending P-1, which has not been run although it can run now. Run P-1 before 10.6 and treat no index + large table/large no_info_cover_n as a stop for a user decision."
+    },
+    {
+      "id": "RG-05",
+      "severity": "P2",
+      "file": ".ai/tasks/20261213-serving-api-copy-job/task.yaml",
+      "summary": "`last_verify` (passed, 68 ms) records only syntax and secret lanes; it has no Maven or pytest lane, and resume.md still says local_verify pending because Docker was down. Surefire reports under target/ show the Testcontainers suites green (PoiRepositoryIntegrationTest 21, LegacyAndPracticalInfoIntegrationTest 30, PoiControllerIntegrationTest 40, PoiServiceTest 44, 0 failures), but nothing ties them to the current scope hashes. Record the full `mvnw -q -B test` and pytest run in the task record and refresh resume.md."
+    },
+    {
+      "id": "RG-06",
+      "severity": "P3",
+      "file": ".ai/tasks/20261213-serving-api-copy-job/handoffs/d13-phase-b-inputs.md",
+      "summary": "Copy Job definition still has `schedules.enabled: true, interval: 15` while the UI shows off. Saving the 10.3 mapping/key edit may re-arm the schedule and run more than the single cycle 10.4 expects, before step 11 is approved. The handoff says to re-check the UI before 10.4; also re-check right after saving the 10.3 edit."
+    },
+    {
+      "id": "RG-07",
+      "severity": "P3",
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java",
+      "summary": "Info-sourced cover returns (info.cover_id, info.cover_blob_url) even when cover_id is null, so compact/features can emit a cover with id null and a non-null file_key. Consistent with I-6/I-7 (single source, cover_id never tested) but worth one P-1 count (cover_blob_url non-blank AND cover_id IS NULL) so consumers keyed on cover.id are not surprised."
+    }
+  ],
+  "file_hashes": {
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/PoiController.java": "2f9a0567d8ea13e49b53d5815603fa5fa20bd625b50a9b5a191881fc99200494",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/CompactPoiResponse.java": "a30b411fb60c76fc89ea7e97f00a3a168995e8c15224a2549c465b5cea8eba54",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiAmenityGroupResponse.java": "091e4caf9487736e32fd179737c8958f8014bebc99a7993cb19ff065308316af",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiFeatureResponse.java": "938adaa3b6a2c0c249776b1fe849cda4b94dbdface433b76aa0545983da245fe",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PoiPracticalInfoResponse.java": "ca4d6b4a1d1c5a66e30738c7e18ea2e7455e2547e3bacc1e9568486c5461b4b1",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/api/dto/PracticalInfoProjection.java": "0e978c565f1a54a206cc6d9943c5ca8ddc6d1e5858de7a7206fae60a5baff922",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/PoiAmenityId.java": "a7e3edb9dc441fc5e985b7091870dc07948608fe8e960045b7b623562e8b91e8",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiAmenity.java": "f7cac1a1ea119af55dac1d32d18de5ddf212a74fe6c42787b139758d3996473b",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiInfo.java": "14b5cbd837a04f3a484b38655a7462d6dc7e23f7913250a4485dd4bc29b012af",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiMultiLang.java": "0837231998dfd9687295f91d44595b724c50d7dcf025878006e8454d3123bf84",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiMediaGallery.java": "9b51571e353076c506d89b3c55aa7902df853c22a2cd66709bf8463ff83f7a26",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiAmenityRepository.java": "696ed025aff6c84f72089193c1bc76895734f95e4908fd603feedb500c394060",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java": "23e29a5cbdcc0d4783448f312b03b8b957ce9c166886a7ea18f5a37c5051bd08",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java": "80e74f950e5da7f17587f8b7c43f85fa853e1ad5aa55f2726f2c0a0cdfc34612",
+    "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PracticalInfoQuery.java": "08c3c112bd093fdf40cfff1c0ab40059bf4c94e871e43511533c45b0ca6efece",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/api/PoiControllerIntegrationTest.java": "ede82619be03fc9e9b3e1fa640b3a72d00ea523d12b6fb1e87b2c671e1886680",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/config/ApiBearerAuthTest.java": "eb52f5e90531f36d5ce41fee18e4c4c3c92db28903dc58432f5d2c3c19abd6dc",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/domain/repository/PoiRepositoryIntegrationTest.java": "f875faba1ad37b8876570b872d665622ff2fa9ac148952c29309835632139f41",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/LegacyAndPracticalInfoIntegrationTest.java": "eb2decd53727284f74cda1bc18ef57683f1ef6334c165a91aac8810e58a46674",
+    "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/PoiServiceTest.java": "0b2d4d5b74f8ae021b1729704ef51399af20f5f854305bb9d638474d2b5159c0",
+    "services/data-serving-service/AGENTS.md": "dd072befa886fb5d3ec933a0f68ff97d5cc5c1d1306fa5c0f907328a899261a1",
+    "tests/test_srv_poi_serving_contract.py": "cfa3761e0c9163b2df77996096dde0910fe411e39c9803e15d3f6ddb27c9d1ee",
+    "docs/context/api-mapping/amenities.md": "f900547fbebadc4aecd00d4d4589f6f233fb0b1ec93ed9931f48616f81e148f6",
+    "docs/context/api-mapping/compact.md": "0feace5ac344ca48ca5bf8d640a5d4be29f0902c35468967b041a092f9f708cd",
+    "docs/context/api-mapping/features.md": "182a3c6bdcb782134d8336eb17869acdebd5b16f80b1b7c20b81808fd373bc29",
+    "docs/context/api-mapping/practical_info.md": "3c5524437164084da245ff1c7d76abfa0139c8ba475c9e59dcfcf4109c18a376",
+    "docs/context/api-mapping/practical_info_list.md": "bae361544332561aba81e62644411e3c458b8933d96229cc91f18588415da244"
+  }
+}

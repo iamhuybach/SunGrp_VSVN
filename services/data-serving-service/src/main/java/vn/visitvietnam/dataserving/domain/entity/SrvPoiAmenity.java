@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 
 /**
  * JPA Entity mapping POI Sector Amenity table {@code srv_poi_amenity}.
+ * Primary key: {@code (poi_id, amenity_group, amenity, lang)}.
  */
 @Getter
 @Setter
@@ -30,29 +31,32 @@ public class SrvPoiAmenity {
     @Column(name = "poi_id", nullable = false)
     private String poiId;
 
-    @Id
-    @Column(name = "business_sector", nullable = false)
+    @Column(name = "business_sector")
     private String businessSector;
+
+    @Column(name = "category_group")
+    private String categoryGroup;
 
     @Id
     @Column(name = "amenity_group", nullable = false)
     private String amenityGroup;
 
     @Id
-    @Column(name = "amenity_raw", nullable = false)
-    private String amenityRaw;
-
-    @Column(name = "amenity")
+    @Column(name = "amenity", nullable = false)
     private String amenity;
 
-    @Column(name = "amenity_en")
-    private String amenityEn;
+    @Id
+    @Column(name = "lang", nullable = false)
+    private String lang;
 
-    @Column(name = "amenity_vi")
-    private String amenityVi;
+    @Column(name = "category_group_label")
+    private String categoryGroupLabel;
 
-    @Column(name = "service_flags")
-    private String serviceFlags;
+    @Column(name = "amenity_group_label")
+    private String amenityGroupLabel;
+
+    @Column(name = "amenity_label")
+    private String amenityLabel;
 
     @Column(name = "row_hash")
     private String rowHash;

@@ -1,0 +1,145 @@
+{
+  "task_id": "20261213-serving-api-copy-job",
+  "verdict": "FIX_REQUIRED",
+  "specialists_run": [
+    "state-correctness-reviewer",
+    "security-risk-reviewer",
+    "sql-data-reviewer",
+    "api-contract-reviewer",
+    "jpa-performance-reviewer"
+  ],
+  "findings": [
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java",
+      "id": "STATE-001",
+      "severity": "P1",
+      "summary": "Multi-query read methods in PoiService run under default READ COMMITTED isolation (@Transactional(readOnly = true) at lines 86, 113, 137, 195, 205), creating a race condition when concurrent Copy Job or batch commits happen mid-request. In getFeatures (lines 137-169), 5 separate statements execute (countFeatures at 143, findFeatureIds at 144, findAllById + deletedAt filter at 148-150, loadLangs at 162, findActiveCoversByPoiIdIn via resolveCovers at 163): a commit between them produces torn pagination (total_items disagreeing with items, or silently dropped deleted rows shrinking a non-final page) and cross-table cover/label skew (mixing pre-commit srv_poi_info with post-commit srv_poi_media_gallery or vice versa). The same snapshot skew affects getCompactPois (lines 87-101, 4 queries), searchPracticalInfo/getPracticalInfo (lines 196-261, COUNT + SELECT + loadLangs + covers), and getReviews (lines 114-135, where count/content skew can trigger the fallback at line 123 using Sort.by(\"reviewId\") instead of desc(\"reviewDate\"), asc(\"reviewId\")). Fix by setting isolation = Isolation.REPEATABLE_READ on @Transactional(readOnly = true) so PostgreSQL MVCC serves all queries in a request from one snapshot without read locks."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java",
+      "id": "STATE-002",
+      "severity": "P2",
+      "summary": "Unused findActiveCoverByPoiId (lines 28-31) filters blobUrl with JPQL trim(m.blobUrl) <> '' combined with Pageable. Because PostgreSQL trim(text) only strips ASCII spaces (0x20) and not tabs/newlines/Unicode whitespace, calling findActiveCoverByPoiId with PageRequest.of(0, 1) when the first cover row has e.g. \"\\t\" in blob_url will truncate SQL output to that single blank row, which Java's isNonBlank() then rejects instead of falling back to the next valid cover (unlike findActiveCoversByPoiIdIn at lines 33-37 + PoiService lines 257, 401). Remove the unused method or align the SQL blank predicate and avoid Pageable LIMIT 1 truncation before Java isBlank() filtering."
+    },
+    {
+      "file": "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/PoiServiceTest.java",
+      "id": "STATE-003",
+      "severity": "P2",
+      "summary": "Test shouldResolveCoverFromInfoFirstThenBatchedGallery (lines 414-451) states in @DisplayName that it covers both compact and features, but only calls poiService.getCompactPois(...) (lines 437, 449) and never invokes poiService.getFeatures(...). In the inspected unit/integration tests (PoiServiceTest.java, PoiControllerIntegrationTest.java:318-324, DataServingApplicationTests.java:80-112), PoiService.getFeatures cover precedence / {null, null} fallback (I-5/I-6/I-7) and business_sector_label / business_category_label (I-2/I-3) are unexercised, and real-PostgreSQL queries for findActiveCoversByPoiIdIn (ORDER BY m.poiId, m.displayOrder ASC NULLS LAST, m.mediaId ASC), SrvPoiAmenity composite PK (poi_id, amenity_group, amenity, lang), and SrvPoiMultiLang label columns are not exercised against Testcontainers Postgres in DataServingApplicationTests.java."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java",
+      "id": "STATE-004",
+      "severity": "P3",
+      "summary": "In getFeatures (line 162), loadLangs(ids, lang) passes the unfiltered ids list rather than orderedPois.stream().map(SrvPoiInfo::getPoiId).toList() (unlike getCompactPois at line 96), causing unnecessary multi_lang reads if any row in ids was excluded by the deletedAt == null filter at line 149."
+    },
+    {
+      "file": "sql/postgres/gld_srv_serve.pg.sql:123-142",
+      "id": "SEC-RISK-001",
+      "severity": "P2",
+      "summary": "apps.srv_poi_media_gallery only defines PRIMARY KEY (media_id, poi_id) with no secondary index on poi_id. PoiService.resolveCovers (PoiService.java:389-407) and assemble (PoiService.java:254-261) call SrvPoiMediaGalleryRepository.findActiveCoversByPoiIdIn(ids) across compact (<=20 POIs), features (<=100 POIs), and practical_info (<=100 POIs). DEV index probe P-1 is still pending; unless DEV/PROD PostgreSQL already has an out-of-band index on (poi_id), every cover fallback query triggers a sequential scan of srv_poi_media_gallery."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/entity/SrvPoiMultiLang.java:58-62",
+      "id": "SEC-RISK-002",
+      "severity": "P2",
+      "summary": "Hard schema-deploy coupling (I-12 / D-13 RB-3): SrvPoiMultiLang selects business_sector_label and business_category_label and SrvPoiAmenity (SrvPoiAmenity.java:30-60) targets the rebuilt 4-key schema (poi_id, amenity_group, amenity, lang). Running this build before D-13 step 10.2, or running D-13 RB-3 schema restore (_bak_20261211) after step 10.6 deploys to SunGrp_VSVN_API, causes HTTP 500 across compact, features, practical_info, experiences, and amenities with no runtime fallback. Strict step 10.6 ordering (only after R11-D13 passes) and explicit operator sign-off for post-10.6 RB-3 are required."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java:28-37",
+      "id": "SEC-RISK-003",
+      "severity": "P3",
+      "summary": "JPQL trim(m.blobUrl) <> '' translates to PostgreSQL btrim(blob_url) which only strips ASCII spaces (0x20), not tabs or newlines (\\t, \\n, \\r). PoiService (lines 257 and 401) guards findActiveCoversByPoiIdIn with isNonBlank(row.getBlobUrl()), so Java safely skips non-space whitespace rows; however, findActiveCoverByPoiId when called with PageRequest.of(0, 1) would return only that single whitespace row if such data existed."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiService.java:87-95",
+      "id": "SEC-RISK-004",
+      "severity": "P3",
+      "summary": "In getCompactPois, if poiIdResolver.resolveAll(ids) ever returns an empty map (e.g. from an internal caller passing empty or blank-only ids), PoiSpecifications.filter(resolvedIds) (PoiSpecifications.java:27-29) omits the poiId IN (...) predicate and queries all non-deleted rows in srv_poi_info. HTTP callers are protected by @NotEmpty and @NotBlank on CompactPoiRequest (CompactPoiRequest.java:14), but adding an early empty check like getFeatures would protect internal callers."
+    },
+    {
+      "file": "docs/context/api-mapping/practical_info.md:7,24",
+      "id": "SEC-RISK-005",
+      "severity": "P3",
+      "summary": "Minor doc inconsistencies: practical_info.md (lines 7, 24) and practical_info_list.md (lines 7, 26) still refer to 'bon truong/field apps.srv_poi_multi_lang' for legacy language resolution even though business_sector_label and business_category_label (lines 43 and 47) also follow effectiveLang -> vi (6 fields total); and amenities.md (line 41) restarts response table Stt numbering at 9 after 11."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java",
+      "id": "SQL-01",
+      "severity": "P2",
+      "summary": "findActiveCoversByPoiIdIn (lines 33-37), findActiveCoverByPoiId (lines 28-31), and findActivePageByPoiId (lines 23-26) filter by m.poiId, whereas sql/postgres/gld_srv_serve.pg.sql defines apps.srv_poi_media_gallery with PRIMARY KEY (media_id, poi_id) (media_id leading) and no secondary index on (poi_id). Consistent with spec.md Â§2.5 and Â§5 Probe P-1, execute P-1 on DEV PostgreSQL before runtime gate/10.6 to check whether an out-of-band (poi_id) index exists or should be recommended to the user."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java",
+      "id": "SQL-02",
+      "severity": "P3",
+      "summary": "JPQL trim(m.blobUrl) <> '' (lines 29, 35) translates to PostgreSQL btrim(blob_url), which strips only ASCII 0x20 spaces and passes non-space whitespace (e.g. \\t, \\n, \\r). PoiService safely applies String.isBlank() (lines 257, 401) over findActiveCoversByPoiIdIn results before putIfAbsent, so production endpoints are unaffected; however, if findActiveCoverByPoiId(..., PageRequest.of(0, 1)) is ever wired into a caller later, a tab/newline-only blob_url could take the single slot."
+    },
+    {
+      "file": "docs/context/api-mapping/features.md",
+      "id": "SQL-03",
+      "severity": "P3",
+      "summary": "Minor api-mapping doc wording drift: features.md (line 7) and practical_info_list.md (line 45) omit is_active null/true and deleted_at null when summarizing the gallery cover filter (unlike compact.md line 7 and practical_info.md line 41), and practical_info.md (lines 7, 24) and practical_info_list.md (lines 7, 26, 65) still say 'bá»‘n trÆ°á»ng/bá»‘n field apps.srv_poi_multi_lang' even though business_sector_label and business_category_label are also sourced from srv_poi_multi_lang via the same effectiveLang -> vi rule (correctly documented in their field tables on lines 43 and 47)."
+    },
+    {
+      "file": "services/data-serving-service/src/test/java/vn/visitvietnam/dataserving/service/PoiServiceTest.java",
+      "id": "SQL-04",
+      "severity": "P3",
+      "summary": "Test coverage gaps (non-blocking): (1) PoiServiceTest tests getAmenities fallback for en->vi and vi->en, but does not directly assert the 4th I-4 chain tier (lexicographically smallest lang when requested, vi, and en are absent/blank); (2) LegacyAndPracticalInfoIntegrationTest.coverRulesAndBlankFilteringEndToEnd (lines 526-578) covers gallery fallback and blank cover for /features against PostgreSQL, but neither PoiServiceTest nor LegacyAndPracticalInfoIntegrationTest explicitly exercises /features when srv_poi_info.cover_blob_url is non-blank; (3) note that tests/test_srv_poi_serving_contract.py and mvnw test have not yet been recorded as passing in task.yaml last_verify and Probes P-1..P-5 remain required before step 10.6."
+    },
+    {
+      "file": "docs/context/api-mapping/practical_info.md",
+      "id": "API-001",
+      "severity": "P3",
+      "summary": "Lines 7 and 24 in practical_info.md (and lines 7, 26, 65 in docs/context/api-mapping/practical_info_list.md) still refer to 'bá»‘n field' (description, time_to_spend, cost, best_time) using srv_poi_legacy_id_map.lang for legacy IDs, whereas PoiService.buildPracticalInfo now reads 6 fields from srv_poi_multi_lang including business_sector_label and business_category_label via effectiveLang (which the response tables already document accurately as 'ngÃ´n ngá»¯ hiá»‡u lá»±c rá»“i vi')."
+    },
+    {
+      "file": "sql/postgres/gld_srv_serve.pg.sql",
+      "id": "JPA-001",
+      "severity": "P1",
+      "summary": "apps.srv_poi_media_gallery defines only PRIMARY KEY (media_id, poi_id) (line 141), where media_id is leading and poi_id is trailing. All three SrvPoiMediaGalleryRepository queries (lines 23-37: findActivePageByPoiId + countQuery, findActiveCoverByPoiId, findActiveCoversByPoiIdIn) filter by poi_id, causing a full sequential scan on every GET /gallery, GET/POST /practical_info (cover), andâ€”newly in this taskâ€”POST /compact and GET /features whenever any POI has null/blank srv_poi_info.cover_blob_url (PoiService lines 106, 256, 400). Probe P-1 (spec.md) has not yet verified whether DEV has an extra index or measured gallery table/fallback sizes. Create a partial index on PostgreSQL: CREATE INDEX idx_srv_poi_media_gallery_poi_active ON apps.srv_poi_media_gallery (poi_id, display_order ASC NULLS LAST, media_id ASC) WHERE deleted_at IS NULL AND (is_active IS NULL OR is_active = true) (and/or a cover-only partial index adding AND is_cover IS TRUE AND blob_url IS NOT NULL AND trim(blob_url) <> '') after confirming Probe P-1."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiLegacyIdMapRepositoryImpl.java",
+      "id": "JPA-002",
+      "severity": "P2",
+      "summary": "POST /api/v1/pois/practical_info with poi_name (Selection.NAME / Selection.IDS_OR_NAME, lines 58 and 120) runs WHERE lower(poi_name) LIKE lower(:namePattern) ESCAPE '!', where containsPattern() (lines 235-248) unconditionally wraps the search term in leading and trailing '%'. apps.srv_poi_info has only PRIMARY KEY (poi_id) (gld_srv_serve.pg.sql line 82; p04_b2_pg.txt confirms zero secondary indexes on DEV across ~55k-60k rows), forcing full sequential scans on every name search (and a second scan via COUNT_SQL when offset > 0 past the end). Add a pg_trgm GIN index on lower(poi_name) WHERE deleted_at IS NULL on PostgreSQL and consider a minimum query length for trigram selectivity."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiInfoRepository.java",
+      "id": "JPA-003",
+      "severity": "P2",
+      "summary": "PoiService.getFeatures (lines 143-144) executes countFeatures() and findFeatureIds() (SrvPoiInfoRepository lines 20-48) as two separate native queries, each performing a full sequential scan of apps.srv_poi_info because deleted_at IS NULL, lower(trim(business_sector)), is_recommended, rating_overall, rating_count, and lower(trim(source_name)) lack supporting partial/expression indexes. Since findFeatureIds already partitions and sorts all matching rows for ROW_NUMBER(), computing count(*) OVER () inside the inner CTE can eliminate the duplicate countFeatures full-table scan on non-empty pages, alongside adding supporting partial indexes on apps.srv_poi_info."
+    },
+    {
+      "file": "sql/postgres/gld_srv_serve.pg.sql",
+      "id": "JPA-004",
+      "severity": "P2",
+      "summary": "apps.srv_poi_review defines only PRIMARY KEY (review_id) (line 160) with no index on poi_id. PoiService.getReviews (lines 117-128) calls SrvPoiReviewRepository.findByPoiIdAndDeletedAtIsNull (line 15), triggering a sequential scan for data plus countQuery, and another PageRequest(0, 1) query (up to 4 sequential scans) when page is past the end with totalElements > 0. Add CREATE INDEX idx_srv_poi_review_poi_date ON apps.srv_poi_review (poi_id, review_date DESC, review_id ASC) WHERE deleted_at IS NULL on PostgreSQL and use a single-row unpaged query for the ratingSummary fallback."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/service/PoiSpecifications.java",
+      "id": "JPA-005",
+      "severity": "P2",
+      "summary": "PoiSpecifications.filter(List<String> ids) (lines 19-33) drops the poiId.in(ids) predicate when ids is null or empty, leaving only deletedAt IS NULL. While PoiController.getCompactPois validates CompactPoiRequest (@NotEmpty / @NotBlank), PoiService.getCompactPois (lines 87-95) is public and does not short-circuit if resolvedIds.isEmpty(), risking an unbounded findAll() across all ~55k-60k SrvPoiInfo rows in memory followed by passing all IDs into loadLangs IN :poiIds. Short-circuit if (resolvedIds.isEmpty()) return List.of() in PoiService.getCompactPois and return cb.disjunction() when ids is null or empty in PoiSpecifications.filter."
+    },
+    {
+      "file": "services/data-serving-service/src/main/resources/application.yml",
+      "id": "JPA-006",
+      "severity": "P2",
+      "summary": "spring.threads.virtual.enabled: true (lines 5-7) permits high concurrency onto HikariCP (maximum-pool-size: 20, connection-timeout: 30000, lines 14-22) with no PostgreSQL statement_timeout or jakarta.persistence.query.timeout configured. Under concurrent load hitting the unindexed sequential scans in JPA-001..JPA-004, stalled queries can hold all 20 pool connections indefinitely and cause cascading pool exhaustion. Configure a bounded query/statement timeout."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiMediaGalleryRepository.java",
+      "id": "JPA-007",
+      "severity": "P3",
+      "summary": "findActiveCoversByPoiIdIn (lines 33-37) loads full 17-column SrvPoiMediaGallery entities and all active is_cover = true rows per POI even though PoiService (lines 256-260, 400-404) retains only the first row per poi_id (putIfAbsent) and reads only (poiId, mediaId, blobUrl). Similarly, getExperiences (PoiService line 175) calls loadLangs loading all 16 columns of SrvPoiMultiLang when only (lang, sourceName, experience) are needed. Using native DISTINCT ON (poi_id) with = ANY (CAST(:poiIds AS text[])) (or narrow projections) reduces row/column transfer, Hibernate EntityEntry snapshot memory, and IN-clause query plan cache variants."
+    },
+    {
+      "file": "services/data-serving-service/src/main/java/vn/visitvietnam/dataserving/domain/repository/SrvPoiAmenityRepository.java",
+      "id": "JPA-008",
+      "severity": "P3",
+      "summary": "Unused method findByPoiIdInAndDeletedAtIsNull(Collection<String> poiIds) (line 19) binds an unbounded Collection into a JPQL IN clause without an <= 100 cap or PostgreSQL text[] = ANY binding; remove if unneeded or replace with = ANY if batch lookup is added later."
+    }
+  ]
+}

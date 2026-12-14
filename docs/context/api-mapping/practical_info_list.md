@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | Danh sách thông tin thực tế. `ids` nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` khi `apps.srv_poi_legacy_id_map.poi_id_status` là `OK` và `apps.srv_poi_legacy_id_map.poi_id` khác null, trừ khi giá trị đó đã là `apps.srv_poi_info.poi_id`. Một phần tử cho mỗi id nhập phân biệt còn sống sau lọc `source`. `data.id` là id nhập. `data.poi_id` là `apps.srv_poi_info.poi_id` sau resolve. Id nhập là legacy thì `description`, `time_to_spend`, `cost`, `best_time` theo `apps.srv_poi_legacy_id_map.lang`. Id nhập đã là `poi_id` mới, hoặc phần tử chỉ khớp `poi_name`, thì bốn trường đó theo lang request. Thiếu dòng đúng lang thì từng trường lấy `vi`. Chỉ `poi_name` thì `data.id` bằng `data.poi_id`. Có cả `ids` và `poi_name` thì hợp: POI đã có id nhập không thêm phần tử tên. `page` và `size` đếm phần tử. |
+| Description | Danh sách thông tin thực tế. `ids` nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` khi `apps.srv_poi_legacy_id_map.poi_id_status` là `OK` và `apps.srv_poi_legacy_id_map.poi_id` khác null, trừ khi giá trị đó đã là `apps.srv_poi_info.poi_id`. Một phần tử cho mỗi id nhập phân biệt còn sống sau lọc `source`. `data.id` là id nhập. `data.poi_id` là `apps.srv_poi_info.poi_id` sau resolve. Id nhập là legacy thì sáu trường `apps.srv_poi_multi_lang` (`description`, `time_to_spend`, `cost`, `best_time`, `business_sector_label`, `business_category_label`) theo `apps.srv_poi_legacy_id_map.lang`. Id nhập đã là `poi_id` mới, hoặc phần tử chỉ khớp `poi_name`, thì sáu trường đó theo lang request. Thiếu dòng đúng lang thì từng trường lấy `vi`. Chỉ `poi_name` thì `data.id` bằng `data.poi_id`. Có cả `ids` và `poi_name` thì hợp: POI đã có id nhập không thêm phần tử tên. `page` và `size` đếm phần tử. |
 | Method | POST |
 | Endpoint | /api/v1/pois/practical_info |
 
@@ -23,7 +23,7 @@
 |---|---|---|---|---|
 | 1 | required_fields | string | không | id, poi_id, name, description, time_to_spend, cost, best_time, cover, ratings, business_tags, status, operating_hours, holiday_exceptions, address, geo_location, destinations, phone, email, website_url |
 | 2 | source | string | không | `partner`, `google`. Rỗng thì không lọc. So `lower(trim(apps.srv_poi_info.source_name))`. |
-| 3 | lang | string | không | `vi`, `en`, `ko`. Query ưu tiên hơn `Accept-Language`. Thiếu cả hai thì `vi`. `en-US` lấy `en`. Id nhập là legacy thì bốn field `apps.srv_poi_multi_lang` dùng `apps.srv_poi_legacy_id_map.lang`. |
+| 3 | lang | string | không | `vi`, `en`, `ko`. Query ưu tiên hơn `Accept-Language`. Thiếu cả hai thì `vi`. `en-US` lấy `en`. Id nhập là legacy thì sáu field `apps.srv_poi_multi_lang` dùng `apps.srv_poi_legacy_id_map.lang`. |
 | 4 | page | integer | không | query. Mặc định `0`. `@Min(0)`. |
 | 5 | size | integer | không | query. Mặc định `10`. `@Min(1)` `@Max(100)`. |
 | 6 | sort_field | string | không | `id`, `name`, `ratings_avg_score`, `ratings_count`. Đúng một giá trị. Vắng thì `poi_id` tăng dần, rồi id nhập tăng dần. |
@@ -42,9 +42,9 @@
 | `time_to_spend` | Thời gian tham quan |
 | `cost` | Chi phí |
 | `best_time` | Thời điểm nên đến |
-| `cover` | Ảnh bìa |
+| `cover` | Ảnh bìa từ `apps.srv_poi_media_gallery` (`is_cover = true`, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng, `display_order ASC NULLS LAST, media_id ASC`) |
 | `ratings` | Nguồn điểm, số lượt, điểm trung bình |
-| `business_tags` | `business_sector`, `business_category` |
+| `business_tags` | `business_sector`, `business_category`, `business_sector_label`, `business_category_label` (nhãn từ `srv_poi_multi_lang` theo ngôn ngữ hiệu lực rồi `vi`) |
 | `status` | Trạng thái vận hành và các cờ |
 | `operating_hours` | Giờ mở cửa |
 | `holiday_exceptions` | Ngoại lệ ngày lễ, giữ nguyên JSON |
@@ -62,7 +62,7 @@
 | `partner` | POI partner |
 | `google` | POI google |
 
-`lang` là mã ngôn ngữ nội dung của phần tử không phải legacy. Ba mã có bản ghi trong policy là `vi`, `en`, `ko`. Id nhập là legacy thì bốn field đa ngôn ngữ dùng `apps.srv_poi_legacy_id_map.lang`. Thiếu bản đúng lang thì đọc bản `vi`.
+`lang` là mã ngôn ngữ nội dung của phần tử không phải legacy. Ba mã có bản ghi trong policy là `vi`, `en`, `ko`. Id nhập là legacy thì sáu field đa ngôn ngữ dùng `apps.srv_poi_legacy_id_map.lang`. Thiếu bản đúng lang thì đọc bản `vi`.
 
 | Giá trị | Khi dùng |
 |---|---|
@@ -164,7 +164,9 @@ Task `20261201-practical-info-echo-input-id` thêm `poi_id` bằng đúng giá t
       },
       "business_tags": {
         "business_sector": "attraction",
-        "business_category": null
+        "business_category": null,
+        "business_sector_label": "Tham quan",
+        "business_category_label": null
       },
       "status": {
         "operating_status": "",

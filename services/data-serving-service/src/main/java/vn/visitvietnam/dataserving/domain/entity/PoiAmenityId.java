@@ -9,7 +9,7 @@ import java.io.Serializable;
 
 /**
  * Composite Primary Key for {@link SrvPoiAmenity}.
- * Maps compound key (poi_id, business_sector, amenity_group, amenity_raw).
+ * Maps compound key (poi_id, amenity_group, amenity, lang).
  */
 @Data
 @Builder
@@ -18,8 +18,8 @@ import java.io.Serializable;
 public class PoiAmenityId implements Serializable {
 
     private String poiId;
-    private String businessSector;
     private String amenityGroup;
-    private String amenityRaw;
+    private String amenity;
+    private String lang;
 }
 

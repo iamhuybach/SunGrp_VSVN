@@ -154,35 +154,42 @@ class PoiRepositoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("SrvPoiAmenityRepository: Lưu và truy vấn tiện ích với Composite Key 4 trường")
+    @DisplayName("SrvPoiAmenityRepository: Lưu và truy vấn tiện ích với Composite Key 4 trường (D-13)")
     void testSrvPoiAmenityRepository() {
         SrvPoiAmenity amenity1 = SrvPoiAmenity.builder()
                 .poiId(TEST_POI_ID)
-                .businessSector("TOURISM")
-                .amenityGroup("GENERAL")
-                .amenityRaw("WIFI_FREE")
-                .amenity("Free Wi-Fi")
-                .amenityVi("Wi-Fi miễn phí")
+                .businessSector("attraction")
+                .categoryGroup("connectivity")
+                .amenityGroup("general")
+                .amenity("wifi_free")
+                .lang("vi")
+                .categoryGroupLabel("Kết nối")
+                .amenityGroupLabel("Tiện ích chung")
+                .amenityLabel("Wi-Fi miễn phí")
                 .createdAt(LocalDateTime.now())
                 .build();
 
         SrvPoiAmenity amenity2 = SrvPoiAmenity.builder()
                 .poiId(TEST_POI_ID)
-                .businessSector("TOURISM")
-                .amenityGroup("PARKING")
-                .amenityRaw("MOTORBIKE_PARKING")
-                .amenity("Motorbike Parking")
-                .amenityVi("Bãi đỗ xe máy")
+                .businessSector("attraction")
+                .categoryGroup("parking")
+                .amenityGroup("parking")
+                .amenity("motorbike_parking")
+                .lang("vi")
+                .categoryGroupLabel("Đỗ xe")
+                .amenityGroupLabel("Bãi đỗ xe")
+                .amenityLabel("Bãi đỗ xe máy")
                 .createdAt(LocalDateTime.now())
                 .build();
 
         poiAmenityRepository.saveAll(List.of(amenity1, amenity2));
 
         Optional<SrvPoiAmenity> found = poiAmenityRepository.findById(
-                new PoiAmenityId(TEST_POI_ID, "TOURISM", "GENERAL", "WIFI_FREE")
+                new PoiAmenityId(TEST_POI_ID, "general", "wifi_free", "vi")
         );
         assertThat(found).isPresent();
-        assertThat(found.get().getAmenityVi()).isEqualTo("Wi-Fi miễn phí");
+        assertThat(found.get().getAmenityLabel()).isEqualTo("Wi-Fi miễn phí");
+        assertThat(found.get().getCategoryGroup()).isEqualTo("connectivity");
 
         List<SrvPoiAmenity> all = poiAmenityRepository.findAll();
         assertThat(all).hasSize(2);
@@ -517,24 +524,45 @@ class PoiRepositoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("findActiveCoversByPoiIdIn sắp display_order null cuối rồi media_id")
+    @DisplayName("findActiveCoversByPoiIdIn sắp display_order null cuối rồi media_id và bỏ qua blob_url rỗng")
     void findActiveCoversByPoiIdInOrdersPerPoi() {
         poiInfoRepository.save(SrvPoiInfo.builder().poiId(TEST_POI_ID).build());
         poiMediaGalleryRepository.save(gallery("m1", null, true));
         poiMediaGalleryRepository.save(gallery("m2", 5, true));
         poiMediaGalleryRepository.save(gallery("m0", 1, true));
         poiMediaGalleryRepository.save(gallery("skip", 0, false));
+        poiMediaGalleryRepository.save(galleryWithUrl("blank-null", 0, true, null));
+        poiMediaGalleryRepository.save(galleryWithUrl("blank-empty", 0, true, ""));
+        poiMediaGalleryRepository.save(galleryWithUrl("blank-ws", 0, true, "   "));
         assertThat(poiMediaGalleryRepository.findActiveCoversByPoiIdIn(List.of(TEST_POI_ID)))
                 .extracting(SrvPoiMediaGallery::getMediaId)
                 .containsExactly("m0", "m2", "m1");
+        assertThat(poiMediaGalleryRepository.findActiveCoverByPoiId(TEST_POI_ID, PageRequest.of(0, 1)))
+                .extracting(SrvPoiMediaGallery::getMediaId)
+                .containsExactly("m0");
+    }
+
+    @Test
+    @DisplayName("findActiveCoversByPoiIdIn chọn cover legacy có ảnh khi cover node display_order=1 bị rỗng blob_url")
+    void findActiveCoversFallsBackToNullOrderLegacyWhenNodeCoverBlank() {
+        poiInfoRepository.save(SrvPoiInfo.builder().poiId(TEST_POI_ID).build());
+        poiMediaGalleryRepository.save(galleryWithUrl("node-blank", 1, true, "  "));
+        poiMediaGalleryRepository.save(galleryWithUrl("legacy-imaged", null, true, "https://cdn.example.com/legacy.jpg"));
+        assertThat(poiMediaGalleryRepository.findActiveCoversByPoiIdIn(List.of(TEST_POI_ID)))
+                .extracting(SrvPoiMediaGallery::getMediaId)
+                .containsExactly("legacy-imaged");
     }
 
     private SrvPoiMediaGallery gallery(String mediaId, Integer displayOrder, boolean cover) {
+        return galleryWithUrl(mediaId, displayOrder, cover, "pois/" + mediaId + ".jpg");
+    }
+
+    private SrvPoiMediaGallery galleryWithUrl(String mediaId, Integer displayOrder, boolean cover, String blobUrl) {
         return SrvPoiMediaGallery.builder()
                 .mediaId(mediaId)
                 .poiId(TEST_POI_ID)
                 .displayOrder(displayOrder)
-                .blobUrl("pois/" + mediaId + ".jpg")
+                .blobUrl(blobUrl)
                 .isActive(true)
                 .isCover(cover)
                 .build();

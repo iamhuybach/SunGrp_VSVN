@@ -143,36 +143,12 @@ def test_gold_and_pg_columns_and_types_match():
         assert pg[name]["pk"] == spec["pk"], f"{name}: pk {pg[name]['pk']} != NodeSpec {spec['pk']}"
 
 
-# 20261210-amenity-consumer-cutover (§15 #26): Java theo sau ở T3 (D-04). Mục này tự hết hạn: khi T3 sửa entity,
-# assert dưới đây fail và T3 phải gỡ mục tương ứng.
-# [SỬA 11/12] 20261211-d13-label-code-contract (D-01: không sửa services/data-serving-service, T3):
-# - srv_poi_info: D-13 bỏ business_category_code khỏi gold, entity chưa từng có cột này -> gỡ mục exclude.
-# - srv_poi_multi_lang: gold thêm business_sector_label, business_category_label; entity T3 chưa có.
-# - srv_poi_amenity: giữ nguyên (entity vẫn dạng trước cutover; gold đổi tiếp theo D-13).
-T3_PENDING = {
-    "srv_poi_amenity": {
-        "cols": {"poi_id", "business_sector", "amenity_group", "amenity_raw", "amenity", "amenity_en", "amenity_vi",
-                 "service_flags", "row_hash", "created_at", "updated_at", "deleted_at"},
-        "pk": ("poi_id", "business_sector", "amenity_group", "amenity_raw"),
-    },
-    "srv_poi_multi_lang": {"exclude": {"business_sector_label", "business_category_label"}},
-}
-
-
 def test_entities_match_gold_columns_types_and_keys():
     _require_service()
     gold, entities = gold_tables(), entity_tables()
     assert set(gold) == set(entities) - {LEGACY_MAP}
     for name, spec in gold.items():
         entity = entities[name]
-        pending = T3_PENDING.get(name, {})
-        if "cols" in pending:
-            assert set(entity["cols"]) - set(PG_ONLY) == pending["cols"], f"{name}: T3 đã đổi Java, gỡ T3_PENDING"
-            assert entity["pk"] == pending["pk"], name
-            continue
-        for col in pending.get("exclude", set()):
-            assert col not in entity["cols"], f"{name}.{col}: T3 đã thêm cột, gỡ T3_PENDING"
-            spec = {**spec, "cols": {c: t for c, t in spec["cols"].items() if c != col}}
         assert set(PG_ONLY).isdisjoint(spec["cols"]), name
         for col, (_pg_type, java_type) in PG_ONLY.items():
             assert entity["cols"][col] == java_type, f"{name}.{col}"

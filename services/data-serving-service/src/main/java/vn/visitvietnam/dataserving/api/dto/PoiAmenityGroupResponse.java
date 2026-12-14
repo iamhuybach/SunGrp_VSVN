@@ -13,6 +13,10 @@ public record PoiAmenityGroupResponse(
         @Schema(description = "Mã nhóm tiện ích", example = "facilities_and_services")
         String amenityGroup,
 
+        @JsonProperty("amenity_group_label")
+        @Schema(description = "Nhãn nhóm tiện ích theo ngôn ngữ yêu cầu", example = "Tiện nghi & dịch vụ")
+        String amenityGroupLabel,
+
         @JsonProperty("items")
         @Schema(description = "Danh sách các tiện ích trong nhóm")
         List<Item> items
@@ -25,8 +29,16 @@ public record PoiAmenityGroupResponse(
             @Schema(description = "Mã tiện ích snake_case", example = "free_street_parking")
             String amenityCode,
 
-            @JsonProperty("service_flags")
-            @Schema(description = "Nhóm cờ dịch vụ", example = "Parking")
-            String serviceFlags
+            @JsonProperty("amenity_label")
+            @Schema(description = "Nhãn tiện ích theo ngôn ngữ yêu cầu", example = "Đỗ xe miễn phí trên phố")
+            String amenityLabel,
+
+            @JsonProperty("category_group")
+            @Schema(description = "Mã nhóm danh mục tiện ích", example = "parking")
+            String categoryGroup,
+
+            @JsonProperty("category_group_label")
+            @Schema(description = "Nhãn nhóm danh mục tiện ích theo ngôn ngữ yêu cầu", example = "Bãi đỗ xe")
+            String categoryGroupLabel
     ) {}
 }

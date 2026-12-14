@@ -70,7 +70,7 @@ class ApiBearerAuthTest {
                 .thenReturn(new PoiService.ReviewsPage(PageResponse.of(List.of(), 0, 10, 0), List.of()));
         when(poiService.getExperiences(any(), any())).thenReturn(new PoiExperiencesResponse(List.of()));
         when(poiService.getPracticalInfo(any(), any())).thenReturn(null);
-        when(poiService.getAmenities(any())).thenReturn(List.of());
+        when(poiService.getAmenities(any(), any())).thenReturn(List.of());
         when(poiService.searchPracticalInfo(any())).thenReturn(new PoiService.PracticalInfoPage(List.of(), 0));
     }
 

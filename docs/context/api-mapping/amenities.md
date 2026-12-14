@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | Truy vấn tiện ích của một POI theo nhóm. Chỉ dòng `apps.srv_poi_amenity.deleted_at` null, và bỏ dòng `amenity_raw` chứa `json_type`. Không kiểm tra `apps.srv_poi_info`. |
+| Description | Truy vấn tiện ích của một POI theo nhóm (D-13). Chỉ dòng `apps.srv_poi_amenity.deleted_at` null. Mỗi `(amenity_group, amenity)` trả đúng 1 item; chọn nhãn theo chuỗi ngôn ngữ `lang` yêu cầu → `vi` → `en` → `lang` nhỏ nhất theo thứ tự từ điển. Nhóm và item sắp theo mã tăng dần. Không kiểm tra `apps.srv_poi_info`. |
 | Method | GET |
 | Endpoint | /api/v1/pois/{poi_id}/amenities |
 
@@ -12,14 +12,16 @@
 
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
-| 1 | X-Request-Id | string | không | `RequestIdFilter` đọc header này, hoặc `X-Request-ID`, ghi vào `meta.trace_id`. Thiếu thì server tạo UUID. Endpoint này không đọc `Accept-Language`. |
-| 2 | Authorization | string | có | `Bearer <token>`. Token khớp biến môi trường `POI_API_BEARER_TOKEN` của server. Thiếu header, scheme khác `Bearer`, hoặc token sai trả HTTP 401. |
+| 1 | X-Request-Id | string | không | `RequestIdFilter` đọc header này, hoặc `X-Request-ID`, ghi vào `meta.trace_id`. Thiếu thì server tạo UUID. |
+| 2 | Accept-Language | string | không | Dùng khi không có query `lang`. Thiếu cả hai thì `vi`. |
+| 3 | Authorization | string | có | `Bearer <token>`. Token khớp biến môi trường `POI_API_BEARER_TOKEN` của server. Thiếu header, scheme khác `Bearer`, hoặc token sai trả HTTP 401. |
 
 ## Request param
 
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
-| 1 | poi_id | string | có | path. Nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` (`poi_id_status` = `OK`), rồi đọc `apps.srv_poi_amenity.poi_id` bằng `poi_id` mới. Không có query `lang`. `data.id` là `poi_id` mới. |
+| 1 | poi_id | string | có | path. Nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` (`poi_id_status` = `OK`), rồi đọc `apps.srv_poi_amenity.poi_id` bằng `poi_id` mới. |
+| 2 | lang | string | không | query. Ngôn ngữ nhãn ưu tiên (`vi`, `en`, `ko`, ...). Ưu tiên hơn `Accept-Language`; thiếu cả hai thì `vi`. |
 
 ## Response
 
@@ -29,19 +31,22 @@
 | 2 | code | integer | có | envelope | Số HTTP trong body. Thành công là `200`. |
 | 3 | message | string | có | envelope | Thành công: `POI amenities retrieved successfully`. |
 | 4 | data | array | có | envelope | Danh sách `PoiAmenityGroupResponse`. Rỗng khi không còn dòng amenity hợp lệ. |
-| 5 | data[].amenity_group | string | có | apps.srv_poi_amenity.amenity_group | Khóa nhóm. Không fallback `GENERAL`. |
-| 6 | data[].items | array | có | không có cột | Các dòng trong nhóm, sắp theo `amenity_code` rồi `amenity_raw`. |
-| 7 | data[].items[].amenity_code | string | có | apps.srv_poi_amenity.amenity | Đúng cột `amenity`. Không fallback `amenity_raw`. |
-| 8 | data[].items[].service_flags | string | có | apps.srv_poi_amenity.service_flags | Đúng cột `service_flags`, không lấy `amenity_vi`. Có thể null. |
-| 9 | meta | object | có | envelope | |
-| 10 | meta.timestamp | string | có | envelope | ISO-8601 UTC. |
-| 11 | meta.trace_id | string | có | envelope | Từ `X-Request-Id` hoặc UUID server tạo. |
-| 12 | meta.error_code | string | không | envelope | Null khi thành công, key bị bỏ. Khi lỗi là chuỗi ở bảng Status code. |
-| 13 | meta.pagination | object | không | envelope | `success` không gắn pagination. Null nên key bị bỏ. |
-| 14 | errors | array | có | envelope | Null khi thành công. |
-| 15 | errors[].field | string | không | envelope | Có khi HTTP 422. |
-| 16 | errors[].code | string | không | envelope | Mã field error hoặc tên constraint, viết hoa. Không phải `meta.error_code`. |
-| 17 | errors[].message | string | không | envelope | Message validation. |
+| 5 | data[].amenity_group | string | có | apps.srv_poi_amenity.amenity_group | Mã nhóm tiện ích (code). |
+| 6 | data[].amenity_group_label | string | có | apps.srv_poi_amenity.amenity_group_label | Nhãn nhóm theo chuỗi ngôn ngữ (`lang` → `vi` → `en` → `lang` nhỏ nhất). Thiếu thì null. |
+| 7 | data[].items | array | có | không có cột | Mỗi `(amenity_group, amenity)` một phần tử, sắp theo `amenity_code` tăng dần. |
+| 8 | data[].items[].amenity_code | string | có | apps.srv_poi_amenity.amenity | Mã tiện ích (code). |
+| 9 | data[].items[].amenity_label | string | có | apps.srv_poi_amenity.amenity_label | Nhãn tiện ích theo chuỗi ngôn ngữ. Thiếu thì null (không thay bằng mã). |
+| 10 | data[].items[].category_group | string | có | apps.srv_poi_amenity.category_group | Mã nhóm danh mục tiện ích (code). Có thể null. |
+| 11 | data[].items[].category_group_label | string | có | apps.srv_poi_amenity.category_group_label | Nhãn nhóm danh mục theo chuỗi ngôn ngữ. Thiếu thì null. |
+| 12 | meta | object | có | envelope | |
+| 13 | meta.timestamp | string | có | envelope | ISO-8601 UTC. |
+| 14 | meta.trace_id | string | có | envelope | Từ `X-Request-Id` hoặc UUID server tạo. |
+| 15 | meta.error_code | string | không | envelope | Null khi thành công, key bị bỏ. Khi lỗi là chuỗi ở bảng Status code. |
+| 16 | meta.pagination | object | không | envelope | `success` không gắn pagination. Null nên key bị bỏ. |
+| 17 | errors | array | có | envelope | Null khi thành công. |
+| 18 | errors[].field | string | không | envelope | Có khi HTTP 422. |
+| 19 | errors[].code | string | không | envelope | Mã field error hoặc tên constraint, viết hoa. Không phải `meta.error_code`. |
+| 20 | errors[].message | string | không | envelope | Message validation. |
 
 ## Status code
 
@@ -67,7 +72,7 @@ X-Request-Id: 22222222-2222-2222-2222-222222222222
 
 ## Sample response
 
-Lấy từ Dev ngày 2026-11-11.
+Ví dụ minh họa theo contract D-13 (đã bỏ `service_flags`, thêm nhãn đa ngôn ngữ và `category_group`):
 
 ```json
 {
@@ -77,53 +82,19 @@ Lấy từ Dev ngày 2026-11-11.
   "data": [
     {
       "amenity_group": "accessibility",
+      "amenity_group_label": "Tiếp cận",
       "items": [
         {
           "amenity_code": "accessible_parking",
-          "service_flags": "Accessibility"
-        },
-        {
-          "amenity_code": "wheelchair_accessible_entrance",
-          "service_flags": "Accessibility"
-        },
-        {
-          "amenity_code": "wheelchair_accessible_restroom",
-          "service_flags": "Accessibility"
-        },
-        {
-          "amenity_code": "wheelchair_accessible_seating",
-          "service_flags": "Accessibility"
-        }
-      ]
-    },
-    {
-      "amenity_group": "general_amenities",
-      "items": [
-        {
-          "amenity_code": "free_street_parking",
-          "service_flags": "Parking"
-        },
-        {
-          "amenity_code": "good_for_children",
-          "service_flags": "Suitability"
-        },
-        {
-          "amenity_code": "outdoor_seating",
-          "service_flags": "Food/service"
-        },
-        {
-          "amenity_code": "parking",
-          "service_flags": "Parking"
-        },
-        {
-          "amenity_code": "restroom",
-          "service_flags": "Suitability"
+          "amenity_label": "Bãi đỗ xe cho người khuyết tật",
+          "category_group": "parking",
+          "category_group_label": "Bãi đỗ xe"
         }
       ]
     }
   ],
   "meta": {
-    "timestamp": "2026-11-11T07:00:33.285893900Z",
+    "timestamp": "2026-12-14T07:00:00Z",
     "trace_id": "22222222-2222-2222-2222-222222222222"
   },
   "errors": null

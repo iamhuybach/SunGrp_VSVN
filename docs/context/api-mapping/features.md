@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | POI nổi bật, phân trang. Vòng 1 lấy `apps.srv_poi_info.is_recommended` true. Vòng 2, khi vòng 1 chưa đủ trang, lấy `apps.srv_poi_info.rating_overall` và `apps.srv_poi_info.rating_count` đạt ngưỡng. Trong mỗi vòng, chọn luân phiên theo `business_sector_priority`. Ảnh bìa lấy từ `apps.srv_poi_info`. |
+| Description | POI nổi bật, phân trang. Vòng 1 lấy `apps.srv_poi_info.is_recommended` true. Vòng 2, khi vòng 1 chưa đủ trang, lấy `apps.srv_poi_info.rating_overall` và `apps.srv_poi_info.rating_count` đạt ngưỡng. Trong mỗi vòng, chọn luân phiên theo `business_sector_priority`. Ảnh bìa lấy từ `apps.srv_poi_info` khi `cover_blob_url` khác rỗng, ngược lại fallback sang `apps.srv_poi_media_gallery` (ảnh `is_cover = true`, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng, `display_order ASC NULLS LAST, media_id ASC`). |
 | Method | GET |
 | Endpoint | /api/v1/pois/features |
 
@@ -39,9 +39,9 @@
 | 5 | data[].id | string | có | apps.srv_poi_info.poi_id | |
 | 6 | data[].name | string | có | apps.srv_poi_info.poi_name | |
 | 7 | data[].description | string | có | apps.srv_poi_multi_lang.description | |
-| 8 | data[].cover | object | có | apps.srv_poi_info.cover_id; apps.srv_poi_info.cover_blob_url | Luôn là object. Thành viên null khi cột null. |
+| 8 | data[].cover | object | có | apps.srv_poi_info.cover_id/cover_blob_url; fallback apps.srv_poi_media_gallery.media_id/blob_url | Luôn là object. Ưu tiên `srv_poi_info` khi `cover_blob_url` khác rỗng, ngược lại fallback gallery có `blob_url` khác rỗng. Không có nguồn nào hợp lệ thì `{id: null, file_key: null}`. |
 | 9 | data[].ratings | array | có | apps.srv_poi_info.rating_overall; apps.srv_poi_info.rating_count | Một phần tử khi một trong hai khác null, còn lại mảng rỗng. |
-| 10 | data[].business_tags | object | có | apps.srv_poi_info.business_sector; apps.srv_poi_info.business_category; apps.srv_poi_info.subcategory_tags | |
+| 10 | data[].business_tags | object | có | apps.srv_poi_info.business_sector/business_category/subcategory_tags; apps.srv_poi_multi_lang.business_sector_label/business_category_label | Mã trả nguyên cột; bổ sung `business_sector_label`, `business_category_label` theo `lang` rồi `vi` (thiếu thì null). |
 | 11 | data[].status | object | có | apps.srv_poi_info.operating_status; apps.srv_poi_info.is_verified; apps.srv_poi_info.is_recommended; apps.srv_poi_info.is_bookable | |
 | 12 | data[].operating_hours | array | có | apps.srv_poi_info.operating_hours | Null khi cột null hoặc JSON null. JSON hỏng thì mảng rỗng. |
 | 13 | data[].address | object | có | apps.srv_poi_info.full_address; apps.srv_poi_info.city; apps.srv_poi_info.district | |
@@ -100,7 +100,9 @@ Lấy từ Dev ngày 2026-11-11. `size=1` để sample là đúng một response
       "business_tags": {
         "business_sector": "attraction",
         "business_category": null,
-        "subcategory_tags": null
+        "subcategory_tags": null,
+        "business_sector_label": "Tham quan",
+        "business_category_label": null
       },
       "status": {
         "operating_status": "",

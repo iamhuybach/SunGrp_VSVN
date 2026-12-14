@@ -55,6 +55,12 @@ public class SrvPoiMultiLang {
     @Column(name = "experience")
     private String experience;
 
+    @Column(name = "business_sector_label")
+    private String businessSectorLabel;
+
+    @Column(name = "business_category_label")
+    private String businessCategoryLabel;
+
     @Column(name = "row_hash")
     private String rowHash;
 

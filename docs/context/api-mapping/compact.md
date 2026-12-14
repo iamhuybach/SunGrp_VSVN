@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | Truy vấn POI rút gọn theo danh sách `poi_id`. Thứ tự `apps.srv_poi_info.created_at` giảm dần, rồi `apps.srv_poi_info.poi_id` tăng dần. Chỉ dòng `apps.srv_poi_info.deleted_at` null. Ảnh bìa lấy từ `apps.srv_poi_info`, không đọc gallery. |
+| Description | Truy vấn POI rút gọn theo danh sách `poi_id`. Thứ tự `apps.srv_poi_info.created_at` giảm dần, rồi `apps.srv_poi_info.poi_id` tăng dần. Chỉ dòng `apps.srv_poi_info.deleted_at` null. Ảnh bìa lấy từ `apps.srv_poi_info` khi `cover_blob_url` khác rỗng, ngược lại fallback sang `apps.srv_poi_media_gallery` (chỉ ảnh `is_cover = true`, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng; ưu tiên `display_order ASC NULLS LAST, media_id ASC`). |
 | Method | POST |
 | Endpoint | /api/v1/pois/compact |
 
@@ -41,13 +41,13 @@
 | 5 | data[].id | string | có | apps.srv_poi_info.poi_id | |
 | 6 | data[].name | string | có | apps.srv_poi_info.poi_name | |
 | 7 | data[].description | string | có | apps.srv_poi_multi_lang.description | Chuỗi không rỗng đầu tiên theo ngôn ngữ đã resolve rồi `vi`. Không có thì null. |
-| 8 | data[].cover | object | có | apps.srv_poi_info.cover_id; apps.srv_poi_info.cover_blob_url | Null khi cả hai cột null. |
-| 9 | data[].cover.id | string | có | apps.srv_poi_info.cover_id | |
-| 10 | data[].cover.file_key | string | có | apps.srv_poi_info.cover_blob_url | |
+| 8 | data[].cover | object | có | apps.srv_poi_info.cover_id/cover_blob_url; fallback apps.srv_poi_media_gallery.media_id/blob_url | Ưu tiên `srv_poi_info` khi `cover_blob_url` khác rỗng (không xét `cover_id`), ngược lại lấy từ gallery có `blob_url` khác rỗng. Không có nguồn nào hợp lệ thì null. Không trộn `id` và `file_key` giữa hai bảng. |
+| 9 | data[].cover.id | string | có | apps.srv_poi_info.cover_id hoặc apps.srv_poi_media_gallery.media_id | |
+| 10 | data[].cover.file_key | string | có | apps.srv_poi_info.cover_blob_url hoặc apps.srv_poi_media_gallery.blob_url | Luôn khác rỗng khi `cover` khác null. |
 | 11 | data[].rating | object | có | apps.srv_poi_info.rating_overall; apps.srv_poi_info.rating_count | Null khi cả hai null. |
 | 12 | data[].rating.ratings_avg_score | number | có | apps.srv_poi_info.rating_overall | |
 | 13 | data[].rating.ratings_count | integer | có | apps.srv_poi_info.rating_count | |
-| 14 | data[].business_tags | object | có | apps.srv_poi_info.business_sector; apps.srv_poi_info.business_category; apps.srv_poi_info.subcategory_tags | Không có `business_sector_label`. |
+| 14 | data[].business_tags | object | có | apps.srv_poi_info.business_sector/business_category/subcategory_tags; apps.srv_poi_multi_lang.business_sector_label/business_category_label | Null khi cả `business_sector` và `business_category` null. Mã trả nguyên cột; nhãn `business_sector_label`, `business_category_label` lấy theo `lang` rồi `vi`, thiếu thì null. |
 | 15 | data[].address | object | có | apps.srv_poi_info.full_address; apps.srv_poi_info.city; apps.srv_poi_info.district | Null khi cả ba null hoặc rỗng. |
 | 16 | data[].geo_location | object | có | apps.srv_poi_info.lat; apps.srv_poi_info.lng | Null khi thiếu một trong hai. |
 | 17 | data[].destinations | object | có | apps.srv_poi_info.destination_id; apps.srv_poi_info.destination_name | Luôn {id, name}. id, name là mảng chuỗi JSON hoặc null (D-1 task 20261126-destinations-json-array). |
@@ -104,7 +104,9 @@ Lấy từ Dev ngày 2026-11-11.
       "business_tags": {
         "business_sector": "attraction",
         "business_category": null,
-        "subcategory_tags": null
+        "subcategory_tags": null,
+        "business_sector_label": "Tham quan",
+        "business_category_label": null
       },
       "address": {
         "full_address": "00, Hòa Ninh, Xã Bà Nà, Thành phố Đà Nẵng",

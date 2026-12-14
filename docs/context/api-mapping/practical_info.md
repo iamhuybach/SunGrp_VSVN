@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | Thông tin thực tế của một POI còn `apps.srv_poi_info.deleted_at` null. Không có dòng thì HTTP 404. `data.id` là id trên path. `data.poi_id` là `apps.srv_poi_info.poi_id` sau resolve. Id path là `apps.srv_poi_legacy_id_map.legacy_poi_id` thì `description`, `time_to_spend`, `cost`, `best_time` đọc `apps.srv_poi_multi_lang` theo `apps.srv_poi_legacy_id_map.lang`. Id path đã là `apps.srv_poi_info.poi_id` thì bốn trường đó theo query `lang`, rồi `Accept-Language`, rồi `vi`. Thiếu dòng đúng lang thì từng trường lấy `vi`. `holiday_exceptions` ghi nguyên text khi đó là đúng một giá trị JSON, còn JSON hỏng thì null. |
+| Description | Thông tin thực tế của một POI còn `apps.srv_poi_info.deleted_at` null. Không có dòng thì HTTP 404. `data.id` là id trên path. `data.poi_id` là `apps.srv_poi_info.poi_id` sau resolve. Id path là `apps.srv_poi_legacy_id_map.legacy_poi_id` thì sáu trường `apps.srv_poi_multi_lang` (`description`, `time_to_spend`, `cost`, `best_time`, `business_sector_label`, `business_category_label`) đọc theo `apps.srv_poi_legacy_id_map.lang`. Id path đã là `apps.srv_poi_info.poi_id` thì sáu trường đó theo query `lang`, rồi `Accept-Language`, rồi `vi`. Thiếu dòng đúng lang thì từng trường lấy `vi`. `holiday_exceptions` ghi nguyên text khi đó là đúng một giá trị JSON, còn JSON hỏng thì null. |
 | Method | GET |
 | Endpoint | /api/v1/pois/{poi_id}/practical_info |
 
@@ -21,7 +21,7 @@
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
 | 1 | poi_id | string | có | path. Nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` khi `poi_id_status` là `OK`. `data.id` là đúng id trên path. `data.poi_id` là `apps.srv_poi_info.poi_id` đã resolve. |
-| 2 | lang | string | không | query. Id path là legacy thì bốn field `apps.srv_poi_multi_lang` dùng `apps.srv_poi_legacy_id_map.lang`, không dùng query này. |
+| 2 | lang | string | không | query. Id path là legacy thì sáu field `apps.srv_poi_multi_lang` dùng `apps.srv_poi_legacy_id_map.lang`, không dùng query này. |
 
 ## Response
 
@@ -38,9 +38,9 @@
 | 8 | data.time_to_spend | object | có | apps.srv_poi_multi_lang.time_to_spend | Một key text thành `{label, value}`. Đúng hai key `text` và `label`, cả hai là text, thành `{label, value=text}`. Shape khác thì null. |
 | 9 | data.cost | object | có | apps.srv_poi_multi_lang.cost | Cùng quy tắc `time_to_spend`. |
 | 10 | data.best_time | object | có | apps.srv_poi_multi_lang.best_time | Cùng quy tắc `time_to_spend`. |
-| 11 | data.cover | object | có | apps.srv_poi_media_gallery.media_id; apps.srv_poi_media_gallery.blob_url | Ảnh `is_cover` true, `is_active` true, `deleted_at` null. Không có thì null. |
+| 11 | data.cover | object | có | apps.srv_poi_media_gallery.media_id; apps.srv_poi_media_gallery.blob_url | Ảnh `is_cover` true, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng; chọn dòng đầu theo `display_order ASC NULLS LAST, media_id ASC`. Không có thì null. |
 | 12 | data.ratings | object | có | apps.srv_poi_info.source_name; apps.srv_poi_info.rating_overall; apps.srv_poi_info.rating_count | Luôn là object. |
-| 13 | data.business_tags | object | có | apps.srv_poi_info.business_sector; apps.srv_poi_info.business_category | |
+| 13 | data.business_tags | object | có | apps.srv_poi_info.business_sector/business_category; apps.srv_poi_multi_lang.business_sector_label/business_category_label | Mã trả nguyên cột; bổ sung `business_sector_label`, `business_category_label` theo ngôn ngữ hiệu lực rồi `vi` (thiếu thì null). |
 | 14 | data.status | object | có | apps.srv_poi_info.operating_status; apps.srv_poi_info.is_verified; apps.srv_poi_info.is_recommended; apps.srv_poi_info.is_bookable | |
 | 15 | data.operating_hours | object | có | apps.srv_poi_info.operating_hours | `{value: [...]}` hoặc null khi cột null. |
 | 16 | data.holiday_exceptions | json | có | apps.srv_poi_info.holiday_exceptions | Đúng một giá trị JSON thì ghi nguyên text cột. JSON hỏng hoặc có token thừa thì null. Không đổi khóa bên trong. |
@@ -102,7 +102,9 @@ Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev v�
     },
     "business_tags": {
       "business_sector": "attraction",
-      "business_category": null
+      "business_category": null,
+      "business_sector_label": "Tham quan",
+      "business_category_label": null
     },
     "status": {
       "operating_status": "",

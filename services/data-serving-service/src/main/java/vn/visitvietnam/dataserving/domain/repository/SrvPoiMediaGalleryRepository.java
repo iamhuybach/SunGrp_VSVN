@@ -25,12 +25,14 @@ public interface SrvPoiMediaGalleryRepository extends JpaRepository<SrvPoiMediaG
             countQuery = "SELECT count(m) FROM SrvPoiMediaGallery m WHERE " + ACTIVE)
     Page<SrvPoiMediaGallery> findActivePageByPoiId(@Param("poiId") String poiId, Pageable pageable);
 
-    @Query("SELECT m FROM SrvPoiMediaGallery m WHERE " + ACTIVE + " AND m.isCover = true"
+    @Query("SELECT m FROM SrvPoiMediaGallery m WHERE " + ACTIVE
+            + " AND m.isCover = true AND m.blobUrl IS NOT NULL AND trim(m.blobUrl) <> ''"
             + " ORDER BY m.displayOrder ASC NULLS LAST, m.mediaId ASC")
     List<SrvPoiMediaGallery> findActiveCoverByPoiId(@Param("poiId") String poiId, Pageable pageable);
 
     @Query("SELECT m FROM SrvPoiMediaGallery m WHERE m.poiId IN :poiIds"
-            + " AND (m.isActive IS NULL OR m.isActive = true) AND m.deletedAt IS NULL AND m.isCover = true"
+            + " AND (m.isActive IS NULL OR m.isActive = true) AND m.deletedAt IS NULL"
+            + " AND m.isCover = true AND m.blobUrl IS NOT NULL AND trim(m.blobUrl) <> ''"
             + " ORDER BY m.poiId, m.displayOrder ASC NULLS LAST, m.mediaId ASC")
     List<SrvPoiMediaGallery> findActiveCoversByPoiIdIn(@Param("poiIds") Collection<String> poiIds);
 }

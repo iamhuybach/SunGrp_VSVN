@@ -21,8 +21,12 @@ public record PoiFeatureResponse(
         @JsonProperty("geo_location") CompactPoiResponse.GeoLocation geoLocation
 ) {
     public record Cover(
-            @JsonProperty("id") String id,
-            @JsonProperty("file_key") String fileKey
+            @JsonProperty("id")
+            @Schema(description = "apps.srv_poi_info.cover_id khi cover_blob_url khác rỗng, ngược lại apps.srv_poi_media_gallery.media_id")
+            String id,
+            @JsonProperty("file_key")
+            @Schema(description = "apps.srv_poi_info.cover_blob_url khi khác rỗng, ngược lại apps.srv_poi_media_gallery.blob_url")
+            String fileKey
     ) {}
 
     public record Rating(
@@ -34,7 +38,9 @@ public record PoiFeatureResponse(
     public record BusinessTags(
             @JsonProperty("business_sector") String businessSector,
             @JsonProperty("business_category") String businessCategory,
-            @JsonProperty("subcategory_tags") List<String> subcategoryTags
+            @JsonProperty("subcategory_tags") List<String> subcategoryTags,
+            @JsonProperty("business_sector_label") String businessSectorLabel,
+            @JsonProperty("business_category_label") String businessCategoryLabel
     ) {}
 
     public record Status(

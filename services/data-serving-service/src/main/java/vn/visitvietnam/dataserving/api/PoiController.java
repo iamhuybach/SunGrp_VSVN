@@ -197,9 +197,12 @@ public class PoiController {
     @GetMapping("/{poi_id}/amenities")
     public ResponseEntity<ApiResponse<List<PoiAmenityGroupResponse>>> getAmenities(
             @Parameter(description = "Mã định danh của POI", example = "poi_01jk9a7b")
-            @PathVariable("poi_id") String poiId
+            @PathVariable("poi_id") String poiId,
+            @RequestParam(name = "lang", required = false) String lang,
+            @RequestHeader(name = "Accept-Language", required = false) String acceptLanguage
     ) {
-        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities(poiId);
+        String resolvedLang = languageResolver.resolveLanguage(lang, acceptLanguage);
+        List<PoiAmenityGroupResponse> amenities = poiService.getAmenities(poiId, resolvedLang);
         return ResponseEntity.ok(ApiResponse.success(amenities, "POI amenities retrieved successfully"));
     }
 }
