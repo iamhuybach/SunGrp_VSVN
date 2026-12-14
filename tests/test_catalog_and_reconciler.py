@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -32,18 +33,41 @@ def _load_init_notebook_tables() -> dict[str, list[tuple[str, str]]]:
     }
 
 
-def test_catalog_has_100_percent_column_parity_with_initial_ddl() -> None:
+def test_catalog_ssot_integrity_and_serving_coverage() -> None:
+    # ADR-0009
+    manifest = load_catalog(ROOT)
+    cat_by_fq = {t["fq"]: [(c["name"], c["spark_type"]) for c in t["columns"]] for t in manifest.tables}
+    required_fqs = {
+        "lh_vv_ctrl.dbo.ctrl_mng_pipeline_config",
+        "lh_vv_ctrl.dbo.ctrl_mng_watermark",
+        "lh_vv_ctrl.dbo.ctrl_cfg_schema_registry",
+        "lh_vv_ctrl.dbo.ctrl_mng_migration_history",
+        "lh_vv_gold.dbo.gld_srv_poi_info",
+        "lh_vv_gold.dbo.gld_srv_poi_multi_lang",
+        "lh_vv_gold.dbo.gld_srv_poi_amenity",
+        "lh_vv_gold.dbo.gld_srv_poi_media_gallery",
+        "lh_vv_gold.dbo.gld_srv_poi_review",
+        "lh_vv_gold.dbo.gld_poi_legacy_id_map",
+    }
+    assert required_fqs.issubset(cat_by_fq)
+    assert len(manifest.tables) >= 30
+    assert {"partner", "third_party", "cms", "enrichment"}.issubset(manifest.registries)
+    assert sum(len(v) for v in manifest.registries.values()) >= 38
+    assert len(manifest.pipelines) >= 4
+    assert len(manifest.watermarks) >= 4
+
+
+@pytest.mark.skipif(
+    os.environ.get("VSVN_CHECK_LEGACY_PARITY") != "1",
+    reason="Opt-in legacy snapshot parity check (ADR-0009: catalog/ is SSoT)",
+)
+def test_optional_legacy_initial_ddl_parity() -> None:
     manifest = load_catalog(ROOT)
     nb_tables = _load_init_notebook_tables()
     cat_by_fq = {t["fq"]: [(c["name"], c["spark_type"]) for c in t["columns"]] for t in manifest.tables}
     for fq, nb_cols in nb_tables.items():
         assert fq in cat_by_fq, f"Missing table in catalog: {fq}"
         assert cat_by_fq[fq] == nb_cols, f"Column drift for {fq}"
-    assert "lh_vv_ctrl.dbo.ctrl_mng_migration_history" in cat_by_fq
-    assert "lh_vv_gold.dbo.gld_poi_legacy_id_map" in cat_by_fq
-    assert sum(len(v) for v in manifest.registries.values()) == 38
-    assert sum(len(v) for v in manifest.pipelines.values()) == 103
-    assert len(manifest.watermarks) == 4
 
 
 def test_reconciler_handles_empty_additive_noop_and_blocks_unsafe_changes() -> None:

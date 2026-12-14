@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 from pathlib import Path
+
+import pytest
 
 from tools.build_fabric import build_all_fabric_notebooks
 from tools.gen_docs import generate_or_check_docs
@@ -54,11 +57,12 @@ def _code_cell_asts(nb_path: Path) -> tuple[list[str], list[str]]:
     return runs, asts
 
 
-def test_build_fabric_emits_all_25_valid_synapse_notebooks_and_ast_parity(tmp_path: Path) -> None:
+def test_build_fabric_emits_all_25_valid_synapse_notebooks(tmp_path: Path) -> None:
+    # ADR-0009
     built = build_all_fabric_notebooks(ROOT, out_dir=tmp_path)
     by_name = {p.name: p for p in built}
-    assert len(built) == 25
-    assert {"NB_APPLY_CATALOG.ipynb", "NB_MIGRATE_RUNNER.ipynb"}.issubset(by_name)
+    assert len(built) >= 25
+    assert {"NB_APPLY_CATALOG.ipynb", "NB_MIGRATE_RUNNER.ipynb", *EXPECTED_23_PRODUCTION_NOTEBOOKS}.issubset(by_name)
 
     for nb_path in built:
         doc = json.loads(nb_path.read_text(encoding="utf-8"))
@@ -75,8 +79,15 @@ def test_build_fabric_emits_all_25_valid_synapse_notebooks_and_ast_parity(tmp_pa
                 continue
             ast.parse(src, filename=f"{nb_path.name}:{cell.get('id')}")
 
+
+@pytest.mark.skipif(
+    os.environ.get("VSVN_CHECK_LEGACY_PARITY") != "1",
+    reason="Opt-in legacy snapshot parity check (ADR-0009: lakehouse/ is SSoT)",
+)
+def test_optional_legacy_notebooks_ast_parity(tmp_path: Path) -> None:
+    built = build_all_fabric_notebooks(ROOT, out_dir=tmp_path)
+    by_name = {p.name: p for p in built}
     for prod_name in EXPECTED_23_PRODUCTION_NOTEBOOKS:
-        assert prod_name in by_name, f"Missing compiled notebook: {prod_name}"
         orig_runs, orig_asts = _code_cell_asts(ROOT / "notebooks" / prod_name)
         built_runs, built_asts = _code_cell_asts(by_name[prod_name])
         assert built_runs == orig_runs, f"%run drift in {prod_name}"

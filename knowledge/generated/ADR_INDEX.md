@@ -14,6 +14,7 @@
 | `ADR-0006` | `active` | 2026-12-14 | Serving PostgreSQL Read-Only Boundary and Index Rules | `ADR-0006-serving-postgres-read-only-and-indexes.md` |
 | `ADR-0007` | `active` | 2026-11-16 | Serving API Bearer Auth and Environment-Injected Hosts | `ADR-0007-api-gateway-bearer-auth.md` |
 | `ADR-0008` | `active` | 2026-12-14 | Zero-Prose Pointer-Only Code Policy | `ADR-0008-zero-prose-machine-verified-code.md` |
+| `ADR-0009` | `active` | 2026-12-14 | Official SSoT Cutover to catalog/ and lakehouse/ | `ADR-0009-catalog-lakehouse-ssot-cutover.md` |
 
 ## Registered Level 3 Invariants
 
