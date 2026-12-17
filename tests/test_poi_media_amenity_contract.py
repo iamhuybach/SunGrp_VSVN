@@ -5,6 +5,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 TECH = ("row_hash", "created_at", "updated_at", "deleted_at")
 INT_COLS = {"display_order", "width_px", "height_px"}
@@ -352,6 +354,27 @@ def test_media_collapse_before_cover():
     assert "'updated_at'" in body
 
 
+def test_lakehouse_media_dimensions_dropped_ssot():
+    slv_py = (ROOT / "lakehouse" / "nodes" / "silver" / "slv_poi_media_info.py").read_text(encoding="utf-8")
+    gld_py = (ROOT / "lakehouse" / "nodes" / "gold" / "gld_srv_poi_media_gallery.py").read_text(encoding="utf-8")
+    for text in (slv_py, gld_py):
+        assert "width_px" not in text
+        assert "height_px" not in text
+    assert _assign(slv_py, "OUT_COLS") == _assign(gld_py, "OUT_COLS")
+    fn = next(ast.unparse(n) for n in ast.parse(slv_py).body if isinstance(n, ast.FunctionDef) and n.name == "collapse")
+    tail = fn.split("orderBy(", 1)[1]
+    order = ["_src_ts", "display_order", "_pos", "blob_url", "photo_api_uri", "photographer", "source_name"]
+    positions = [tail.index(f"'{name}'") for name in order]
+    assert positions == sorted(positions)
+    for yaml_path in (
+        ROOT / "catalog" / "tables" / "silver" / "slv_poi_media_info.yaml",
+        ROOT / "catalog" / "tables" / "gold" / "gld_srv_poi_media_gallery.yaml",
+    ):
+        spec = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+        spark_cols = [c["name"] for c in spec["columns"]]
+        assert "width_px" not in spark_cols and "height_px" not in spark_cols, yaml_path.name
+
+
 def test_media_key_mapping_text():
     text = (ROOT / "docs" / "context" / "mapping_poi_media_info.md").read_text(encoding="utf-8")
     s11 = text.split("## 1.1.", 1)[1].split("## 1.2.", 1)[0]
@@ -384,7 +407,7 @@ def test_mapping_targets_match_out_cols():
         target = line.strip().strip("|").split("|")[-1].strip()
         if target and target != "target field":
             targets.append(target)
-    out_cols = _assign(_cell("NB_SLV_POI_MEDIA_INFO.ipynb", "slvmediabuild"), "OUT_COLS")
+    out_cols = _assign((ROOT / "lakehouse" / "nodes" / "silver" / "slv_poi_media_info.py").read_text(encoding="utf-8"), "OUT_COLS")
     assert tuple(name for name in targets if name not in {"created_at", "updated_at"}) == out_cols
 
 

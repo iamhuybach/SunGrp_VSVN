@@ -124,13 +124,15 @@ def test_unpaged_sample_has_no_pagination(name):
 
 def test_compact_sample_drops_omitted_fields():
     item = _sample_response("compact")["data"][0]
-    assert set(item["cover"]) == {"id", "file_key"}
+    assert set(item["cover"]) == {"id", "media_id", "cdn_url", "blur_hash", "width_px", "height_px", "mime_type"}
     assert "business_sector_label" in item["business_tags"]
     assert "business_category_label" in item["business_tags"]
 
 
-def test_gallery_sample_item_has_three_keys():
-    assert set(_sample_response("gallery")["data"][0]) == {"id", "file_key", "display_order"}
+def test_gallery_sample_item_has_cdn_keys():
+    assert set(_sample_response("gallery")["data"][0]) == {
+        "id", "media_id", "cdn_url", "blur_hash", "width_px", "height_px", "mime_type", "display_order",
+    }
 
 
 def test_reviews_rating_summary_is_one_element_sibling_of_data():
@@ -152,17 +154,20 @@ def test_practical_info_list_whitelists_match_practical_info():
 
 
 def test_d1_source_columns():
-    for name in ("compact", "features"):
+    for name in ("compact", "features", "practical_info"):
         response = _section(_text(name), "Response") or ""
-        assert "apps.srv_poi_info.cover_id" in response, name
-        assert "cover_blob_url" in response, name
+        assert "apps.srv_poi_info.cover_file_id" in response, name
+        assert "cover_cdn_url" in response, name
         assert "apps.srv_poi_media_gallery" in response, name
     experiences = _section(_text("experiences"), "Response") or ""
     assert "apps.srv_poi_multi_lang.source_name" in experiences
     assert not re.search(r"apps\.srv_poi_multi_lang\.source(?!_name)", experiences)
     gallery = _section(_text("gallery"), "Response") or ""
-    assert "apps.srv_poi_media_gallery.blob_url" in gallery
+    assert "apps.srv_poi_media_gallery.cdn_url" in gallery
+    assert "apps.srv_poi_media_gallery.file_id" in gallery
     assert "photo_api_uri" not in gallery
+    for name in ("compact", "features", "gallery", "practical_info", "practical_info_list"):
+        assert "file_key" not in _text(name), name
 
 
 @pytest.mark.parametrize("name", FILES)

@@ -82,7 +82,14 @@ public class PoiService {
 
     public record FeaturePage(List<PoiFeatureResponse> items, long total) {}
 
-    private record ResolvedCover(String id, String fileKey) {}
+    private record ResolvedCover(
+            String id,
+            String mediaId,
+            String cdnUrl,
+            String blurHash,
+            Integer widthPx,
+            Integer heightPx,
+            String mimeType) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<CompactPoiResponse> getCompactPois(List<String> ids, String targetLang) {
@@ -104,12 +111,20 @@ public class PoiService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<PoiGalleryItemResponse> getGallery(String poiId, int page, int size) {
         String resolved = poiIdResolver.resolve(poiId);
         Page<SrvPoiMediaGallery> mediaPage = mediaGalleryRepository.findActivePageByPoiId(resolved, PageRequest.of(page, size));
         List<PoiGalleryItemResponse> items = mediaPage.getContent().stream()
-                .map(m -> new PoiGalleryItemResponse(m.getMediaId(), m.getBlobUrl(), m.getDisplayOrder()))
+                .map(m -> new PoiGalleryItemResponse(
+                        m.getFileId(),
+                        m.getMediaId(),
+                        m.getCdnUrl(),
+                        m.getBlurHash(),
+                        m.getWidthPx(),
+                        m.getHeightPx(),
+                        m.getMimeType(),
+                        m.getDisplayOrder()))
                 .toList();
         return PageResponse.of(items, page, size, mediaPage.getTotalElements());
     }
@@ -256,21 +271,23 @@ public class PoiService {
             }
             langs = loadLangs(ids, wanted);
         }
-        Map<String, SrvPoiMediaGallery> covers = new HashMap<>();
-        if (selected.contains(PracticalInfoQuery.Field.COVER)) {
-            for (SrvPoiMediaGallery row : mediaGalleryRepository.findActiveCoversByPoiIdIn(ids)) {
-                if (isNonBlank(row.getBlobUrl())) {
-                    covers.putIfAbsent(row.getPoiId(), row);
-                }
-            }
-        }
+        Map<String, ResolvedCover> covers = selected.contains(PracticalInfoQuery.Field.COVER)
+                ? resolveCovers(rows.stream().map(SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow::info).toList())
+                : Map.of();
         List<PoiPracticalInfoResponse> out = new ArrayList<>(rows.size());
         for (SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow row : rows) {
             SrvPoiInfo poi = row.info();
-            SrvPoiMediaGallery media = covers.get(poi.getPoiId());
-            PoiPracticalInfoResponse.Cover cover = media == null
+            ResolvedCover resolvedCover = covers.get(poi.getPoiId());
+            PoiPracticalInfoResponse.Cover cover = resolvedCover == null
                     ? null
-                    : new PoiPracticalInfoResponse.Cover(media.getMediaId(), media.getBlobUrl());
+                    : new PoiPracticalInfoResponse.Cover(
+                            resolvedCover.id(),
+                            resolvedCover.mediaId(),
+                            resolvedCover.cdnUrl(),
+                            resolvedCover.blurHash(),
+                            resolvedCover.widthPx(),
+                            resolvedCover.heightPx(),
+                            resolvedCover.mimeType());
             out.add(buildPracticalInfo(
                     row, langs.getOrDefault(poi.getPoiId(), Map.of()), effectiveLang(row, lang), cover, selected));
         }
@@ -393,18 +410,35 @@ public class PoiService {
 
     private Map<String, ResolvedCover> resolveCovers(List<SrvPoiInfo> pois) {
         Map<String, ResolvedCover> resolved = new HashMap<>();
-        List<String> missingIds = new ArrayList<>();
+        Set<String> missingIds = new LinkedHashSet<>();
         for (SrvPoiInfo poi : pois) {
-            if (isNonBlank(poi.getCoverBlobUrl())) {
-                resolved.put(poi.getPoiId(), new ResolvedCover(poi.getCoverId(), poi.getCoverBlobUrl()));
+            if (resolved.containsKey(poi.getPoiId())) {
+                continue;
+            }
+            if (isNonBlank(poi.getCoverCdnUrl())) {
+                resolved.put(poi.getPoiId(), new ResolvedCover(
+                        poi.getCoverFileId(),
+                        poi.getCoverId(),
+                        poi.getCoverCdnUrl(),
+                        poi.getCoverBlurHash(),
+                        poi.getCoverWidthPx(),
+                        poi.getCoverHeightPx(),
+                        poi.getCoverMimeType()));
             } else {
                 missingIds.add(poi.getPoiId());
             }
         }
         if (!missingIds.isEmpty()) {
-            for (SrvPoiMediaGallery row : mediaGalleryRepository.findActiveCoversByPoiIdIn(missingIds)) {
-                if (isNonBlank(row.getBlobUrl())) {
-                    resolved.putIfAbsent(row.getPoiId(), new ResolvedCover(row.getMediaId(), row.getBlobUrl()));
+            for (SrvPoiMediaGallery row : mediaGalleryRepository.findActiveCoversByPoiIdIn(List.copyOf(missingIds))) {
+                if (isNonBlank(row.getCdnUrl())) {
+                    resolved.putIfAbsent(row.getPoiId(), new ResolvedCover(
+                            row.getFileId(),
+                            row.getMediaId(),
+                            row.getCdnUrl(),
+                            row.getBlurHash(),
+                            row.getWidthPx(),
+                            row.getHeightPx(),
+                            row.getMimeType()));
                 }
             }
         }
@@ -415,7 +449,14 @@ public class PoiService {
             SrvPoiInfo poi, String targetLang, Map<String, SrvPoiMultiLang> multiLangs, ResolvedCover resolvedCover) {
         CompactPoiResponse.Cover cover = resolvedCover == null
                 ? null
-                : new CompactPoiResponse.Cover(resolvedCover.id(), resolvedCover.fileKey());
+                : new CompactPoiResponse.Cover(
+                        resolvedCover.id(),
+                        resolvedCover.mediaId(),
+                        resolvedCover.cdnUrl(),
+                        resolvedCover.blurHash(),
+                        resolvedCover.widthPx(),
+                        resolvedCover.heightPx(),
+                        resolvedCover.mimeType());
         CompactPoiResponse.Rating rating = null;
         if (poi.getRatingOverall() != null || poi.getRatingCount() != null) {
             rating = new CompactPoiResponse.Rating(
@@ -455,8 +496,15 @@ public class PoiService {
         }
         List<String> tags = SubcategoryTagsParser.parse(poi.getSubcategoryTags());
         PoiFeatureResponse.Cover cover = resolvedCover == null
-                ? new PoiFeatureResponse.Cover(null, null)
-                : new PoiFeatureResponse.Cover(resolvedCover.id(), resolvedCover.fileKey());
+                ? new PoiFeatureResponse.Cover(null, null, null, null, null, null, null)
+                : new PoiFeatureResponse.Cover(
+                        resolvedCover.id(),
+                        resolvedCover.mediaId(),
+                        resolvedCover.cdnUrl(),
+                        resolvedCover.blurHash(),
+                        resolvedCover.widthPx(),
+                        resolvedCover.heightPx(),
+                        resolvedCover.mimeType());
         return new PoiFeatureResponse(
                 poi.getPoiId(),
                 poi.getPoiName(),
@@ -544,7 +592,16 @@ public class PoiService {
     }
 
     private static boolean isNonBlank(String value) {
-        return value != null && !value.isBlank();
+        if (value == null) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!Character.isWhitespace(c) && c != '\u00A0' && c != '\u2007' && c != '\u202F') {
+                return true;
+            }
+        }
+        return false;
     }
 
     private CompactPoiResponse.Address addressOf(SrvPoiInfo poi) {

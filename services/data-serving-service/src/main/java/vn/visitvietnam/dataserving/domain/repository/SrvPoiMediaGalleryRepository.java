@@ -19,20 +19,16 @@ import java.util.List;
 public interface SrvPoiMediaGalleryRepository extends JpaRepository<SrvPoiMediaGallery, PoiMediaGalleryId> {
 
     String ACTIVE = "m.poiId = :poiId AND (m.isActive IS NULL OR m.isActive = true) AND m.deletedAt IS NULL";
+    String HAS_CDN = "m.cdnUrl IS NOT NULL AND function('btrim', m.cdnUrl, ' \t\n\r\u00A0') <> ''";
 
-    @Query(value = "SELECT m FROM SrvPoiMediaGallery m WHERE " + ACTIVE
+    @Query(value = "SELECT m FROM SrvPoiMediaGallery m WHERE " + ACTIVE + " AND " + HAS_CDN
             + " ORDER BY m.displayOrder ASC NULLS LAST, m.mediaId ASC",
-            countQuery = "SELECT count(m) FROM SrvPoiMediaGallery m WHERE " + ACTIVE)
+            countQuery = "SELECT count(m) FROM SrvPoiMediaGallery m WHERE " + ACTIVE + " AND " + HAS_CDN)
     Page<SrvPoiMediaGallery> findActivePageByPoiId(@Param("poiId") String poiId, Pageable pageable);
-
-    @Query("SELECT m FROM SrvPoiMediaGallery m WHERE " + ACTIVE
-            + " AND m.isCover = true AND m.blobUrl IS NOT NULL AND trim(m.blobUrl) <> ''"
-            + " ORDER BY m.displayOrder ASC NULLS LAST, m.mediaId ASC")
-    List<SrvPoiMediaGallery> findActiveCoverByPoiId(@Param("poiId") String poiId, Pageable pageable);
 
     @Query("SELECT m FROM SrvPoiMediaGallery m WHERE m.poiId IN :poiIds"
             + " AND (m.isActive IS NULL OR m.isActive = true) AND m.deletedAt IS NULL"
-            + " AND m.isCover = true AND m.blobUrl IS NOT NULL AND trim(m.blobUrl) <> ''"
+            + " AND m.isCover = true AND " + HAS_CDN
             + " ORDER BY m.poiId, m.displayOrder ASC NULLS LAST, m.mediaId ASC")
     List<SrvPoiMediaGallery> findActiveCoversByPoiIdIn(@Param("poiIds") Collection<String> poiIds);
 }
