@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import vn.visitvietnam.dataserving.config.SecurityConfig;
 import vn.visitvietnam.dataserving.api.dto.CompactPoiResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiExperiencesResponse;
+import vn.visitvietnam.dataserving.api.dto.PoiFeatureResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiAmenityGroupResponse;
 import vn.visitvietnam.dataserving.api.dto.PoiGalleryItemResponse;
 import vn.visitvietnam.dataserving.api.dto.PracticalInfoProjection;
@@ -79,7 +80,7 @@ class PoiControllerIntegrationTest {
                 "Trái tim thủ đô",
                 new CompactPoiResponse.Cover("med_01", "https://cdn.example.com/cover.jpg"),
                 new CompactPoiResponse.Rating(4.9, 5000),
-                new CompactPoiResponse.BusinessTags("ATTRACTION", "landmark", List.of("heritage"), "Tham quan", "Di tích"),
+                new CompactPoiResponse.BusinessTags("ATTRACTION", "landmark", "Tham quan", "Di tích"),
                 new CompactPoiResponse.Address("Hoàn Kiếm, Hà Nội", "Đinh Tiên Hoàng", null, "Hoàn Kiếm", "Hà Nội", "VN"),
                 new CompactPoiResponse.GeoLocation(21.0285, 105.8542),
                 new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("Hoan Kiem"))
@@ -103,6 +104,7 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.data[0].business_tags.business_sector").value("ATTRACTION"))
                 .andExpect(jsonPath("$.data[0].business_tags.business_sector_label").value("Tham quan"))
                 .andExpect(jsonPath("$.data[0].business_tags.business_category_label").value("Di tích"))
+                .andExpect(jsonPath("$.data[0].business_tags.subcategory_tags").doesNotExist())
                 .andExpect(jsonPath("$.data[0].geo_location.latitude").value(21.0285))
                 .andExpect(jsonPath("$.data[0].geo_location.longitude").value(105.8542))
                 .andExpect(jsonPath("$.data[0].destinations.id").isArray())
@@ -129,6 +131,7 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.meta.trace_id").value("custom-req-trace-42"))
                 .andExpect(jsonPath("$.data").isArray())
                 .andExpect(jsonPath("$.data").isEmpty());
+        verify(poiService).getCompactPois(eq(List.of("poi_01")), eq("en"));
     }
 
     @Test
@@ -154,7 +157,7 @@ class PoiControllerIntegrationTest {
                 "Di tích lịch sử",
                 null,
                 new CompactPoiResponse.Rating(4.8, 1200),
-                new CompactPoiResponse.BusinessTags("ATTRACTION", "pagoda", List.of("pagoda"), "Attraction", "Pagoda"),
+                new CompactPoiResponse.BusinessTags("ATTRACTION", "pagoda", "Attraction", "Pagoda"),
                 null,
                 null,
                 new CompactPoiResponse.Destinations(null, null)
@@ -324,9 +327,36 @@ class PoiControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("GET /features trả về 200, không có subcategory_tags và mặc định lang=en")
+    void shouldReturnFeaturesWithoutSubcategoryTagsAndDefaultEnLang() throws Exception {
+        PoiFeatureResponse feature = new PoiFeatureResponse(
+                "poi_01",
+                "Hồ Hoàn Kiếm",
+                "Capital heart",
+                new PoiFeatureResponse.Cover("med_01", "https://cdn.example.com/cover.jpg"),
+                List.of(new PoiFeatureResponse.Rating("google", 120, 4.8)),
+                new PoiFeatureResponse.BusinessTags("attraction", "landmark", "Attraction", "Landmark"),
+                new PoiFeatureResponse.Status("OPERATIONAL", true, true, false),
+                List.of(),
+                null,
+                null
+        );
+        when(poiService.getFeatures(any(), any(), anyInt(), any(), eq("en"), eq(0), eq(10)))
+                .thenReturn(new PoiService.FeaturePage(List.of(feature), 1));
+
+        mockMvc.perform(authorized(get("/api/v1/pois/features")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].business_tags.business_sector").value("attraction"))
+                .andExpect(jsonPath("$.data[0].business_tags.business_category").value("landmark"))
+                .andExpect(jsonPath("$.data[0].business_tags.business_sector_label").value("Attraction"))
+                .andExpect(jsonPath("$.data[0].business_tags.business_category_label").value("Landmark"))
+                .andExpect(jsonPath("$.data[0].business_tags.subcategory_tags").doesNotExist());
+    }
+
+    @Test
     @DisplayName("GET /experiences trả items")
     void shouldReturnExperiences() throws Exception {
-        when(poiService.getExperiences(eq("poi_01"), eq("vi")))
+        when(poiService.getExperiences(eq("poi_01"), eq("en")))
                 .thenReturn(new PoiExperiencesResponse(List.of(
                         new PoiExperiencesResponse.Item("Dao pho", "Di bo", "partner", "walk"))));
 
@@ -413,7 +443,7 @@ class PoiControllerIntegrationTest {
                         "free_street_parking", "Đỗ xe miễn phí trên phố", "parking", "Bãi đỗ xe"))
         );
 
-        when(poiService.getAmenities("poi_01", "vi")).thenReturn(List.of(group));
+        when(poiService.getAmenities("poi_01", "en")).thenReturn(List.of(group));
 
         mockMvc.perform(authorized(get("/api/v1/pois/poi_01/amenities")))
                 .andExpect(status().isOk())
@@ -434,24 +464,24 @@ class PoiControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("GET amenities truyền lang đã giải từ query và mặc định vi khi vắng")
+    @DisplayName("GET amenities truyền lang đã giải từ query và mặc định en khi vắng")
     void shouldResolveLangQueryAndDefaultForAmenities() throws Exception {
         when(poiService.getAmenities(eq("poi_01"), any())).thenReturn(List.of());
 
         mockMvc.perform(authorized(get("/api/v1/pois/poi_01/amenities")
-                        .param("lang", "en")))
+                        .param("lang", "vi")))
                 .andExpect(status().isOk());
-        verify(poiService).getAmenities("poi_01", "en");
+        verify(poiService).getAmenities("poi_01", "vi");
 
         mockMvc.perform(authorized(get("/api/v1/pois/poi_01/amenities")))
                 .andExpect(status().isOk());
-        verify(poiService).getAmenities("poi_01", "vi");
+        verify(poiService).getAmenities("poi_01", "en");
     }
 
     @Test
     @DisplayName("GET /api/v1/pois/{poi_id}/amenities trả về 200 OK với data rỗng khi POI không có tiện ích")
     void shouldReturnEmptyListWhenPoiHasNoAmenities() throws Exception {
-        when(poiService.getAmenities("poi_empty", "vi")).thenReturn(Collections.emptyList());
+        when(poiService.getAmenities("poi_empty", "en")).thenReturn(Collections.emptyList());
 
         mockMvc.perform(authorized(get("/api/v1/pois/poi_empty/amenities")))
                 .andExpect(status().isOk())
@@ -466,7 +496,7 @@ class PoiControllerIntegrationTest {
     @Test
     @DisplayName("GET /api/v1/pois/{poi_id}/amenities trả 200 và data rỗng khi service không có dòng amenity")
     void shouldReturn200WhenAmenitiesAreEmptyForUnknownPoi() throws Exception {
-        when(poiService.getAmenities("poi_unknown", "vi")).thenReturn(Collections.emptyList());
+        when(poiService.getAmenities("poi_unknown", "en")).thenReturn(Collections.emptyList());
 
         mockMvc.perform(authorized(get("/api/v1/pois/poi_unknown/amenities")))
                 .andExpect(status().isOk())

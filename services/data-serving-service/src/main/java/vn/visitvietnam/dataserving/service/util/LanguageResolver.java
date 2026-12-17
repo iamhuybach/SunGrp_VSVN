@@ -8,12 +8,12 @@ import java.util.Locale;
  * Utility phân giải mã ngôn ngữ theo thứ tự ưu tiên:
  * 1. Query parameter `lang`
  * 2. Request header `Accept-Language` (chuẩn HTTP)
- * 3. Fallback mặc định: `vi` (Tiếng Việt)
+ * 3. Fallback mặc định: `en` (Tiếng Anh)
  */
 @Component
 public class LanguageResolver {
 
-    public static final String DEFAULT_LANG = "vi";
+    public static final String DEFAULT_LANG = "en";
 
     public String resolveLanguage(String queryLang, String acceptLanguageHeader) {
         if (queryLang != null && !queryLang.isBlank()) {
@@ -31,12 +31,16 @@ public class LanguageResolver {
         return DEFAULT_LANG;
     }
 
-    private String extractLanguageCode(String raw) {
+    public static String normalize(String raw) {
         if (raw == null || raw.isBlank()) {
             return DEFAULT_LANG;
         }
         // Tách subtag nếu có (vd: "en-US" -> "en", "zh-CN" -> "zh")
-        String tag = raw.split("[-_;]")[0].trim().toLowerCase(Locale.ROOT);
+        String tag = raw.trim().split("[-_;]", -1)[0].trim().toLowerCase(Locale.ROOT);
         return tag.isEmpty() ? DEFAULT_LANG : tag;
+    }
+
+    private String extractLanguageCode(String raw) {
+        return normalize(raw);
     }
 }

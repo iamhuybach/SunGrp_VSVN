@@ -97,10 +97,6 @@ public record CompactPoiResponse(
             @Schema(description = "Mã phân loại chi tiết", example = "attraction")
             String businessCategory,
 
-            @JsonProperty("subcategory_tags")
-            @Schema(description = "Danh sách thẻ phân loại chi tiết")
-            List<String> subcategoryTags,
-
             @JsonProperty("business_sector_label")
             @Schema(description = "Nhãn ngành chính theo ngôn ngữ yêu cầu từ apps.srv_poi_multi_lang.business_sector_label", example = "Tham quan & hoạt động")
             String businessSectorLabel,
@@ -110,7 +106,6 @@ public record CompactPoiResponse(
             String businessCategoryLabel
     ) {
         public String primaryCategory() { return businessCategory != null ? businessCategory : businessSector; }
-        public List<String> subcategories() { return subcategoryTags; }
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)

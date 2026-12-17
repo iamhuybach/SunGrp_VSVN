@@ -161,7 +161,7 @@ class PoiServiceTest {
                 .description("Historical theater")
                 .build();
 
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en", "vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
                 .thenReturn(List.of(enLang));
 
         List<CompactPoiResponse> response = poiService.getCompactPois(List.of("poi_01"), "en");
@@ -174,10 +174,15 @@ class PoiServiceTest {
         assertThat(item.cover().id()).isEqualTo("med_01");
         assertThat(item.cover().fileKey()).isEqualTo("https://cdn.example.com/cover.webp");
         assertThat(item.businessTags().businessSector()).isEqualTo("ATTRACTION");
-        assertThat(item.businessTags().subcategories()).containsExactly("architecture", "culture");
         assertThat(item.rating().overall()).isEqualTo(4.80);
         assertThat(item.destinations().id()).containsExactly("dest_01");
         assertThat(item.destinations().name()).containsExactly("Ha Noi");
+        try {
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(item))
+                    .doesNotContain("subcategory_tags");
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -189,7 +194,7 @@ class PoiServiceTest {
                 .build();
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(poi));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_null")), eq(Set.of("vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_null")), eq(Set.of("vi", "en"))))
                 .thenReturn(Collections.emptyList());
 
         CompactPoiResponse item = poiService.getCompactPois(List.of("poi_null"), "vi").getFirst();
@@ -201,20 +206,20 @@ class PoiServiceTest {
     }
 
     @Test
-    @DisplayName("API 1: Lấy danh sách Compact POI với lang=vi không bị duplicate element")
-    void shouldReturnCompactPoisWithViLang() {
+    @DisplayName("API 1: Lấy danh sách Compact POI với lang=en mặc định không bị duplicate element")
+    void shouldReturnCompactPoisWithDefaultEnLang() {
         SrvPoiInfo poi = SrvPoiInfo.builder()
-                .poiId("poi_vi")
+                .poiId("poi_en")
                 .poiName("Chùa Một Cột")
                 .businessSector("ATTRACTION")
                 .build();
 
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(poi));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_vi")), eq(Set.of("vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_en")), eq(Set.of("en"))))
                 .thenReturn(Collections.emptyList());
 
-        List<CompactPoiResponse> response = poiService.getCompactPois(List.of("poi_vi"), "vi");
+        List<CompactPoiResponse> response = poiService.getCompactPois(List.of("poi_en"), "en");
 
         assertThat(response).hasSize(1);
         assertThat(response.getFirst().name()).isEqualTo("Chùa Một Cột");
@@ -326,7 +331,7 @@ class PoiServiceTest {
     // ── API 10: Amenities Tests ──────────────────────────────────────────────
 
     @Test
-    @DisplayName("API 10: map cột amenity D-13 sang cây có nhãn theo chuỗi ngôn ngữ (req -> vi -> en -> min)")
+    @DisplayName("API 10: map cột amenity D-13 sang cây có nhãn theo chuỗi ngôn ngữ (req -> en -> min)")
     void shouldMapAmenityColumnsToD13FieldsWithLanguageFallback() {
         SrvPoiAmenity viRow = SrvPoiAmenity.builder()
                 .poiId("poi_01")
@@ -353,20 +358,20 @@ class PoiServiceTest {
 
         when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(viRow, enRow));
 
-        List<PoiAmenityGroupResponse> enResult = poiService.getAmenities("poi_01", "en");
-        assertThat(enResult).hasSize(1);
-        assertThat(enResult.getFirst().amenityGroup()).isEqualTo("facilities_and_services");
-        assertThat(enResult.getFirst().amenityGroupLabel()).isEqualTo("Facilities & Services");
-        PoiAmenityGroupResponse.Item enItem = enResult.getFirst().items().getFirst();
-        assertThat(enItem.amenityCode()).isEqualTo("outdoor_seating");
-        assertThat(enItem.amenityLabel()).isEqualTo("Outdoor Seating");
-        assertThat(enItem.categoryGroup()).isEqualTo("dining");
-        assertThat(enItem.categoryGroupLabel()).isEqualTo("Dining");
+        List<PoiAmenityGroupResponse> viResult = poiService.getAmenities("poi_01", "vi");
+        assertThat(viResult).hasSize(1);
+        assertThat(viResult.getFirst().amenityGroup()).isEqualTo("facilities_and_services");
+        assertThat(viResult.getFirst().amenityGroupLabel()).isEqualTo("Tiện nghi & dịch vụ");
+        PoiAmenityGroupResponse.Item viItem = viResult.getFirst().items().getFirst();
+        assertThat(viItem.amenityCode()).isEqualTo("outdoor_seating");
+        assertThat(viItem.amenityLabel()).isEqualTo("Không gian ngoài trời");
+        assertThat(viItem.categoryGroup()).isEqualTo("dining");
+        assertThat(viItem.categoryGroupLabel()).isEqualTo("Ẩm thực");
 
-        // Request ko with only vi/en rows falls back to vi
+        // Request ko with only vi/en rows falls back to en (not vi)
         List<PoiAmenityGroupResponse> koResult = poiService.getAmenities("poi_01", "ko");
-        assertThat(koResult.getFirst().amenityGroupLabel()).isEqualTo("Tiện nghi & dịch vụ");
-        assertThat(koResult.getFirst().items().getFirst().amenityLabel()).isEqualTo("Không gian ngoài trời");
+        assertThat(koResult.getFirst().amenityGroupLabel()).isEqualTo("Facilities & Services");
+        assertThat(koResult.getFirst().items().getFirst().amenityLabel()).isEqualTo("Outdoor Seating");
     }
 
     @Test
@@ -427,18 +432,18 @@ class PoiServiceTest {
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(withInfo, idOnlyNoBlob, noCover));
         when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of(
-                SrvPoiMultiLang.builder().poiId("p1").lang("en").businessSectorLabel("Attraction").businessCategoryLabel(" ").build(),
-                SrvPoiMultiLang.builder().poiId("p1").lang("vi").businessSectorLabel("Tham quan").businessCategoryLabel("Di tích").build()
+                SrvPoiMultiLang.builder().poiId("p1").lang("vi").businessSectorLabel("Tham quan").businessCategoryLabel(" ").build(),
+                SrvPoiMultiLang.builder().poiId("p1").lang("en").businessSectorLabel("Attraction").businessCategoryLabel("Landmark").build()
         ));
         when(mediaGalleryRepository.findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")))).thenReturn(List.of(
                 SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-blank").blobUrl("  ").isCover(true).build(),
                 SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").blobUrl("pois/gal-2.jpg").isCover(true).build()
         ));
 
-        List<CompactPoiResponse> compact = poiService.getCompactPois(List.of("p1", "p2", "p3"), "en");
+        List<CompactPoiResponse> compact = poiService.getCompactPois(List.of("p1", "p2", "p3"), "vi");
         assertThat(compact.get(0).cover()).isEqualTo(new CompactPoiResponse.Cover("info-m1", "pois/info-1.jpg"));
-        assertThat(compact.get(0).businessTags().businessSectorLabel()).isEqualTo("Attraction");
-        assertThat(compact.get(0).businessTags().businessCategoryLabel()).isEqualTo("Di tích");
+        assertThat(compact.get(0).businessTags().businessSectorLabel()).isEqualTo("Tham quan");
+        assertThat(compact.get(0).businessTags().businessCategoryLabel()).isEqualTo("Landmark");
         assertThat(compact.get(1).cover()).isEqualTo(new CompactPoiResponse.Cover("gal-2", "pois/gal-2.jpg"));
         assertThat(compact.get(1).businessTags().businessSectorLabel()).isNull();
         assertThat(compact.get(2).cover()).isNull();
@@ -447,7 +452,7 @@ class PoiServiceTest {
         // When all POIs have info cover, zero gallery calls
         reset(mediaGalleryRepository);
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(withInfo));
-        poiService.getCompactPois(List.of("p1"), "en");
+        poiService.getCompactPois(List.of("p1"), "vi");
         verifyNoInteractions(mediaGalleryRepository);
 
         // Features endpoint: info cover first, gallery fallback, {null, null} when absent, plus business_tags labels
@@ -459,22 +464,23 @@ class PoiServiceTest {
         when(mediaGalleryRepository.findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")))).thenReturn(List.of(
                 SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").blobUrl("pois/gal-2.jpg").isCover(true).build()
         ));
-        PoiService.FeaturePage features = poiService.getFeatures(null, new BigDecimal("4.5"), 100, null, "en", 0, 10);
+        PoiService.FeaturePage features = poiService.getFeatures(null, new BigDecimal("4.5"), 100, null, "vi", 0, 10);
         assertThat(features.items()).hasSize(3);
         assertThat(features.items().get(0).cover()).isEqualTo(new PoiFeatureResponse.Cover("info-m1", "pois/info-1.jpg"));
-        assertThat(features.items().get(0).businessTags().businessSectorLabel()).isEqualTo("Attraction");
-        assertThat(features.items().get(0).businessTags().businessCategoryLabel()).isEqualTo("Di tích");
+        assertThat(features.items().get(0).businessTags().businessSectorLabel()).isEqualTo("Tham quan");
+        assertThat(features.items().get(0).businessTags().businessCategoryLabel()).isEqualTo("Landmark");
         assertThat(features.items().get(1).cover()).isEqualTo(new PoiFeatureResponse.Cover("gal-2", "pois/gal-2.jpg"));
         assertThat(features.items().get(2).cover()).isEqualTo(new PoiFeatureResponse.Cover(null, null));
         verify(mediaGalleryRepository, times(1)).findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")));
     }
 
     @Test
-    @DisplayName("API 10: chọn lang nhỏ nhất theo thứ tự từ điển khi không có lang yêu cầu, vi hay en (tầng 4 I-4)")
+    @DisplayName("API 10: chọn lang nhỏ nhất theo thứ tự từ điển khi không có lang yêu cầu hay en (không ưu tiên vi)")
     void shouldFallBackAmenityToLexicographicallySmallestLang() {
         SrvPoiAmenity zhRow = amenity("accessibility", "step_free", "zh", "无障碍");
+        SrvPoiAmenity viRow = amenity("accessibility", "step_free", "vi", "Không bậc");
         SrvPoiAmenity jaRow = amenity("accessibility", "step_free", "ja", "バリアフリー");
-        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(zhRow, jaRow));
+        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(zhRow, viRow, jaRow));
 
         List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_01", "ko");
         assertThat(amenities).hasSize(1);
@@ -488,7 +494,7 @@ class PoiServiceTest {
                 .poiId("poi_01").poiName("A").businessSector("attraction").businessCategory("landmark").build();
         when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
                 .thenReturn(infoSlice(poi));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en", "vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
                 .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("en")
                         .businessSectorLabel("Attraction").businessCategoryLabel("Landmark").build()));
 
@@ -525,16 +531,16 @@ class PoiServiceTest {
     }
 
     @Test
-    @DisplayName("experiences lấy hàng vi khi en rỗng và gắn source_name")
-    void shouldFallBackExperiencesToViWhenTargetEmpty() {
-        SrvPoiMultiLang en = SrvPoiMultiLang.builder().poiId("poi_01").lang("en").sourceName("en-src").experience("[]").build();
-        SrvPoiMultiLang vi = SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").sourceName("partner")
+    @DisplayName("experiences lấy hàng en khi vi rỗng và gắn source_name")
+    void shouldFallBackExperiencesToEnWhenTargetEmpty() {
+        SrvPoiMultiLang vi = SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").sourceName("vi-src").experience("[]").build();
+        SrvPoiMultiLang en = SrvPoiMultiLang.builder().poiId("poi_01").lang("en").sourceName("partner")
                 .experience("[{\"title\":\"A\",\"description\":\"B\",\"keyword\":\"walk\"},{\"title\":\" \",\"description\":\"\"},{\"title\":\"C\",\"description\":\"D\"},{\"title\":\"E\",\"description\":\"F\",\"keyword\":1}]")
                 .build();
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en", "vi"))))
-                .thenReturn(List.of(en, vi));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("vi", "en"))))
+                .thenReturn(List.of(vi, en));
 
-        PoiExperiencesResponse response = poiService.getExperiences("poi_01", "en");
+        PoiExperiencesResponse response = poiService.getExperiences("poi_01", "vi");
         assertThat(response.items()).hasSize(3);
         assertThat(response.items()).allMatch(item -> "partner".equals(item.source()));
         assertThat(response.items().getFirst().title()).isEqualTo("A");
@@ -715,19 +721,39 @@ class PoiServiceTest {
     }
 
     @Test
-    @DisplayName("legacy lang trống dùng vi, không dùng lang request")
-    void legacyRowWithBlankLangUsesVi() {
+    @DisplayName("legacy lang trống dùng en, không dùng lang request")
+    void legacyRowWithBlankLangUsesEn() {
         SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").build();
         when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
                 .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(
                         new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(poi, "legacy-1", true, "  ")), 1));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
                 .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").description("Ban vi").build(),
                         SrvPoiMultiLang.builder().poiId("poi_01").lang("en").description("English").build()));
-        PoiPracticalInfoResponse info = poiService.getPracticalInfo("legacy-1", "en");
+        PoiPracticalInfoResponse info = poiService.getPracticalInfo("legacy-1", "vi");
         assertThat(info.id()).isEqualTo("legacy-1");
         assertThat(info.poiId()).isEqualTo("poi_01");
-        assertThat(info.description()).isEqualTo("Ban vi");
+        assertThat(info.description()).isEqualTo("English");
+    }
+
+    @Test
+    @DisplayName("null/blank targetLang mặc định về en và legacyLang có hoa/subtag được chuẩn hóa")
+    void shouldNormalizeNullTargetLangToEnAndLegacyLangSubtag() {
+        SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").build();
+        when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(poi));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
+                .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("en").description("Default En").build()));
+        assertThat(poiService.getCompactPois(List.of("poi_01"), null).getFirst().description()).isEqualTo("Default En");
+        assertThat(poiService.getCompactPois(List.of("poi_01"), "  ").getFirst().description()).isEqualTo("Default En");
+
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(
+                        new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(poi, "legacy-vi", true, " VI-vn ")), 1));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("vi", "en"))))
+                .thenReturn(List.of(
+                        SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").description("Ban vi").build(),
+                        SrvPoiMultiLang.builder().poiId("poi_01").lang("en").description("English").build()));
+        assertThat(poiService.getPracticalInfo("legacy-vi", "en").description()).isEqualTo("Ban vi");
     }
 
     private static SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice infoSlice(SrvPoiInfo poi) {

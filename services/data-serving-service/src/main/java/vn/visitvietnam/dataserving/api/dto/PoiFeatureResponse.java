@@ -20,6 +20,7 @@ public record PoiFeatureResponse(
         CompactPoiResponse.Address address,
         @JsonProperty("geo_location") CompactPoiResponse.GeoLocation geoLocation
 ) {
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Cover(
             @JsonProperty("id")
             @Schema(description = "apps.srv_poi_info.cover_id khi cover_blob_url khác rỗng, ngược lại apps.srv_poi_media_gallery.media_id")
@@ -29,20 +30,22 @@ public record PoiFeatureResponse(
             String fileKey
     ) {}
 
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Rating(
             String source,
             @JsonProperty("ratings_count") Integer ratingsCount,
             @JsonProperty("ratings_avg_score") Double ratingsAvgScore
     ) {}
 
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record BusinessTags(
             @JsonProperty("business_sector") String businessSector,
             @JsonProperty("business_category") String businessCategory,
-            @JsonProperty("subcategory_tags") List<String> subcategoryTags,
             @JsonProperty("business_sector_label") String businessSectorLabel,
             @JsonProperty("business_category_label") String businessCategoryLabel
     ) {}
 
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Status(
             @JsonProperty("operating_status") String operatingStatus,
             @JsonProperty("is_verified") Boolean isVerified,

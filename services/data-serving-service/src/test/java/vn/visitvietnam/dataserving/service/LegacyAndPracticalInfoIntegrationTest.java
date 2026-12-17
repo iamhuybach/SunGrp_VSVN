@@ -75,10 +75,12 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/gallery", null))
                 .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/gallery", null));
         assertSame("GET", "/api/v1/pois/" + OLD_ID + "/reviews", "/api/v1/pois/" + NEW_ID + "/reviews", null, "data", "rating_summary");
-        assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/experiences", null))
-                .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/experiences", null));
-        JsonNode oldInfo = okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info", null);
-        JsonNode newInfo = okData("GET", "/api/v1/pois/" + NEW_ID + "/practical_info", null);
+        JsonNode oldExp = okData("GET", "/api/v1/pois/" + OLD_ID + "/experiences?lang=vi", null);
+        JsonNode newExp = okData("GET", "/api/v1/pois/" + NEW_ID + "/experiences?lang=vi", null);
+        assertThat(oldExp.path("items")).hasSize(1);
+        assertThat(oldExp).isEqualTo(newExp);
+        JsonNode oldInfo = okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info?lang=vi", null);
+        JsonNode newInfo = okData("GET", "/api/v1/pois/" + NEW_ID + "/practical_info?lang=vi", null);
         assertThat(oldInfo.get("id").asText()).isEqualTo(OLD_ID);
         assertThat(newInfo.get("id").asText()).isEqualTo(NEW_ID);
         assertThat(oldInfo.get("poi_id").asText()).isEqualTo(NEW_ID);
@@ -86,10 +88,12 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertThat(without(oldInfo, "id")).isEqualTo(without(newInfo, "id"));
         assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/amenities", null))
                 .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/amenities", null));
-        assertThat(okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + OLD_ID + "\"]}"))
-                .isEqualTo(okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + NEW_ID + "\"]}"));
-        JsonNode oldPost = okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + OLD_ID + "\"]}").get(0);
-        JsonNode newPost = okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + NEW_ID + "\"]}").get(0);
+        JsonNode oldCompact = okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + OLD_ID + "\"],\"lang\":\"vi\"}");
+        JsonNode newCompact = okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + NEW_ID + "\"],\"lang\":\"vi\"}");
+        assertThat(oldCompact.get(0).path("description").asText()).isEqualTo("Mo ta");
+        assertThat(oldCompact).isEqualTo(newCompact);
+        JsonNode oldPost = okData("POST", "/api/v1/pois/practical_info?lang=vi", "{\"ids\":[\"" + OLD_ID + "\"]}").get(0);
+        JsonNode newPost = okData("POST", "/api/v1/pois/practical_info?lang=vi", "{\"ids\":[\"" + NEW_ID + "\"]}").get(0);
         assertThat(oldPost.get("id").asText()).isEqualTo(OLD_ID);
         assertThat(newPost.get("id").asText()).isEqualTo(NEW_ID);
         assertThat(oldPost.get("poi_id").asText()).isEqualTo(NEW_ID);
@@ -342,12 +346,13 @@ class LegacyAndPracticalInfoIntegrationTest {
     }
 
     @Test
-    @DisplayName("legacy thiếu dòng đúng lang thì fallback vi")
-    void postLegacyWithoutLangRowFallsBackToVi() throws Exception {
+    @DisplayName("legacy thiếu dòng đúng lang thì fallback en")
+    void postLegacyWithoutLangRowFallsBackToEn() throws Exception {
         insertMap("legacy-ko", NEW_ID, "OK", "ko");
-        JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=en",
+        insertLang("en", "English");
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=vi",
                 "{\"ids\":[\"legacy-ko\"]}");
-        assertThat(data.get(0).get("description").asText()).isEqualTo("Mo ta");
+        assertThat(data.get(0).get("description").asText()).isEqualTo("English");
     }
 
     @Test
@@ -557,6 +562,7 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertThat(compactById.get(twoCoverId).path("cover").path("file_key").asText()).isEqualTo("pois/node.jpg");
         assertThat(compactById.get(twoCoverId).path("business_tags").path("business_sector_label").asText()).isEqualTo("Tham quan");
         assertThat(compactById.get(twoCoverId).path("business_tags").path("business_category_label").asText()).isEqualTo("Di tich");
+        assertThat(compactById.get(twoCoverId).path("business_tags").has("subcategory_tags")).isFalse();
         assertThat(compactById.get(blankCoverId).get("cover").isNull()).isTrue();
 
         JsonNode features = okData("GET", "/api/v1/pois/features?size=10&lang=vi", null);
@@ -566,6 +572,7 @@ class LegacyAndPracticalInfoIntegrationTest {
         }
         assertThat(featById.get(twoCoverId).path("cover").path("id").asText()).isEqualTo("node-cov");
         assertThat(featById.get(twoCoverId).path("cover").path("file_key").asText()).isEqualTo("pois/node.jpg");
+        assertThat(featById.get(twoCoverId).path("business_tags").has("subcategory_tags")).isFalse();
         assertThat(featById.get(blankCoverId).path("cover").get("id").isNull()).isTrue();
         assertThat(featById.get(blankCoverId).path("cover").get("file_key").isNull()).isTrue();
 

@@ -38,7 +38,6 @@ import vn.visitvietnam.dataserving.domain.repository.SrvPoiLegacyIdMapRepository
 import vn.visitvietnam.dataserving.domain.repository.SrvPoiLegacyIdMapRepositoryCustom;
 import vn.visitvietnam.dataserving.service.util.LanguageResolver;
 import vn.visitvietnam.dataserving.service.util.StoredJsonParser;
-import vn.visitvietnam.dataserving.service.util.SubcategoryTagsParser;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -49,6 +48,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -104,7 +104,7 @@ public class PoiService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<PoiGalleryItemResponse> getGallery(String poiId, int page, int size) {
         String resolved = poiIdResolver.resolve(poiId);
         Page<SrvPoiMediaGallery> mediaPage = mediaGalleryRepository.findActivePageByPoiId(resolved, PageRequest.of(page, size));
@@ -142,7 +142,7 @@ public class PoiService {
     public FeaturePage getFeatures(List<String> sectors, BigDecimal minRating, int minReviewCount, String ratingSource,
             String targetLang, int page, int size) {
         List<String> normalized = normalizeSectors(sectors);
-        String source = ratingSource == null || ratingSource.isBlank() ? "" : ratingSource.trim().toLowerCase();
+        String source = ratingSource == null || ratingSource.isBlank() ? "" : ratingSource.trim().toLowerCase(Locale.ROOT);
         String csv = String.join(",", normalized);
         long total = poiInfoRepository.countFeatures(csv, minRating, minReviewCount, source);
         List<String> ids = poiInfoRepository.findFeatureIds(csv, minRating, minReviewCount, source, size, (long) page * size);
@@ -173,7 +173,7 @@ public class PoiService {
         return new FeaturePage(items, total);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PoiExperiencesResponse getExperiences(String poiId, String targetLang) {
         String resolved = poiIdResolver.resolve(poiId);
         String lang = blankToDefault(targetLang);
@@ -277,9 +277,9 @@ public class PoiService {
         return out;
     }
 
-    /** lang của id cũ lấy từ map. Map trống lang thì vi. */
+    /** lang của id cũ lấy từ map. Map trống lang thì en. */
     private static String effectiveLang(SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow row, String requestLang) {
-        return row.fromLegacy() ? blankToDefault(row.legacyLang()) : requestLang;
+        return row.fromLegacy() ? blankToDefault(row.legacyLang()) : blankToDefault(requestLang);
     }
 
     private PoiPracticalInfoResponse buildPracticalInfo(
@@ -330,7 +330,7 @@ public class PoiService {
         );
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<PoiAmenityGroupResponse> getAmenities(String poiId, String targetLang) {
         String resolved = poiIdResolver.resolve(poiId);
         String lang = blankToDefault(targetLang);
@@ -379,7 +379,7 @@ public class PoiService {
             if (value == null) {
                 continue;
             }
-            String cleaned = value.trim().toLowerCase();
+            String cleaned = value.trim().toLowerCase(Locale.ROOT);
             if (cleaned.isEmpty()) {
                 continue;
             }
@@ -424,11 +424,9 @@ public class PoiService {
         }
         CompactPoiResponse.BusinessTags businessTags = null;
         if (poi.getBusinessSector() != null || poi.getBusinessCategory() != null) {
-            List<String> subcategories = SubcategoryTagsParser.parse(poi.getSubcategoryTags());
             businessTags = new CompactPoiResponse.BusinessTags(
                     poi.getBusinessSector(),
                     poi.getBusinessCategory(),
-                    subcategories.isEmpty() ? null : subcategories,
                     langFieldOf(targetLang, multiLangs, SrvPoiMultiLang::getBusinessSectorLabel),
                     langFieldOf(targetLang, multiLangs, SrvPoiMultiLang::getBusinessCategoryLabel));
         }
@@ -453,7 +451,6 @@ public class PoiService {
                     poi.getRatingCount(),
                     poi.getRatingOverall() == null ? null : poi.getRatingOverall().doubleValue()));
         }
-        List<String> tags = SubcategoryTagsParser.parse(poi.getSubcategoryTags());
         PoiFeatureResponse.Cover cover = resolvedCover == null
                 ? new PoiFeatureResponse.Cover(null, null)
                 : new PoiFeatureResponse.Cover(resolvedCover.id(), resolvedCover.fileKey());
@@ -466,7 +463,6 @@ public class PoiService {
                 new PoiFeatureResponse.BusinessTags(
                         poi.getBusinessSector(),
                         poi.getBusinessCategory(),
-                        tags.isEmpty() ? null : tags,
                         langFieldOf(lang, multiLangs, SrvPoiMultiLang::getBusinessSectorLabel),
                         langFieldOf(lang, multiLangs, SrvPoiMultiLang::getBusinessCategoryLabel)),
                 new PoiFeatureResponse.Status(poi.getOperatingStatus(), poi.getIsVerified(), poi.getIsRecommended(), poi.getIsBookable()),
@@ -482,7 +478,7 @@ public class PoiService {
     }
 
     private Map<String, Map<String, SrvPoiMultiLang>> loadLangs(List<String> poiIds, String lang) {
-        Set<String> langs = lang.equalsIgnoreCase(LanguageResolver.DEFAULT_LANG)
+        Set<String> langs = lang.equals(LanguageResolver.DEFAULT_LANG)
                 ? Set.of(LanguageResolver.DEFAULT_LANG)
                 : Set.of(lang, LanguageResolver.DEFAULT_LANG);
         return loadLangs(poiIds, langs);
@@ -518,7 +514,7 @@ public class PoiService {
 
     private static int amenityLangRank(String rowLang, String requestedLang) {
         if (rowLang == null) {
-            return 3;
+            return 2;
         }
         if (rowLang.equals(requestedLang)) {
             return 0;
@@ -526,10 +522,7 @@ public class PoiService {
         if (LanguageResolver.DEFAULT_LANG.equals(rowLang)) {
             return 1;
         }
-        if ("en".equals(rowLang)) {
-            return 2;
-        }
-        return 3;
+        return 2;
     }
 
     private static String firstNonBlankFrom(
@@ -585,7 +578,7 @@ public class PoiService {
     }
 
     private static String blankToDefault(String lang) {
-        return lang != null && !lang.isBlank() ? lang : LanguageResolver.DEFAULT_LANG;
+        return LanguageResolver.normalize(lang);
     }
 
     private static CompactPoiResponse.Destinations destinationsOf(SrvPoiInfo poi) {
