@@ -55,6 +55,18 @@ public class SrvPoiMediaGallery {
     @Column(name = "blob_url")
     private String blobUrl;
 
+    @Column(name = "cdn_url")
+    private String cdnUrl;
+
+    @Column(name = "file_id")
+    private String fileId;
+
+    @Column(name = "blur_hash")
+    private String blurHash;
+
+    @Column(name = "mime_type")
+    private String mimeType;
+
     @Column(name = "thumbnail_url")
     private String thumbnailUrl;
 

@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | POI nổi bật, phân trang. Vòng 1 lấy `apps.srv_poi_info.is_recommended` true. Vòng 2, khi vòng 1 chưa đủ trang, lấy `apps.srv_poi_info.rating_overall` và `apps.srv_poi_info.rating_count` đạt ngưỡng. Trong mỗi vòng, chọn luân phiên theo `business_sector_priority`. Ảnh bìa lấy từ `apps.srv_poi_info` khi `cover_blob_url` khác rỗng, ngược lại fallback sang `apps.srv_poi_media_gallery` (ảnh `is_cover = true`, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng, `display_order ASC NULLS LAST, media_id ASC`). |
+| Description | POI nổi bật, phân trang. Vòng 1 lấy `apps.srv_poi_info.is_recommended` true. Vòng 2, khi vòng 1 chưa đủ trang, lấy `apps.srv_poi_info.rating_overall` và `apps.srv_poi_info.rating_count` đạt ngưỡng. Trong mỗi vòng, chọn luân phiên theo `business_sector_priority`. Ảnh bìa lấy từ `apps.srv_poi_info` khi `cover_cdn_url` khác rỗng, ngược lại fallback sang `apps.srv_poi_media_gallery` (ảnh `is_cover = true`, `is_active` null/true, `deleted_at` null, `cdn_url` khác rỗng, `display_order ASC NULLS LAST, media_id ASC`). |
 | Method | GET |
 | Endpoint | /api/v1/pois/features |
 
@@ -39,7 +39,7 @@
 | 5 | data[].id | string | có | apps.srv_poi_info.poi_id | |
 | 6 | data[].name | string | có | apps.srv_poi_info.poi_name | |
 | 7 | data[].description | string | có | apps.srv_poi_multi_lang.description | |
-| 8 | data[].cover | object | có | apps.srv_poi_info.cover_id/cover_blob_url; fallback apps.srv_poi_media_gallery.media_id/blob_url | Luôn là object. Ưu tiên `srv_poi_info` khi `cover_blob_url` khác rỗng, ngược lại fallback gallery có `blob_url` khác rỗng. Không có nguồn nào hợp lệ thì `{id: null, file_key: null}`. |
+| 8 | data[].cover | object | có | apps.srv_poi_info.cover_file_id/cover_id/cover_cdn_url/cover_blur_hash/cover_width_px/cover_height_px/cover_mime_type; fallback apps.srv_poi_media_gallery.file_id/media_id/cdn_url/blur_hash/width_px/height_px/mime_type | Luôn là object. Ưu tiên `srv_poi_info` khi `cover_cdn_url` khác rỗng, ngược lại fallback gallery có `cdn_url` khác rỗng. Không có nguồn nào hợp lệ thì `{id: null, media_id: null, cdn_url: null, blur_hash: null, width_px: null, height_px: null, mime_type: null}`. |
 | 9 | data[].ratings | array | có | apps.srv_poi_info.rating_overall; apps.srv_poi_info.rating_count | Một phần tử khi một trong hai khác null, còn lại mảng rỗng. |
 | 10 | data[].business_tags | object | có | apps.srv_poi_info.business_sector/business_category/subcategory_tags; apps.srv_poi_multi_lang.business_sector_label/business_category_label | Mã trả nguyên cột; bổ sung `business_sector_label`, `business_category_label` theo `lang` rồi `vi` (thiếu thì null). |
 | 11 | data[].status | object | có | apps.srv_poi_info.operating_status; apps.srv_poi_info.is_verified; apps.srv_poi_info.is_recommended; apps.srv_poi_info.is_bookable | |
@@ -93,8 +93,13 @@ Lấy từ Dev ngày 2026-11-11. `size=1` để sample là đúng một response
       "name": "French Village Ba Na Hills Viewpoint",
       "description": "French Village Ba Na Hills Viewpoint là điểm ngắm cảnh lý tưởng với kiến trúc châu Âu cổ kính mang đến trải nghiệm như lạc bước giữa lòng nước Pháp trên đỉnh núi Bà Nà",
       "cover": {
-        "id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
-        "file_key": "partner_biz_service/2026/07/30/f4266e87-804a-43bd-8941-6eb6cb4aff9e_PsqwmsyU9R_38ada1a2-784c-49a0-b83f-0e8cc69f556f_datacollector_media_ChIJl-l3UgD3QTEREh-UpumcwQA_Ab43msK6J9g96mYK03fP.jpg"
+        "id": "650745105623310604",
+        "media_id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
+        "cdn_url": "https://cdn.example.com/pois/cover.jpg",
+        "blur_hash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+        "width_px": 1200,
+        "height_px": 800,
+        "mime_type": "image/jpeg"
       },
       "ratings": [],
       "business_tags": {

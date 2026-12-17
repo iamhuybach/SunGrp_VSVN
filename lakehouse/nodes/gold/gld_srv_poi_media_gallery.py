@@ -14,7 +14,7 @@ p_force = "false"
 p_history_limit = "1000"
 
 # %% cell id=srvgallerybuild
-OUT_COLS = ("media_id", "poi_id", "source_name", "photo_api_uri", "display_order", "width_px", "height_px",
+OUT_COLS = ("media_id", "poi_id", "source_name", "photo_api_uri", "display_order",
             "photographer", "blob_url", "thumbnail_url", "is_cover", "is_active")
 HAS_IMAGE = "coalesce(trim(blob_url), '') <> ''"
 ELIGIBLE = f"coalesce(is_active, true) AND {HAS_IMAGE}"

@@ -38,6 +38,33 @@
 --   Sau migration, apps.srv_poi_info.business_category còn nhãn cũ tới khi Copy Job ghi lại dòng đó (DEV không có cột mã để đổi tại chỗ).
 --   Chu kỳ Copy Job đầu phải ghi lại mọi dòng của ba bảng (full reload, hoặc upsert theo khoá sau khi bước chạy ép trên Fabric đã đổi row_hash và updated_at mọi dòng).
 --   Chỉ deploy API mới sau khi R11-D13 đối chiếu md5 (khoá, cột mã/nhãn, row_hash) giữa gold và apps đạt cho cả ba bảng; không đạt: full reload lại bảng lệch rồi đối chiếu lại, hoặc rollback từ bảng _bak_20261211 (GATE-003).
+-- DB đã có bảng trước 20261216-add-cdn-url-media-gallery:
+--   Các cột PG-only do service CDN bên ngoài ghi (Fabric Copy Job KHÔNG ghi đè):
+--     apps.srv_poi_info: cover_cdn_url, cover_file_id, cover_blur_hash, cover_width_px, cover_height_px, cover_mime_type.
+--     apps.srv_poi_media_gallery: width_px, height_px (ngừng xử lý trên Fabric từ slv_poi_media_info -> gld_srv_poi_media_gallery), cdn_url, file_id, blur_hash, mime_type.
+--   Migration tay trước khi bật Copy Job / deploy API mới (nên đặt lock_timeout ngắn; chạy từng cột IF NOT EXISTS):
+--     BEGIN;
+--     SET LOCAL lock_timeout = '5s';
+--     ALTER TABLE apps.srv_poi_info
+--       ADD COLUMN IF NOT EXISTS cover_cdn_url text,
+--       ADD COLUMN IF NOT EXISTS cover_file_id text,
+--       ADD COLUMN IF NOT EXISTS cover_blur_hash text,
+--       ADD COLUMN IF NOT EXISTS cover_width_px integer,
+--       ADD COLUMN IF NOT EXISTS cover_height_px integer,
+--       ADD COLUMN IF NOT EXISTS cover_mime_type text;
+--     ALTER TABLE apps.srv_poi_media_gallery
+--       ADD COLUMN IF NOT EXISTS width_px integer,
+--       ADD COLUMN IF NOT EXISTS height_px integer,
+--       ADD COLUMN IF NOT EXISTS cdn_url text,
+--       ADD COLUMN IF NOT EXISTS file_id text,
+--       ADD COLUMN IF NOT EXISTS blur_hash text,
+--       ADD COLUMN IF NOT EXISTS mime_type text;
+--     -- Nếu file_id hoặc cover_file_id đã tồn tại kiểu bigint (như DEV/UAT), đổi kiểu không mất dữ liệu:
+--     -- ALTER TABLE apps.srv_poi_media_gallery ALTER COLUMN file_id TYPE text USING file_id::text;
+--     -- ALTER TABLE apps.srv_poi_info ALTER COLUMN cover_file_id TYPE text USING cover_file_id::text;
+--     COMMIT;
+--   Quy tắc Copy Job bắt buộc (D-05): chạy ở chế độ upsert theo khóa chính, map tường minh theo tên cột, và LOẠI TRỪ toàn bộ 12 cột PG-only trên (đặc biệt loại bỏ width_px, height_px của srv_poi_media_gallery khỏi source mapping vì bảng Delta vật lý trên Fabric vẫn còn 2 cột này). Thứ tự vật lý sau ADD COLUMN khác CREATE TABLE dưới đây.
+--   Đồng bộ two-writer & chống stale CDN (STATE-001/SECRISK-001): trước khi bật Copy Job và uploader trên môi trường chạy, cài trigger BEFORE UPDATE (`trg_srv_poi_info_invalidate_cdn`, `trg_srv_poi_media_gallery_invalidate_cdn`) theo `runtime-runbook.md` để tự xóa 6 cột CDN về NULL khi `cover_blob_url`/`cover_id` hoặc `blob_url` đổi/về NULL, và uploader ghi theo điều kiện CAS (`cover_blob_url IS NOT DISTINCT FROM $expected` / `blob_url IS NOT DISTINCT FROM $expected`).
 
 BEGIN;
 
@@ -74,6 +101,12 @@ CREATE TABLE apps.srv_poi_info (
     review_count integer,
     cover_id text,
     cover_blob_url text,
+    cover_cdn_url text,
+    cover_file_id text,
+    cover_blur_hash text,
+    cover_width_px integer,
+    cover_height_px integer,
+    cover_mime_type text,
     row_hash text,
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
@@ -130,6 +163,10 @@ CREATE TABLE apps.srv_poi_media_gallery (
     height_px integer,
     photographer text,
     blob_url text,
+    cdn_url text,
+    file_id text,
+    blur_hash text,
+    mime_type text,
     thumbnail_url text,
     is_cover boolean,
     is_active boolean,

@@ -42,7 +42,7 @@
 | `time_to_spend` | Thời gian tham quan |
 | `cost` | Chi phí |
 | `best_time` | Thời điểm nên đến |
-| `cover` | Ảnh bìa từ `apps.srv_poi_media_gallery` (`is_cover = true`, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng, `display_order ASC NULLS LAST, media_id ASC`) |
+| `cover` | Ưu tiên `apps.srv_poi_info.cover_cdn_url` khác rỗng, ngược lại fallback `apps.srv_poi_media_gallery` (`is_cover = true`, `is_active` null/true, `deleted_at` null, `cdn_url` khác rỗng, `display_order ASC NULLS LAST, media_id ASC`) |
 | `ratings` | Nguồn điểm, số lượt, điểm trung bình |
 | `business_tags` | `business_sector`, `business_category`, `business_sector_label`, `business_category_label` (nhãn từ `srv_poi_multi_lang` theo ngôn ngữ hiệu lực rồi `vi`) |
 | `status` | Trạng thái vận hành và các cờ |
@@ -154,8 +154,13 @@ Task `20261201-practical-info-echo-input-id` thêm `poi_id` bằng đúng giá t
       "cost": null,
       "best_time": null,
       "cover": {
-        "id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
-        "file_key": "partner_biz_service/2026/07/30/f4266e87-804a-43bd-8941-6eb6cb4aff9e_PsqwmsyU9R_38ada1a2-784c-49a0-b83f-0e8cc69f556f_datacollector_media_ChIJl-l3UgD3QTEREh-UpumcwQA_Ab43msK6J9g96mYK03fP.jpg"
+        "id": "650745105623310604",
+        "media_id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
+        "cdn_url": "https://cdn.example.com/pois/cover.jpg",
+        "blur_hash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+        "width_px": 1200,
+        "height_px": 800,
+        "mime_type": "image/jpeg"
       },
       "ratings": {
         "source": "partner",

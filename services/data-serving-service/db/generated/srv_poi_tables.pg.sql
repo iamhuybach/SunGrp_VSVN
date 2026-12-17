@@ -53,6 +53,12 @@ CREATE TABLE apps.srv_poi_info (
     review_count integer,
     cover_id text,
     cover_blob_url text,
+    cover_cdn_url text,
+    cover_file_id text,
+    cover_blur_hash text,
+    cover_width_px integer,
+    cover_height_px integer,
+    cover_mime_type text,
     row_hash text,
     created_at timestamp without time zone,
     updated_at timestamp without time zone,
@@ -71,6 +77,10 @@ CREATE TABLE apps.srv_poi_media_gallery (
     height_px integer,
     photographer text,
     blob_url text,
+    cdn_url text,
+    file_id text,
+    blur_hash text,
+    mime_type text,
     thumbnail_url text,
     is_cover boolean,
     is_active boolean,
@@ -84,6 +94,9 @@ CREATE TABLE apps.srv_poi_media_gallery (
 
 CREATE INDEX idx_srv_poi_media_gallery_poi_cover ON apps.srv_poi_media_gallery (poi_id, is_cover, display_order, media_id)
     WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_srv_poi_media_gallery_poi_cdn_active ON apps.srv_poi_media_gallery (poi_id, display_order, media_id)
+    WHERE deleted_at IS NULL AND (is_active IS NULL OR is_active = true) AND cdn_url IS NOT NULL;
 
 CREATE TABLE apps.srv_poi_amenity (
     poi_id text NOT NULL,

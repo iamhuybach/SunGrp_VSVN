@@ -4,7 +4,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Description | Truy vấn POI rút gọn theo danh sách `poi_id`. Thứ tự `apps.srv_poi_info.created_at` giảm dần, rồi `apps.srv_poi_info.poi_id` tăng dần. Chỉ dòng `apps.srv_poi_info.deleted_at` null. Ảnh bìa lấy từ `apps.srv_poi_info` khi `cover_blob_url` khác rỗng, ngược lại fallback sang `apps.srv_poi_media_gallery` (chỉ ảnh `is_cover = true`, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng; ưu tiên `display_order ASC NULLS LAST, media_id ASC`). |
+| Description | Truy vấn POI rút gọn theo danh sách `poi_id`. Thứ tự `apps.srv_poi_info.created_at` giảm dần, rồi `apps.srv_poi_info.poi_id` tăng dần. Chỉ dòng `apps.srv_poi_info.deleted_at` null. Ảnh bìa lấy từ `apps.srv_poi_info` khi `cover_cdn_url` khác rỗng, ngược lại fallback sang `apps.srv_poi_media_gallery` (chỉ ảnh `is_cover = true`, `is_active` null/true, `deleted_at` null, `cdn_url` khác rỗng; ưu tiên `display_order ASC NULLS LAST, media_id ASC`). |
 | Method | POST |
 | Endpoint | /api/v1/pois/compact |
 
@@ -41,9 +41,14 @@
 | 5 | data[].id | string | có | apps.srv_poi_info.poi_id | |
 | 6 | data[].name | string | có | apps.srv_poi_info.poi_name | |
 | 7 | data[].description | string | có | apps.srv_poi_multi_lang.description | Chuỗi không rỗng đầu tiên theo ngôn ngữ đã resolve rồi `vi`. Không có thì null. |
-| 8 | data[].cover | object | có | apps.srv_poi_info.cover_id/cover_blob_url; fallback apps.srv_poi_media_gallery.media_id/blob_url | Ưu tiên `srv_poi_info` khi `cover_blob_url` khác rỗng (không xét `cover_id`), ngược lại lấy từ gallery có `blob_url` khác rỗng. Không có nguồn nào hợp lệ thì null. Không trộn `id` và `file_key` giữa hai bảng. |
-| 9 | data[].cover.id | string | có | apps.srv_poi_info.cover_id hoặc apps.srv_poi_media_gallery.media_id | |
-| 10 | data[].cover.file_key | string | có | apps.srv_poi_info.cover_blob_url hoặc apps.srv_poi_media_gallery.blob_url | Luôn khác rỗng khi `cover` khác null. |
+| 8 | data[].cover | object | có | apps.srv_poi_info.cover_file_id/cover_id/cover_cdn_url/cover_blur_hash/cover_width_px/cover_height_px/cover_mime_type; fallback apps.srv_poi_media_gallery.file_id/media_id/cdn_url/blur_hash/width_px/height_px/mime_type | Ưu tiên `srv_poi_info` khi `cover_cdn_url` khác rỗng (không xét `cover_id`/`cover_blob_url`), ngược lại lấy từ gallery có `cdn_url` khác rỗng. Không có nguồn nào hợp lệ thì null. Không trộn field giữa hai bảng. |
+| 9 | data[].cover.id | string | có | apps.srv_poi_info.cover_file_id hoặc apps.srv_poi_media_gallery.file_id | Có thể null nếu chưa có `file_id`. |
+| 10 | data[].cover.media_id | string | có | apps.srv_poi_info.cover_id hoặc apps.srv_poi_media_gallery.media_id | |
+| 10a | data[].cover.cdn_url | string | có | apps.srv_poi_info.cover_cdn_url hoặc apps.srv_poi_media_gallery.cdn_url | Luôn khác rỗng khi `cover` khác null. |
+| 10b | data[].cover.blur_hash | string | có | apps.srv_poi_info.cover_blur_hash hoặc apps.srv_poi_media_gallery.blur_hash | Có thể null. |
+| 10c | data[].cover.width_px | integer | có | apps.srv_poi_info.cover_width_px hoặc apps.srv_poi_media_gallery.width_px | Có thể null. |
+| 10d | data[].cover.height_px | integer | có | apps.srv_poi_info.cover_height_px hoặc apps.srv_poi_media_gallery.height_px | Có thể null. |
+| 10e | data[].cover.mime_type | string | có | apps.srv_poi_info.cover_mime_type hoặc apps.srv_poi_media_gallery.mime_type | Có thể null. |
 | 11 | data[].rating | object | có | apps.srv_poi_info.rating_overall; apps.srv_poi_info.rating_count | Null khi cả hai null. |
 | 12 | data[].rating.ratings_avg_score | number | có | apps.srv_poi_info.rating_overall | |
 | 13 | data[].rating.ratings_count | integer | có | apps.srv_poi_info.rating_count | |
@@ -97,8 +102,13 @@ Lấy từ Dev ngày 2026-11-11.
       "name": "French Village Ba Na Hills Viewpoint",
       "description": "French Village Ba Na Hills Viewpoint là điểm ngắm cảnh lý tưởng với kiến trúc châu Âu cổ kính mang đến trải nghiệm như lạc bước giữa lòng nước Pháp trên đỉnh núi Bà Nà",
       "cover": {
-        "id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
-        "file_key": "partner_biz_service/2026/07/30/f4266e87-804a-43bd-8941-6eb6cb4aff9e_PsqwmsyU9R_38ada1a2-784c-49a0-b83f-0e8cc69f556f_datacollector_media_ChIJl-l3UgD3QTEREh-UpumcwQA_Ab43msK6J9g96mYK03fP.jpg"
+        "id": "650745105623310604",
+        "media_id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
+        "cdn_url": "https://cdn.example.com/pois/cover.jpg",
+        "blur_hash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+        "width_px": 1200,
+        "height_px": 800,
+        "mime_type": "image/jpeg"
       },
       "rating": null,
       "business_tags": {

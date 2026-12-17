@@ -235,6 +235,24 @@ postgres_serving:
   - name: cover_blob_url
     pg_type: text
     nullable: true
+  - name: cover_cdn_url
+    pg_type: text
+    nullable: true
+  - name: cover_file_id
+    pg_type: text
+    nullable: true
+  - name: cover_blur_hash
+    pg_type: text
+    nullable: true
+  - name: cover_width_px
+    pg_type: integer
+    nullable: true
+  - name: cover_height_px
+    pg_type: integer
+    nullable: true
+  - name: cover_mime_type
+    pg_type: text
+    nullable: true
   - name: row_hash
     pg_type: text
     nullable: true

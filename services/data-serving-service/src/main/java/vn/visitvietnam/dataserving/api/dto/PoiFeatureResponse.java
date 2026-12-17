@@ -23,11 +23,26 @@ public record PoiFeatureResponse(
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Cover(
             @JsonProperty("id")
-            @Schema(description = "apps.srv_poi_info.cover_id khi cover_blob_url khác rỗng, ngược lại apps.srv_poi_media_gallery.media_id")
+            @Schema(description = "apps.srv_poi_info.cover_file_id khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.file_id")
             String id,
-            @JsonProperty("file_key")
-            @Schema(description = "apps.srv_poi_info.cover_blob_url khi khác rỗng, ngược lại apps.srv_poi_media_gallery.blob_url")
-            String fileKey
+            @JsonProperty("media_id")
+            @Schema(description = "apps.srv_poi_info.cover_id khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.media_id")
+            String mediaId,
+            @JsonProperty("cdn_url")
+            @Schema(description = "apps.srv_poi_info.cover_cdn_url khi khác rỗng, ngược lại apps.srv_poi_media_gallery.cdn_url")
+            String cdnUrl,
+            @JsonProperty("blur_hash")
+            @Schema(description = "apps.srv_poi_info.cover_blur_hash khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.blur_hash")
+            String blurHash,
+            @JsonProperty("width_px")
+            @Schema(description = "apps.srv_poi_info.cover_width_px khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.width_px")
+            Integer widthPx,
+            @JsonProperty("height_px")
+            @Schema(description = "apps.srv_poi_info.cover_height_px khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.height_px")
+            Integer heightPx,
+            @JsonProperty("mime_type")
+            @Schema(description = "apps.srv_poi_info.cover_mime_type khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.mime_type")
+            String mimeType
     ) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)

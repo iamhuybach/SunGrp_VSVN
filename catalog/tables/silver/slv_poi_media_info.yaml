@@ -24,12 +24,6 @@ columns:
 - name: display_order
   spark_type: INT
   nullable: true
-- name: width_px
-  spark_type: INT
-  nullable: true
-- name: height_px
-  spark_type: INT
-  nullable: true
 - name: photographer
   spark_type: STRING
   nullable: true

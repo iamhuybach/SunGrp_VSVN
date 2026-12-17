@@ -33,7 +33,7 @@ Total catalog tables: **30**
 | `lh_vv_silver.dbo.slv_enr_poi_info_multi_lang` | 18 | - | - |
 | `lh_vv_silver.dbo.slv_enr_poi_destination` | 32 | - | - |
 | `lh_vv_silver.dbo.slv_enr_poi_review_multi_lang` | 7 | - | - |
-| `lh_vv_silver.dbo.slv_poi_media_info` | 16 | - | - |
+| `lh_vv_silver.dbo.slv_poi_media_info` | 14 | - | - |
 | `lh_vv_silver.dbo.slv_poi_entity_non_enrich` | 28 | - | - |
 | `lh_vv_silver.dbo.slv_pm_amenity` | 17 | - | - |
 | `lh_vv_silver.dbo.slv_pm_amenity_map_source` | 12 | - | - |
@@ -48,7 +48,7 @@ Total catalog tables: **30**
 | `lh_vv_gold.enr.gld_enr_poi_review` | 11 | - | - |
 | `lh_vv_gold.dbo.gld_srv_poi_multi_lang` | 19 | `apps.srv_poi_multi_lang` | - |
 | `lh_vv_gold.dbo.gld_srv_poi_info` | 41 | `apps.srv_poi_info` | - |
-| `lh_vv_gold.dbo.gld_srv_poi_media_gallery` | 17 | `apps.srv_poi_media_gallery` | `idx_srv_poi_media_gallery_poi_cover` |
+| `lh_vv_gold.dbo.gld_srv_poi_media_gallery` | 15 | `apps.srv_poi_media_gallery` | `idx_srv_poi_media_gallery_poi_cover`, `idx_srv_poi_media_gallery_poi_cdn_active` |
 | `lh_vv_gold.dbo.gld_srv_poi_amenity` | 14 | `apps.srv_poi_amenity` | - |
 | `lh_vv_gold.dbo.gld_srv_poi_review` | 15 | `apps.srv_poi_review` | `idx_srv_poi_review_poi_id` |
 | `lh_vv_gold.dbo.gld_srv_product_offer` | 31 | - | - |

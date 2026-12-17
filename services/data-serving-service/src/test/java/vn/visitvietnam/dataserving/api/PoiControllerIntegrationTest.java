@@ -78,7 +78,14 @@ class PoiControllerIntegrationTest {
                 "poi_01",
                 "Hồ Hoàn Kiếm",
                 "Trái tim thủ đô",
-                new CompactPoiResponse.Cover("med_01", "https://cdn.example.com/cover.jpg"),
+                new CompactPoiResponse.Cover(
+                        "650745105623310604",
+                        "med_01",
+                        "https://cdn.example.com/cover.jpg",
+                        "L6PZfSi_.AyE_3t7t7R**0o#DgR4",
+                        1200,
+                        800,
+                        "image/jpeg"),
                 new CompactPoiResponse.Rating(4.9, 5000),
                 new CompactPoiResponse.BusinessTags("ATTRACTION", "landmark", "Tham quan", "Di tích"),
                 new CompactPoiResponse.Address("Hoàn Kiếm, Hà Nội", "Đinh Tiên Hoàng", null, "Hoàn Kiếm", "Hà Nội", "VN"),
@@ -99,8 +106,15 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Compact POIs retrieved successfully"))
                 .andExpect(jsonPath("$.data[0].id").value("poi_01"))
                 .andExpect(jsonPath("$.data[0].name").value("Hồ Hoàn Kiếm"))
-                .andExpect(jsonPath("$.data[0].cover.id").value("med_01"))
-                .andExpect(jsonPath("$.data[0].cover.file_key").value("https://cdn.example.com/cover.jpg"))
+                .andExpect(jsonPath("$.data[0].cover.id").value("650745105623310604"))
+                .andExpect(jsonPath("$.data[0].cover.media_id").value("med_01"))
+                .andExpect(jsonPath("$.data[0].cover.cdn_url").value("https://cdn.example.com/cover.jpg"))
+                .andExpect(jsonPath("$.data[0].cover.blur_hash").value("L6PZfSi_.AyE_3t7t7R**0o#DgR4"))
+                .andExpect(jsonPath("$.data[0].cover.width_px").value(1200))
+                .andExpect(jsonPath("$.data[0].cover.height_px").value(800))
+                .andExpect(jsonPath("$.data[0].cover.mime_type").value("image/jpeg"))
+                .andExpect(jsonPath("$.data[0].cover.file_key").doesNotExist())
+                .andExpect(jsonPath("$.data[0].cover.blob_url").doesNotExist())
                 .andExpect(jsonPath("$.data[0].business_tags.business_sector").value("ATTRACTION"))
                 .andExpect(jsonPath("$.data[0].business_tags.business_sector_label").value("Tham quan"))
                 .andExpect(jsonPath("$.data[0].business_tags.business_category_label").value("Di tích"))
@@ -185,8 +199,13 @@ class PoiControllerIntegrationTest {
     @DisplayName("GET /api/v1/pois/{poi_id}/gallery trả về 200 OK với đầy đủ trường metadata và blur_hash null")
     void shouldReturnGallerySuccessfully() throws Exception {
         PoiGalleryItemResponse item = new PoiGalleryItemResponse(
+                "650745105623310604",
                 "med_01",
                 "https://cdn.example.com/img1.webp",
+                null,
+                1024,
+                768,
+                "image/webp",
                 1
         );
 
@@ -199,9 +218,16 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("POI gallery retrieved successfully"))
                 .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].id").value("med_01"))
-                .andExpect(jsonPath("$.data[0].file_key").value("https://cdn.example.com/img1.webp"))
+                .andExpect(jsonPath("$.data[0].id").value("650745105623310604"))
+                .andExpect(jsonPath("$.data[0].media_id").value("med_01"))
+                .andExpect(jsonPath("$.data[0].cdn_url").value("https://cdn.example.com/img1.webp"))
+                .andExpect(jsonPath("$.data[0].blur_hash").value(nullValue()))
+                .andExpect(jsonPath("$.data[0].width_px").value(1024))
+                .andExpect(jsonPath("$.data[0].height_px").value(768))
+                .andExpect(jsonPath("$.data[0].mime_type").value("image/webp"))
                 .andExpect(jsonPath("$.data[0].display_order").value(1))
+                .andExpect(jsonPath("$.data[0].file_key").doesNotExist())
+                .andExpect(jsonPath("$.data[0].blob_url").doesNotExist())
                 .andExpect(jsonPath("$.meta.pagination.total_items").value(1))
                 .andExpect(jsonPath("$.meta.trace_id").isNotEmpty())
                 .andExpect(jsonPath("$.meta.timestamp").isNotEmpty())
@@ -333,7 +359,7 @@ class PoiControllerIntegrationTest {
                 "poi_01",
                 "Hồ Hoàn Kiếm",
                 "Capital heart",
-                new PoiFeatureResponse.Cover("med_01", "https://cdn.example.com/cover.jpg"),
+                new PoiFeatureResponse.Cover("650745105623310604", "med_01", "https://cdn.example.com/cover.jpg", null, 1200, 800, "image/jpeg"),
                 List.of(new PoiFeatureResponse.Rating("google", 120, 4.8)),
                 new PoiFeatureResponse.BusinessTags("attraction", "landmark", "Attraction", "Landmark"),
                 new PoiFeatureResponse.Status("OPERATIONAL", true, true, false),
