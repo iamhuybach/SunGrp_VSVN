@@ -48,12 +48,32 @@ public record CompactPoiResponse(
     @Schema(description = "Ảnh đại diện (Cover) của POI")
     public record Cover(
             @JsonProperty("id")
-            @Schema(description = "apps.srv_poi_info.cover_id khi cover_blob_url khác rỗng, ngược lại apps.srv_poi_media_gallery.media_id", example = "med_01jk9a7b")
+            @Schema(description = "apps.srv_poi_info.cover_file_id khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.file_id", example = "650745105623310604")
             String id,
 
-            @JsonProperty("file_key")
-            @Schema(description = "apps.srv_poi_info.cover_blob_url khi khác rỗng, ngược lại apps.srv_poi_media_gallery.blob_url", example = "pois/mau/cover.jpg")
-            String fileKey
+            @JsonProperty("media_id")
+            @Schema(description = "apps.srv_poi_info.cover_id khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.media_id", example = "med_01jk9a7b")
+            String mediaId,
+
+            @JsonProperty("cdn_url")
+            @Schema(description = "apps.srv_poi_info.cover_cdn_url khi khác rỗng, ngược lại apps.srv_poi_media_gallery.cdn_url", example = "https://cdn.example.com/pois/mau/cover.jpg")
+            String cdnUrl,
+
+            @JsonProperty("blur_hash")
+            @Schema(description = "apps.srv_poi_info.cover_blur_hash khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.blur_hash", example = "LEHV6nWB2yk8pyo0adR*.7kCMdnj")
+            String blurHash,
+
+            @JsonProperty("width_px")
+            @Schema(description = "apps.srv_poi_info.cover_width_px khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.width_px", example = "1200")
+            Integer widthPx,
+
+            @JsonProperty("height_px")
+            @Schema(description = "apps.srv_poi_info.cover_height_px khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.height_px", example = "800")
+            Integer heightPx,
+
+            @JsonProperty("mime_type")
+            @Schema(description = "apps.srv_poi_info.cover_mime_type khi cover_cdn_url khác rỗng, ngược lại apps.srv_poi_media_gallery.mime_type", example = "image/jpeg")
+            String mimeType
     ) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -97,10 +117,6 @@ public record CompactPoiResponse(
             @Schema(description = "Mã phân loại chi tiết", example = "attraction")
             String businessCategory,
 
-            @JsonProperty("subcategory_tags")
-            @Schema(description = "Danh sách thẻ phân loại chi tiết")
-            List<String> subcategoryTags,
-
             @JsonProperty("business_sector_label")
             @Schema(description = "Nhãn ngành chính theo ngôn ngữ yêu cầu từ apps.srv_poi_multi_lang.business_sector_label", example = "Tham quan & hoạt động")
             String businessSectorLabel,
@@ -110,7 +126,6 @@ public record CompactPoiResponse(
             String businessCategoryLabel
     ) {
         public String primaryCategory() { return businessCategory != null ? businessCategory : businessSector; }
-        public List<String> subcategories() { return subcategoryTags; }
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)

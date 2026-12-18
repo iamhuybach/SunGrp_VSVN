@@ -38,10 +38,19 @@ class LanguageResolverTest {
     }
 
     @Test
-    @DisplayName("Fallback về vi khi tất cả đều rỗng hoặc null")
-    void shouldFallbackToVi() {
-        assertThat(resolver.resolveLanguage(null, null)).isEqualTo("vi");
-        assertThat(resolver.resolveLanguage("", "")).isEqualTo("vi");
-        assertThat(resolver.resolveLanguage("   ", "   ")).isEqualTo("vi");
+    @DisplayName("Fallback về en khi tất cả đều rỗng hoặc null")
+    void shouldFallbackToEn() {
+        assertThat(resolver.resolveLanguage(null, null)).isEqualTo("en");
+        assertThat(resolver.resolveLanguage("", "")).isEqualTo("en");
+        assertThat(resolver.resolveLanguage("   ", "   ")).isEqualTo("en");
+    }
+
+    @Test
+    @DisplayName("Fallback về en an toàn khi lang chỉ gồm ký tự phân tách")
+    void shouldFallbackToEnOnDelimiterOnlyInput() {
+        assertThat(resolver.resolveLanguage("-", null)).isEqualTo("en");
+        assertThat(resolver.resolveLanguage("_", null)).isEqualTo("en");
+        assertThat(resolver.resolveLanguage(null, ";")).isEqualTo("en");
+        assertThat(resolver.resolveLanguage("-_-", ";;;")).isEqualTo("en");
     }
 }

@@ -24,12 +24,6 @@ columns:
 - name: display_order
   spark_type: INT
   nullable: true
-- name: width_px
-  spark_type: INT
-  nullable: true
-- name: height_px
-  spark_type: INT
-  nullable: true
 - name: photographer
   spark_type: STRING
   nullable: true
@@ -95,6 +89,18 @@ postgres_serving:
   - name: blob_url
     pg_type: text
     nullable: true
+  - name: cdn_url
+    pg_type: text
+    nullable: true
+  - name: file_id
+    pg_type: text
+    nullable: true
+  - name: blur_hash
+    pg_type: text
+    nullable: true
+  - name: mime_type
+    pg_type: text
+    nullable: true
   - name: thumbnail_url
     pg_type: text
     nullable: true
@@ -127,3 +133,9 @@ postgres_serving:
     - display_order
     - media_id
     where: deleted_at IS NULL
+  - name: idx_srv_poi_media_gallery_poi_cdn_active
+    columns:
+    - poi_id
+    - display_order
+    - media_id
+    where: deleted_at IS NULL AND (is_active IS NULL OR is_active = true) AND cdn_url IS NOT NULL

@@ -38,7 +38,7 @@
 | 8 | data.time_to_spend | object | có | apps.srv_poi_multi_lang.time_to_spend | Một key text thành `{label, value}`. Đúng hai key `text` và `label`, cả hai là text, thành `{label, value=text}`. Shape khác thì null. |
 | 9 | data.cost | object | có | apps.srv_poi_multi_lang.cost | Cùng quy tắc `time_to_spend`. |
 | 10 | data.best_time | object | có | apps.srv_poi_multi_lang.best_time | Cùng quy tắc `time_to_spend`. |
-| 11 | data.cover | object | có | apps.srv_poi_media_gallery.media_id; apps.srv_poi_media_gallery.blob_url | Ảnh `is_cover` true, `is_active` null/true, `deleted_at` null, `blob_url` khác rỗng; chọn dòng đầu theo `display_order ASC NULLS LAST, media_id ASC`. Không có thì null. |
+| 11 | data.cover | object | có | apps.srv_poi_info.cover_file_id/cover_id/cover_cdn_url/cover_blur_hash/cover_width_px/cover_height_px/cover_mime_type; fallback apps.srv_poi_media_gallery.file_id/media_id/cdn_url/blur_hash/width_px/height_px/mime_type | Ưu tiên `srv_poi_info` khi `cover_cdn_url` khác rỗng, ngược lại fallback gallery (`is_cover` true, `is_active` null/true, `deleted_at` null, `cdn_url` khác rỗng; `display_order ASC NULLS LAST, media_id ASC`). Không có thì null. |
 | 12 | data.ratings | object | có | apps.srv_poi_info.source_name; apps.srv_poi_info.rating_overall; apps.srv_poi_info.rating_count | Luôn là object. |
 | 13 | data.business_tags | object | có | apps.srv_poi_info.business_sector/business_category; apps.srv_poi_multi_lang.business_sector_label/business_category_label | Mã trả nguyên cột; bổ sung `business_sector_label`, `business_category_label` theo ngôn ngữ hiệu lực rồi `vi` (thiếu thì null). |
 | 14 | data.status | object | có | apps.srv_poi_info.operating_status; apps.srv_poi_info.is_verified; apps.srv_poi_info.is_recommended; apps.srv_poi_info.is_bookable | |
@@ -92,8 +92,13 @@ Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev v�
     "cost": null,
     "best_time": null,
     "cover": {
-      "id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
-      "file_key": "partner_biz_service/2026/07/30/f4266e87-804a-43bd-8941-6eb6cb4aff9e_PsqwmsyU9R_38ada1a2-784c-49a0-b83f-0e8cc69f556f_datacollector_media_ChIJl-l3UgD3QTEREh-UpumcwQA_Ab43msK6J9g96mYK03fP.jpg"
+      "id": "650745105623310604",
+      "media_id": "743d1739d195cf9a6bb428dd1c411a3cac900b958bed055bdc713f8dfe2c990e",
+      "cdn_url": "https://cdn.example.com/pois/cover.jpg",
+      "blur_hash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+      "width_px": 1200,
+      "height_px": 800,
+      "mime_type": "image/jpeg"
     },
     "ratings": {
       "source": "partner",

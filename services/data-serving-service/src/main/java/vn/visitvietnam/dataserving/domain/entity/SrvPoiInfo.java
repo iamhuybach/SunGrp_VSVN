@@ -122,6 +122,24 @@ public class SrvPoiInfo {
     @Column(name = "cover_blob_url")
     private String coverBlobUrl;
 
+    @Column(name = "cover_cdn_url")
+    private String coverCdnUrl;
+
+    @Column(name = "cover_file_id")
+    private String coverFileId;
+
+    @Column(name = "cover_blur_hash")
+    private String coverBlurHash;
+
+    @Column(name = "cover_width_px")
+    private Integer coverWidthPx;
+
+    @Column(name = "cover_height_px")
+    private Integer coverHeightPx;
+
+    @Column(name = "cover_mime_type")
+    private String coverMimeType;
+
     @Column(name = "row_hash")
     private String rowHash;
 

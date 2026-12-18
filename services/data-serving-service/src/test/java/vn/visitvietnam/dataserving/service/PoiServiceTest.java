@@ -145,7 +145,13 @@ class PoiServiceTest {
                 .ratingCount(1500)
                 .reviewCount(450)
                 .coverId("med_01")
-                .coverBlobUrl("https://cdn.example.com/cover.webp")
+                .coverBlobUrl("pois/raw/cover.jpg")
+                .coverFileId("650745105623310604")
+                .coverCdnUrl("https://cdn.example.com/cover.webp")
+                .coverBlurHash("LEHV6nWB2yk8pyo0adR*.7kCMdnj")
+                .coverWidthPx(1200)
+                .coverHeightPx(800)
+                .coverMimeType("image/webp")
                 .isVerified(true)
                 .isRecommended(true)
                 .isBookable(false)
@@ -161,7 +167,7 @@ class PoiServiceTest {
                 .description("Historical theater")
                 .build();
 
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en", "vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
                 .thenReturn(List.of(enLang));
 
         List<CompactPoiResponse> response = poiService.getCompactPois(List.of("poi_01"), "en");
@@ -171,13 +177,23 @@ class PoiServiceTest {
         assertThat(item.id()).isEqualTo("poi_01");
         assertThat(item.name()).isEqualTo("Nhà hát Lớn");
         assertThat(item.description()).isEqualTo("Historical theater");
-        assertThat(item.cover().id()).isEqualTo("med_01");
-        assertThat(item.cover().fileKey()).isEqualTo("https://cdn.example.com/cover.webp");
+        assertThat(item.cover().id()).isEqualTo("650745105623310604");
+        assertThat(item.cover().mediaId()).isEqualTo("med_01");
+        assertThat(item.cover().cdnUrl()).isEqualTo("https://cdn.example.com/cover.webp");
+        assertThat(item.cover().blurHash()).isEqualTo("LEHV6nWB2yk8pyo0adR*.7kCMdnj");
+        assertThat(item.cover().widthPx()).isEqualTo(1200);
+        assertThat(item.cover().heightPx()).isEqualTo(800);
+        assertThat(item.cover().mimeType()).isEqualTo("image/webp");
         assertThat(item.businessTags().businessSector()).isEqualTo("ATTRACTION");
-        assertThat(item.businessTags().subcategories()).containsExactly("architecture", "culture");
         assertThat(item.rating().overall()).isEqualTo(4.80);
         assertThat(item.destinations().id()).containsExactly("dest_01");
         assertThat(item.destinations().name()).containsExactly("Ha Noi");
+        try {
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(item))
+                    .doesNotContain("subcategory_tags");
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -189,7 +205,7 @@ class PoiServiceTest {
                 .build();
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(poi));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_null")), eq(Set.of("vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_null")), eq(Set.of("vi", "en"))))
                 .thenReturn(Collections.emptyList());
 
         CompactPoiResponse item = poiService.getCompactPois(List.of("poi_null"), "vi").getFirst();
@@ -201,20 +217,20 @@ class PoiServiceTest {
     }
 
     @Test
-    @DisplayName("API 1: Lấy danh sách Compact POI với lang=vi không bị duplicate element")
-    void shouldReturnCompactPoisWithViLang() {
+    @DisplayName("API 1: Lấy danh sách Compact POI với lang=en mặc định không bị duplicate element")
+    void shouldReturnCompactPoisWithDefaultEnLang() {
         SrvPoiInfo poi = SrvPoiInfo.builder()
-                .poiId("poi_vi")
+                .poiId("poi_en")
                 .poiName("Chùa Một Cột")
                 .businessSector("ATTRACTION")
                 .build();
 
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class)))
                 .thenReturn(List.of(poi));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_vi")), eq(Set.of("vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_en")), eq(Set.of("en"))))
                 .thenReturn(Collections.emptyList());
 
-        List<CompactPoiResponse> response = poiService.getCompactPois(List.of("poi_vi"), "vi");
+        List<CompactPoiResponse> response = poiService.getCompactPois(List.of("poi_en"), "en");
 
         assertThat(response).hasSize(1);
         assertThat(response.getFirst().name()).isEqualTo("Chùa Một Cột");
@@ -233,12 +249,18 @@ class PoiServiceTest {
     // ── API 3: Gallery Tests ─────────────────────────────────────────────────
 
     @Test
-    @DisplayName("API 3: Lấy thư viện ảnh gallery thành công theo thứ tự sắp xếp và fallback photoApiUri")
+    @DisplayName("API 3: Lấy thư viện ảnh gallery thành công theo thứ tự sắp xếp với CDN metadata")
     void shouldReturnGallerySuccessfully() {
         SrvPoiMediaGallery m1 = SrvPoiMediaGallery.builder()
                 .mediaId("med_01")
                 .poiId("poi_01")
-                .blobUrl("https://cdn.example.com/img1.webp")
+                .blobUrl("pois/raw/1.jpg")
+                .fileId("650745105623310604")
+                .cdnUrl("https://cdn.example.com/img1.webp")
+                .blurHash("L6PZfSi_.AyE_3t7t7R**0o#DgR4")
+                .widthPx(1200)
+                .heightPx(800)
+                .mimeType("image/webp")
                 .displayOrder(1)
                 .isActive(true)
                 .build();
@@ -246,7 +268,12 @@ class PoiServiceTest {
         SrvPoiMediaGallery m2 = SrvPoiMediaGallery.builder()
                 .mediaId("med_02")
                 .poiId("poi_01")
-                .blobUrl(null)
+                .fileId(null)
+                .cdnUrl("https://cdn.example.com/img2.webp")
+                .blurHash(null)
+                .widthPx(null)
+                .heightPx(null)
+                .mimeType(null)
                 .displayOrder(2)
                 .isActive(true)
                 .build();
@@ -256,10 +283,12 @@ class PoiServiceTest {
 
         PageResponse<PoiGalleryItemResponse> gallery = poiService.getGallery("poi_01", 0, 20);
         assertThat(gallery.content()).hasSize(2);
-        assertThat(gallery.content().get(0).id()).isEqualTo("med_01");
-        assertThat(gallery.content().get(0).fileKey()).isEqualTo("https://cdn.example.com/img1.webp");
-        assertThat(gallery.content().get(0).displayOrder()).isEqualTo(1);
-        assertThat(gallery.content().get(1).fileKey()).isNull();
+        assertThat(gallery.content().get(0)).isEqualTo(new PoiGalleryItemResponse(
+                "650745105623310604", "med_01", "https://cdn.example.com/img1.webp",
+                "L6PZfSi_.AyE_3t7t7R**0o#DgR4", 1200, 800, "image/webp", 1));
+        assertThat(gallery.content().get(1)).isEqualTo(new PoiGalleryItemResponse(
+                null, "med_02", "https://cdn.example.com/img2.webp",
+                null, null, null, null, 2));
     }
 
     @Test
@@ -326,7 +355,7 @@ class PoiServiceTest {
     // ── API 10: Amenities Tests ──────────────────────────────────────────────
 
     @Test
-    @DisplayName("API 10: map cột amenity D-13 sang cây có nhãn theo chuỗi ngôn ngữ (req -> vi -> en -> min)")
+    @DisplayName("API 10: map cột amenity D-13 sang cây có nhãn theo chuỗi ngôn ngữ (req -> en -> min)")
     void shouldMapAmenityColumnsToD13FieldsWithLanguageFallback() {
         SrvPoiAmenity viRow = SrvPoiAmenity.builder()
                 .poiId("poi_01")
@@ -353,20 +382,20 @@ class PoiServiceTest {
 
         when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(viRow, enRow));
 
-        List<PoiAmenityGroupResponse> enResult = poiService.getAmenities("poi_01", "en");
-        assertThat(enResult).hasSize(1);
-        assertThat(enResult.getFirst().amenityGroup()).isEqualTo("facilities_and_services");
-        assertThat(enResult.getFirst().amenityGroupLabel()).isEqualTo("Facilities & Services");
-        PoiAmenityGroupResponse.Item enItem = enResult.getFirst().items().getFirst();
-        assertThat(enItem.amenityCode()).isEqualTo("outdoor_seating");
-        assertThat(enItem.amenityLabel()).isEqualTo("Outdoor Seating");
-        assertThat(enItem.categoryGroup()).isEqualTo("dining");
-        assertThat(enItem.categoryGroupLabel()).isEqualTo("Dining");
+        List<PoiAmenityGroupResponse> viResult = poiService.getAmenities("poi_01", "vi");
+        assertThat(viResult).hasSize(1);
+        assertThat(viResult.getFirst().amenityGroup()).isEqualTo("facilities_and_services");
+        assertThat(viResult.getFirst().amenityGroupLabel()).isEqualTo("Tiện nghi & dịch vụ");
+        PoiAmenityGroupResponse.Item viItem = viResult.getFirst().items().getFirst();
+        assertThat(viItem.amenityCode()).isEqualTo("outdoor_seating");
+        assertThat(viItem.amenityLabel()).isEqualTo("Không gian ngoài trời");
+        assertThat(viItem.categoryGroup()).isEqualTo("dining");
+        assertThat(viItem.categoryGroupLabel()).isEqualTo("Ẩm thực");
 
-        // Request ko with only vi/en rows falls back to vi
+        // Request ko with only vi/en rows falls back to en (not vi)
         List<PoiAmenityGroupResponse> koResult = poiService.getAmenities("poi_01", "ko");
-        assertThat(koResult.getFirst().amenityGroupLabel()).isEqualTo("Tiện nghi & dịch vụ");
-        assertThat(koResult.getFirst().items().getFirst().amenityLabel()).isEqualTo("Không gian ngoài trời");
+        assertThat(koResult.getFirst().amenityGroupLabel()).isEqualTo("Facilities & Services");
+        assertThat(koResult.getFirst().items().getFirst().amenityLabel()).isEqualTo("Outdoor Seating");
     }
 
     @Test
@@ -412,69 +441,120 @@ class PoiServiceTest {
     }
 
     @Test
-    @DisplayName("Cover D-04: compact và features ưu tiên info.cover_blob_url (không gọi gallery), rỗng mới fallback gallery 1 batch")
+    @DisplayName("Cover CDN: compact, features và practical_info ưu tiên info.cover_cdn_url (0 gọi gallery), rỗng mới fallback gallery 1 batch")
     void shouldResolveCoverFromInfoFirstThenBatchedGallery() {
         SrvPoiInfo withInfo = SrvPoiInfo.builder()
-                .poiId("p1").poiName("P1").coverId("info-m1").coverBlobUrl("pois/info-1.jpg")
+                .poiId("p1").poiName("P1")
+                .coverId("info-m1").coverBlobUrl("pois/info-1.jpg")
+                .coverFileId(null).coverCdnUrl("https://cdn.example.com/info-1.jpg")
+                .coverBlurHash("bh-info").coverWidthPx(1000).coverHeightPx(600).coverMimeType("image/jpeg")
                 .businessSector("attraction").businessCategory("landmark").build();
-        SrvPoiInfo idOnlyNoBlob = SrvPoiInfo.builder()
-                .poiId("p2").poiName("P2").coverId("stale-id").coverBlobUrl("   ")
+        SrvPoiInfo blobOnlyNoCdn = SrvPoiInfo.builder()
+                .poiId("p2").poiName("P2")
+                .coverId("stale-id").coverBlobUrl("pois/blob-only.jpg")
+                .coverFileId("646979679038773133").coverCdnUrl("\u00A0 ")
                 .businessSector("attraction").businessCategory("landmark").build();
         SrvPoiInfo noCover = SrvPoiInfo.builder()
-                .poiId("p3").poiName("P3").coverId(null).coverBlobUrl(null)
+                .poiId("p3").poiName("P3")
+                .coverId(null).coverBlobUrl(null).coverCdnUrl(null)
                 .businessSector("attraction").businessCategory("landmark").build();
 
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class)))
-                .thenReturn(List.of(withInfo, idOnlyNoBlob, noCover));
+                .thenReturn(List.of(withInfo, blobOnlyNoCdn, noCover));
         when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of(
-                SrvPoiMultiLang.builder().poiId("p1").lang("en").businessSectorLabel("Attraction").businessCategoryLabel(" ").build(),
-                SrvPoiMultiLang.builder().poiId("p1").lang("vi").businessSectorLabel("Tham quan").businessCategoryLabel("Di tích").build()
+                SrvPoiMultiLang.builder().poiId("p1").lang("vi").businessSectorLabel("Tham quan").businessCategoryLabel(" ").build(),
+                SrvPoiMultiLang.builder().poiId("p1").lang("en").businessSectorLabel("Attraction").businessCategoryLabel("Landmark").build()
         ));
         when(mediaGalleryRepository.findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")))).thenReturn(List.of(
-                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-blank").blobUrl("  ").isCover(true).build(),
-                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").blobUrl("pois/gal-2.jpg").isCover(true).build()
+                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-blank").blobUrl("pois/b.jpg").cdnUrl("  ").isCover(true).build(),
+                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").fileId("650745105623310605")
+                        .cdnUrl("https://cdn.example.com/gal-2.jpg").blurHash("bh-gal")
+                        .widthPx(800).heightPx(600).mimeType("image/webp").isCover(true).build()
         ));
 
-        List<CompactPoiResponse> compact = poiService.getCompactPois(List.of("p1", "p2", "p3"), "en");
-        assertThat(compact.get(0).cover()).isEqualTo(new CompactPoiResponse.Cover("info-m1", "pois/info-1.jpg"));
-        assertThat(compact.get(0).businessTags().businessSectorLabel()).isEqualTo("Attraction");
-        assertThat(compact.get(0).businessTags().businessCategoryLabel()).isEqualTo("Di tích");
-        assertThat(compact.get(1).cover()).isEqualTo(new CompactPoiResponse.Cover("gal-2", "pois/gal-2.jpg"));
+        List<CompactPoiResponse> compact = poiService.getCompactPois(List.of("p1", "p2", "p3"), "vi");
+        assertThat(compact.get(0).cover()).isEqualTo(new CompactPoiResponse.Cover(
+                null, "info-m1", "https://cdn.example.com/info-1.jpg", "bh-info", 1000, 600, "image/jpeg"));
+        assertThat(compact.get(0).businessTags().businessSectorLabel()).isEqualTo("Tham quan");
+        assertThat(compact.get(0).businessTags().businessCategoryLabel()).isEqualTo("Landmark");
+        assertThat(compact.get(1).cover()).isEqualTo(new CompactPoiResponse.Cover(
+                "650745105623310605", "gal-2", "https://cdn.example.com/gal-2.jpg", "bh-gal", 800, 600, "image/webp"));
         assertThat(compact.get(1).businessTags().businessSectorLabel()).isNull();
         assertThat(compact.get(2).cover()).isNull();
         verify(mediaGalleryRepository, times(1)).findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")));
 
-        // When all POIs have info cover, zero gallery calls
+        // When all POIs have info cover_cdn_url, zero gallery calls across compact & practical_info
         reset(mediaGalleryRepository);
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(withInfo));
-        poiService.getCompactPois(List.of("p1"), "en");
+        poiService.getCompactPois(List.of("p1"), "vi");
         verifyNoInteractions(mediaGalleryRepository);
 
-        // Features endpoint: info cover first, gallery fallback, {null, null} when absent, plus business_tags labels
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(infoSlice(withInfo));
+        PoiPracticalInfoResponse piWithInfo = poiService.getPracticalInfo("p1", "en");
+        assertThat(piWithInfo.cover()).isEqualTo(new PoiPracticalInfoResponse.Cover(
+                null, "info-m1", "https://cdn.example.com/info-1.jpg", "bh-info", 1000, 600, "image/jpeg"));
+        verifyNoInteractions(mediaGalleryRepository);
+
+        // Features endpoint: info cover first, gallery fallback, 7-null Cover when absent
         reset(mediaGalleryRepository);
         when(poiInfoRepository.countFeatures(any(), any(), anyInt(), any())).thenReturn(3L);
         when(poiInfoRepository.findFeatureIds(any(), any(), anyInt(), any(), anyInt(), anyLong()))
                 .thenReturn(List.of("p1", "p2", "p3"));
-        when(poiInfoRepository.findAllById(List.of("p1", "p2", "p3"))).thenReturn(List.of(withInfo, idOnlyNoBlob, noCover));
+        when(poiInfoRepository.findAllById(List.of("p1", "p2", "p3"))).thenReturn(List.of(withInfo, blobOnlyNoCdn, noCover));
         when(mediaGalleryRepository.findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")))).thenReturn(List.of(
-                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").blobUrl("pois/gal-2.jpg").isCover(true).build()
+                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").fileId("650745105623310605")
+                        .cdnUrl("https://cdn.example.com/gal-2.jpg").blurHash("bh-gal")
+                        .widthPx(800).heightPx(600).mimeType("image/webp").isCover(true).build()
         ));
-        PoiService.FeaturePage features = poiService.getFeatures(null, new BigDecimal("4.5"), 100, null, "en", 0, 10);
+        PoiService.FeaturePage features = poiService.getFeatures(null, new BigDecimal("4.5"), 100, null, "vi", 0, 10);
         assertThat(features.items()).hasSize(3);
-        assertThat(features.items().get(0).cover()).isEqualTo(new PoiFeatureResponse.Cover("info-m1", "pois/info-1.jpg"));
-        assertThat(features.items().get(0).businessTags().businessSectorLabel()).isEqualTo("Attraction");
-        assertThat(features.items().get(0).businessTags().businessCategoryLabel()).isEqualTo("Di tích");
-        assertThat(features.items().get(1).cover()).isEqualTo(new PoiFeatureResponse.Cover("gal-2", "pois/gal-2.jpg"));
-        assertThat(features.items().get(2).cover()).isEqualTo(new PoiFeatureResponse.Cover(null, null));
+        assertThat(features.items().get(0).cover()).isEqualTo(new PoiFeatureResponse.Cover(
+                null, "info-m1", "https://cdn.example.com/info-1.jpg", "bh-info", 1000, 600, "image/jpeg"));
+        assertThat(features.items().get(0).businessTags().businessSectorLabel()).isEqualTo("Tham quan");
+        assertThat(features.items().get(0).businessTags().businessCategoryLabel()).isEqualTo("Landmark");
+        assertThat(features.items().get(1).cover()).isEqualTo(new PoiFeatureResponse.Cover(
+                "650745105623310605", "gal-2", "https://cdn.example.com/gal-2.jpg", "bh-gal", 800, 600, "image/webp"));
+        assertThat(features.items().get(2).cover()).isEqualTo(
+                new PoiFeatureResponse.Cover(null, null, null, null, null, null, null));
+        verify(mediaGalleryRepository, times(1)).findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")));
+
+        // POST practical_info deduplicates missing POIs across multiple input IDs resolving to same poi_id
+        reset(mediaGalleryRepository);
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(
+                        new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(blobOnlyNoCdn, "leg-p2-vi", true, "vi"),
+                        new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(blobOnlyNoCdn, "leg-p2-en", true, "en"),
+                        new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(noCover, "p3", false, null)
+                ), 3));
+        when(mediaGalleryRepository.findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")))).thenReturn(List.of(
+                SrvPoiMediaGallery.builder().poiId("p2").mediaId("gal-2").fileId("650745105623310605")
+                        .cdnUrl("https://cdn.example.com/gal-2.jpg").blurHash("bh-gal")
+                        .widthPx(800).heightPx(600).mimeType("image/webp").isCover(true).build()
+        ));
+        PracticalInfoQuery piQuery = new PracticalInfoQuery(
+                List.of("leg-p2-vi", "leg-p2-en", "p3"),
+                EnumSet.of(PracticalInfoQuery.Field.ID, PracticalInfoQuery.Field.COVER),
+                null, null, "vi", 0, 10, null, Sort.Direction.ASC);
+        PoiService.PracticalInfoPage piPage = poiService.searchPracticalInfo(piQuery);
+        assertThat(piPage.items()).hasSize(3);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> firstPi = (Map<String, Object>) piPage.items().getFirst();
+        assertThat(firstPi.get("cover")).isEqualTo(new PoiPracticalInfoResponse.Cover(
+                "650745105623310605", "gal-2", "https://cdn.example.com/gal-2.jpg", "bh-gal", 800, 600, "image/webp"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> thirdPi = (Map<String, Object>) piPage.items().get(2);
+        assertThat(thirdPi.get("cover")).isNull();
         verify(mediaGalleryRepository, times(1)).findActiveCoversByPoiIdIn(eq(List.of("p2", "p3")));
     }
 
     @Test
-    @DisplayName("API 10: chọn lang nhỏ nhất theo thứ tự từ điển khi không có lang yêu cầu, vi hay en (tầng 4 I-4)")
+    @DisplayName("API 10: chọn lang nhỏ nhất theo thứ tự từ điển khi không có lang yêu cầu hay en (không ưu tiên vi)")
     void shouldFallBackAmenityToLexicographicallySmallestLang() {
         SrvPoiAmenity zhRow = amenity("accessibility", "step_free", "zh", "无障碍");
+        SrvPoiAmenity viRow = amenity("accessibility", "step_free", "vi", "Không bậc");
         SrvPoiAmenity jaRow = amenity("accessibility", "step_free", "ja", "バリアフリー");
-        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(zhRow, jaRow));
+        when(amenityRepository.findByPoiIdAndDeletedAtIsNull("poi_01")).thenReturn(List.of(zhRow, viRow, jaRow));
 
         List<PoiAmenityGroupResponse> amenities = poiService.getAmenities("poi_01", "ko");
         assertThat(amenities).hasSize(1);
@@ -488,7 +568,7 @@ class PoiServiceTest {
                 .poiId("poi_01").poiName("A").businessSector("attraction").businessCategory("landmark").build();
         when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
                 .thenReturn(infoSlice(poi));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en", "vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
                 .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("en")
                         .businessSectorLabel("Attraction").businessCategoryLabel("Landmark").build()));
 
@@ -525,16 +605,16 @@ class PoiServiceTest {
     }
 
     @Test
-    @DisplayName("experiences lấy hàng vi khi en rỗng và gắn source_name")
-    void shouldFallBackExperiencesToViWhenTargetEmpty() {
-        SrvPoiMultiLang en = SrvPoiMultiLang.builder().poiId("poi_01").lang("en").sourceName("en-src").experience("[]").build();
-        SrvPoiMultiLang vi = SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").sourceName("partner")
+    @DisplayName("experiences lấy hàng en khi vi rỗng và gắn source_name")
+    void shouldFallBackExperiencesToEnWhenTargetEmpty() {
+        SrvPoiMultiLang vi = SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").sourceName("vi-src").experience("[]").build();
+        SrvPoiMultiLang en = SrvPoiMultiLang.builder().poiId("poi_01").lang("en").sourceName("partner")
                 .experience("[{\"title\":\"A\",\"description\":\"B\",\"keyword\":\"walk\"},{\"title\":\" \",\"description\":\"\"},{\"title\":\"C\",\"description\":\"D\"},{\"title\":\"E\",\"description\":\"F\",\"keyword\":1}]")
                 .build();
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en", "vi"))))
-                .thenReturn(List.of(en, vi));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("vi", "en"))))
+                .thenReturn(List.of(vi, en));
 
-        PoiExperiencesResponse response = poiService.getExperiences("poi_01", "en");
+        PoiExperiencesResponse response = poiService.getExperiences("poi_01", "vi");
         assertThat(response.items()).hasSize(3);
         assertThat(response.items()).allMatch(item -> "partner".equals(item.source()));
         assertThat(response.items().getFirst().title()).isEqualTo("A");
@@ -715,19 +795,39 @@ class PoiServiceTest {
     }
 
     @Test
-    @DisplayName("legacy lang trống dùng vi, không dùng lang request")
-    void legacyRowWithBlankLangUsesVi() {
+    @DisplayName("legacy lang trống dùng en, không dùng lang request")
+    void legacyRowWithBlankLangUsesEn() {
         SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").build();
         when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
                 .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(
                         new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(poi, "legacy-1", true, "  ")), 1));
-        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("vi"))))
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
                 .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").description("Ban vi").build(),
                         SrvPoiMultiLang.builder().poiId("poi_01").lang("en").description("English").build()));
-        PoiPracticalInfoResponse info = poiService.getPracticalInfo("legacy-1", "en");
+        PoiPracticalInfoResponse info = poiService.getPracticalInfo("legacy-1", "vi");
         assertThat(info.id()).isEqualTo("legacy-1");
         assertThat(info.poiId()).isEqualTo("poi_01");
-        assertThat(info.description()).isEqualTo("Ban vi");
+        assertThat(info.description()).isEqualTo("English");
+    }
+
+    @Test
+    @DisplayName("null/blank targetLang mặc định về en và legacyLang có hoa/subtag được chuẩn hóa")
+    void shouldNormalizeNullTargetLangToEnAndLegacyLangSubtag() {
+        SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").build();
+        when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(poi));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("en"))))
+                .thenReturn(List.of(SrvPoiMultiLang.builder().poiId("poi_01").lang("en").description("Default En").build()));
+        assertThat(poiService.getCompactPois(List.of("poi_01"), null).getFirst().description()).isEqualTo("Default En");
+        assertThat(poiService.getCompactPois(List.of("poi_01"), "  ").getFirst().description()).isEqualTo("Default En");
+
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice(List.of(
+                        new SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoRow(poi, "legacy-vi", true, " VI-vn ")), 1));
+        when(multiLangRepository.findByPoiIdInAndLangIn(eq(List.of("poi_01")), eq(Set.of("vi", "en"))))
+                .thenReturn(List.of(
+                        SrvPoiMultiLang.builder().poiId("poi_01").lang("vi").description("Ban vi").build(),
+                        SrvPoiMultiLang.builder().poiId("poi_01").lang("en").description("English").build()));
+        assertThat(poiService.getPracticalInfo("legacy-vi", "en").description()).isEqualTo("Ban vi");
     }
 
     private static SrvPoiLegacyIdMapRepositoryCustom.PracticalInfoSlice infoSlice(SrvPoiInfo poi) {

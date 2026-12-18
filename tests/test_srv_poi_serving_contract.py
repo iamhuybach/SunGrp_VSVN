@@ -1,16 +1,19 @@
-"""Serving contract: gold DDL + NodeSpec pk == PostgreSQL DDL == JPA entities. No Spark, no JDK, no Docker."""
+"""Serving contract: gold catalog YAML + NodeSpec pk == PostgreSQL DDL == JPA entities. No Spark, no JDK, no Docker."""
 import ast
 import json
 import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICE = ROOT / "services" / "data-serving-service"
 ENTITY_DIR = SERVICE / "src" / "main" / "java" / "vn" / "visitvietnam" / "dataserving" / "domain" / "entity"
 PG_DDL = ROOT / "sql" / "postgres" / "gld_srv_serve.pg.sql"
 GOLD_PREFIX = "lh_vv_gold.dbo.gld_"
+CATALOG_GOLD = ROOT / "catalog" / "tables" / "gold"
+GOLD_NODES = ROOT / "lakehouse" / "nodes" / "gold"
 BUILD_CELLS = {
     "srv_poi_info": ("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild"),
     "srv_poi_multi_lang": ("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild"),
@@ -28,6 +31,25 @@ GOLD_TO_JAVA = {
     "DOUBLE": "Double", "TIMESTAMP": "LocalDateTime",
 }
 PG_ONLY = {"ingestion_ts": ("timestamp without time zone", "LocalDateTime")}  # D-3: chỉ PostgreSQL, mọi bảng apps
+# 20261216-add-cdn-url-media-gallery (D-01, D-03): các cột PG-only do service upload CDN bên ngoài ghi.
+PG_ONLY_BY_TABLE = {
+    "srv_poi_info": {
+        "cover_cdn_url": ("text", "String"),
+        "cover_file_id": ("text", "String"),
+        "cover_blur_hash": ("text", "String"),
+        "cover_width_px": ("integer", "Integer"),
+        "cover_height_px": ("integer", "Integer"),
+        "cover_mime_type": ("text", "String"),
+    },
+    "srv_poi_media_gallery": {
+        "width_px": ("integer", "Integer"),
+        "height_px": ("integer", "Integer"),
+        "cdn_url": ("text", "String"),
+        "file_id": ("text", "String"),
+        "blur_hash": ("text", "String"),
+        "mime_type": ("text", "String"),
+    },
+}
 # 20261211-d13-label-code-contract D-20: cột chủ dòng legacy, cuối mọi bảng gld_srv_poi_* của init_tables; chỉ có ở gold.
 GOLD_OWNER = ("load_origin", "STRING")
 LEGACY_MAP = "srv_poi_legacy_id_map"
@@ -48,18 +70,19 @@ def _normalize_gold_type(value: str) -> str:
     return base
 
 
+def _pg_only_for(name: str) -> dict[str, tuple[str, str]]:
+    return {**PG_ONLY, **PG_ONLY_BY_TABLE.get(name, {})}
+
+
 def gold_tables() -> dict[str, dict]:
-    namespace: dict = {}
-    exec(_cell_source("NB_SETUP_INITIAL_DDL.ipynb", "init_tables"), namespace)  # noqa: S102 - pure table spec cell
     tables: dict[str, dict] = {}
-    for spec in namespace["TABLE_SPECS"]:
+    for path in sorted(CATALOG_GOLD.glob("gld_srv_poi_*.yaml")):
+        spec = yaml.safe_load(path.read_text(encoding="utf-8"))
         fq = spec["fq"]
-        if not fq.startswith(GOLD_PREFIX + "srv_poi_"):
-            continue
         name = fq[len(GOLD_PREFIX):]
-        cols = {col[0]: _normalize_gold_type(col[1]) for col in spec["cols"]}
-        notebook, cell_id = BUILD_CELLS[name]
-        tree = ast.parse(_cell_source(notebook, cell_id))
+        cols = {col["name"]: _normalize_gold_type(col["spark_type"]) for col in spec["columns"]}
+        node_src = (GOLD_NODES / f"gld_{name}.py").read_text(encoding="utf-8")
+        tree = ast.parse(node_src)
         spec_call = next(
             node.value for node in ast.walk(tree)
             if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SPEC" for t in node.targets)
@@ -128,11 +151,12 @@ def test_gold_and_pg_columns_and_types_match():
     gold, pg = gold_tables(), pg_tables()
     assert set(gold) == set(pg) - {LEGACY_MAP}
     for name, spec in gold.items():
-        assert set(PG_ONLY).isdisjoint(spec["cols"]), name
-        for col, (pg_type, _java) in PG_ONLY.items():
+        pg_only = _pg_only_for(name)
+        assert set(pg_only).isdisjoint(spec["cols"]), name
+        for col, (pg_type, _java) in pg_only.items():
             assert pg[name]["cols"][col] == pg_type, f"{name}.{col}"
         compared = {c: t for c, t in spec["cols"].items() if c not in _gold_only(name)}
-        assert set(compared) == set(pg[name]["cols"]) - set(PG_ONLY), name
+        assert set(compared) == set(pg[name]["cols"]) - set(pg_only), name
         for col, gold_type in compared.items():
             expected = GOLD_TO_PG.get(gold_type)
             if expected is None:
@@ -149,11 +173,12 @@ def test_entities_match_gold_columns_types_and_keys():
     assert set(gold) == set(entities) - {LEGACY_MAP}
     for name, spec in gold.items():
         entity = entities[name]
-        assert set(PG_ONLY).isdisjoint(spec["cols"]), name
-        for col, (_pg_type, java_type) in PG_ONLY.items():
+        pg_only = _pg_only_for(name)
+        assert set(pg_only).isdisjoint(spec["cols"]), name
+        for col, (_pg_type, java_type) in pg_only.items():
             assert entity["cols"][col] == java_type, f"{name}.{col}"
         gold_cols = {c: t for c, t in spec["cols"].items() if c not in _gold_only(name)}
-        assert set(entity["cols"]) - set(PG_ONLY) == set(gold_cols), f"{name}: entity columns differ from gold"
+        assert set(entity["cols"]) - set(pg_only) == set(gold_cols), f"{name}: entity columns differ from gold"
         for col, gold_type in gold_cols.items():
             expected = GOLD_TO_JAVA.get(gold_type, "BigDecimal" if gold_type.startswith("DECIMAL(") else None)
             assert entity["cols"][col] == expected, f"{name}.{col}: {entity['cols'][col]} != {expected}"
@@ -454,7 +479,7 @@ def test_pg_only_ingestion_ts_and_is_active_positions():
 
 def test_new_columns_stay_out_of_api():
     _require_service()
-    banned = ("is_active", "isActive", "ingestion_ts", "ingestionTs")
+    banned = ("is_active", "isActive", "ingestion_ts", "ingestionTs", "file_key", "fileKey", "getBlobUrl", "getCoverBlobUrl")
     java = SERVICE / "src" / "main" / "java" / "vn" / "visitvietnam" / "dataserving"
     for folder in ("api", "service"):
         for path in (java / folder).rglob("*"):
@@ -471,6 +496,20 @@ def test_new_columns_stay_out_of_api():
         for path in poi_docs.rglob("*"):
             if path.is_file():
                 assert "ingestion_ts" not in path.read_text(encoding="utf-8"), path
+
+
+def test_gallery_column_order_inv_h():
+    _require_service()
+    expected = [
+        "media_id", "poi_id", "source_name", "photo_api_uri", "display_order",
+        "width_px", "height_px", "photographer", "blob_url",
+        "cdn_url", "file_id", "blur_hash", "mime_type", "thumbnail_url",
+        "is_cover", "is_active", "row_hash", "created_at", "updated_at", "deleted_at", "ingestion_ts",
+    ]
+    assert list(pg_tables()["srv_poi_media_gallery"]["cols"]) == expected
+    assert list(entity_tables()["srv_poi_media_gallery"]["cols"]) == expected
+    spec = yaml.safe_load((CATALOG_GOLD / "gld_srv_poi_media_gallery.yaml").read_text(encoding="utf-8"))
+    assert [c["name"] for c in spec["postgres_serving"]["columns"]] == expected
 
 
 def test_legacy_id_map_matches_gold_map_cols():
@@ -576,6 +615,9 @@ def test_d13_pg_matches_gold_minus_gold_only():
     gold, pg = gold_tables(), pg_tables()
     for name in D13_PG:
         expected = [c for c in gold[name]["cols"] if c not in _gold_only(name)]
+        if name == "srv_poi_info":
+            cover_at = expected.index("cover_blob_url") + 1
+            expected = expected[:cover_at] + list(PG_ONLY_BY_TABLE["srv_poi_info"]) + expected[cover_at:]
         at = expected.index("deleted_at") + 1
         assert list(pg[name]["cols"]) == expected[:at] + list(PG_ONLY) + expected[at:], name
     assert "business_category_code" not in pg["srv_poi_info"]["cols"]

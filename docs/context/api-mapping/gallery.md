@@ -19,7 +19,7 @@
 
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
-| 1 | poi_id | string | có | path. Nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` (`poi_id_status` = `OK`), rồi lọc `apps.srv_poi_media_gallery.poi_id` bằng `poi_id` mới. `data.id` là `poi_id` mới. |
+| 1 | poi_id | string | có | path. Nhận `apps.srv_poi_info.poi_id` hoặc `apps.srv_poi_legacy_id_map.legacy_poi_id` (`poi_id_status` = `OK`), rồi lọc `apps.srv_poi_media_gallery.poi_id` bằng `poi_id` mới. `data[].id` là `file_id`, `data[].media_id` là `media_id`. |
 | 2 | page | integer | không | query. Mặc định `0`. `@Min(0)`. |
 | 3 | size | integer | không | query. Mặc định `20`. `@Min(1)` `@Max(100)`. |
 
@@ -30,22 +30,27 @@
 | 1 | success | boolean | có | envelope | `true` khi HTTP 200. |
 | 2 | code | integer | có | envelope | Thành công là `200`. |
 | 3 | message | string | có | envelope | `POI gallery retrieved successfully`. |
-| 4 | data | array | có | envelope | Chỉ ảnh `apps.srv_poi_media_gallery.is_active` true và `apps.srv_poi_media_gallery.deleted_at` null. |
-| 5 | data[].id | string | có | apps.srv_poi_media_gallery.media_id | |
-| 6 | data[].file_key | string | có | apps.srv_poi_media_gallery.blob_url | Giữ nguyên, kể cả null. |
-| 7 | data[].display_order | integer | có | apps.srv_poi_media_gallery.display_order | Có thể null. |
-| 8 | meta | object | có | envelope | |
-| 9 | meta.timestamp | string | có | envelope | ISO-8601 UTC. |
-| 10 | meta.trace_id | string | có | envelope | |
-| 11 | meta.pagination | object | có | envelope | |
-| 12 | meta.pagination.type | string | có | envelope | `offset`. |
-| 13 | meta.pagination.page | integer | có | envelope | |
-| 14 | meta.pagination.per_page | integer | có | envelope | |
-| 15 | meta.pagination.total_items | integer | có | envelope | |
-| 16 | meta.pagination.total_pages | integer | có | envelope | |
-| 17 | meta.pagination.has_next | boolean | có | envelope | |
-| 18 | meta.pagination.has_prev | boolean | có | envelope | |
-| 19 | errors | array | có | envelope | Null khi thành công. |
+| 4 | data | array | có | envelope | Chỉ ảnh `apps.srv_poi_media_gallery.is_active` null/true, `apps.srv_poi_media_gallery.deleted_at` null và `apps.srv_poi_media_gallery.cdn_url` khác null/rỗng. |
+| 5 | data[].id | string | có | apps.srv_poi_media_gallery.file_id | Có thể null. |
+| 6 | data[].media_id | string | có | apps.srv_poi_media_gallery.media_id | |
+| 7 | data[].cdn_url | string | có | apps.srv_poi_media_gallery.cdn_url | Luôn khác rỗng. |
+| 8 | data[].blur_hash | string | có | apps.srv_poi_media_gallery.blur_hash | Có thể null. |
+| 9 | data[].width_px | integer | có | apps.srv_poi_media_gallery.width_px | Có thể null. |
+| 10 | data[].height_px | integer | có | apps.srv_poi_media_gallery.height_px | Có thể null. |
+| 11 | data[].mime_type | string | có | apps.srv_poi_media_gallery.mime_type | Có thể null. |
+| 12 | data[].display_order | integer | có | apps.srv_poi_media_gallery.display_order | Có thể null. |
+| 13 | meta | object | có | envelope | |
+| 14 | meta.timestamp | string | có | envelope | ISO-8601 UTC. |
+| 15 | meta.trace_id | string | có | envelope | |
+| 16 | meta.pagination | object | có | envelope | |
+| 17 | meta.pagination.type | string | có | envelope | `offset`. |
+| 18 | meta.pagination.page | integer | có | envelope | |
+| 19 | meta.pagination.per_page | integer | có | envelope | |
+| 20 | meta.pagination.total_items | integer | có | envelope | |
+| 21 | meta.pagination.total_pages | integer | có | envelope | |
+| 22 | meta.pagination.has_next | boolean | có | envelope | |
+| 23 | meta.pagination.has_prev | boolean | có | envelope | |
+| 24 | errors | array | có | envelope | Null khi thành công. |
 
 ## Status code
 
@@ -75,13 +80,23 @@ Lấy từ Dev ngày 2026-11-11.
   "message": "POI gallery retrieved successfully",
   "data": [
     {
-      "id": "00f03cf65bb60964219eabd16e50e79921d32dc5cea2753e5ff4b53e7f2d392d",
-      "file_key": "partner_biz_service%2F2026%2F04%2F10%2F94fc8884-beca-4f60-92bf-5f3cc8277a00_dulichtamlinh.jpg",
+      "id": "650745105623310604",
+      "media_id": "00f03cf65bb60964219eabd16e50e79921d32dc5cea2753e5ff4b53e7f2d392d",
+      "cdn_url": "https://cdn.example.com/pois/img0.jpg",
+      "blur_hash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+      "width_px": 1200,
+      "height_px": 800,
+      "mime_type": "image/jpeg",
       "display_order": 0
     },
     {
-      "id": "ece3f8bb8f12d3d5f79e015b8871c95a2b84b4ea5dde07d267b2737d39207f3e",
-      "file_key": "partner_biz_service%2F2026%2F04%2F10%2F8deb6e9e-aa58-417d-ae2a-780f78b51e97_dulichque.jpg",
+      "id": "650745105623310605",
+      "media_id": "ece3f8bb8f12d3d5f79e015b8871c95a2b84b4ea5dde07d267b2737d39207f3e",
+      "cdn_url": "https://cdn.example.com/pois/img1.jpg",
+      "blur_hash": null,
+      "width_px": 1024,
+      "height_px": 768,
+      "mime_type": "image/jpeg",
       "display_order": 1
     }
   ],

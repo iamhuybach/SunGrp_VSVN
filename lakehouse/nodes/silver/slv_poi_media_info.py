@@ -17,9 +17,8 @@ from pyspark.sql import Window
 from pyspark.sql import types as T
 
 GOOGLE, PARTNER = "google", "partner"
-MEDIA_3P_COLS = ("media_dedup_key", "poi_id", "photo_api_uri", "display_order", "width_px", "height_px",
-                 "photographer", "blob_url")
-OUT_COLS = ("media_id", "poi_id", "source_name", "photo_api_uri", "display_order", "width_px", "height_px",
+MEDIA_3P_COLS = ("media_dedup_key", "poi_id", "photo_api_uri", "display_order", "photographer", "blob_url")
+OUT_COLS = ("media_id", "poi_id", "source_name", "photo_api_uri", "display_order",
             "photographer", "blob_url", "thumbnail_url", "is_cover", "is_active")
 MEDIA_SCHEMA = T.ArrayType(T.StructType([T.StructField("url", T.StringType()),
                                          T.StructField("order", T.IntegerType())]))
@@ -41,7 +40,7 @@ def media_state(raw):
 
 def google_media(media):
     return media.select(F.col("media_dedup_key").alias("media_id"), "poi_id", F.lit(GOOGLE).alias("source_name"),
-                        "photo_api_uri", "display_order", "width_px", "height_px", "photographer", "blob_url",
+                        "photo_api_uri", "display_order", "photographer", "blob_url",
                         F.lit(None).cast("int").alias("_pos"),
                         F.col("updated_at").cast("timestamp").alias("_src_ts"))
 
@@ -83,15 +82,13 @@ def partner_media(i18n, services, ctx=None):
     return kept.select(
         F.sha2(F.concat_ws("|", F.lit(PARTNER), F.col("poi_id"), F.trim(url)), 256).alias("media_id"), "poi_id",
         F.lit(PARTNER).alias("source_name"), F.lit(None).cast("string").alias("photo_api_uri"),
-        F.col("_e.order").alias("display_order"), F.lit(None).cast("int").alias("width_px"),
-        F.lit(None).cast("int").alias("height_px"), F.lit(None).cast("string").alias("photographer"),
+        F.col("_e.order").alias("display_order"), F.lit(None).cast("string").alias("photographer"),
         url.alias("blob_url"), "_pos", "_src_ts")
 
 def collapse(df):
     order = Window.partitionBy("media_id", "poi_id").orderBy(
         F.col("_src_ts").desc_nulls_last(), F.col("display_order").asc_nulls_last(), F.col("_pos").asc_nulls_last(),
         F.col("blob_url").asc_nulls_last(), F.col("photo_api_uri").asc_nulls_last(),
-        F.col("width_px").asc_nulls_last(), F.col("height_px").asc_nulls_last(),
         F.col("photographer").asc_nulls_last(), F.col("source_name").asc_nulls_last())
     return df.withColumn("_rn", F.row_number().over(order)).where(F.col("_rn") == 1).drop("_rn", "_src_ts")
 

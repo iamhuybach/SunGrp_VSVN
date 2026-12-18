@@ -59,8 +59,8 @@ class LegacyAndPracticalInfoIntegrationTest {
                 "INSERT INTO apps.srv_poi_multi_lang (poi_id, lang, description, experience) VALUES (?,?,?,?)",
                 NEW_ID, "vi", "Mo ta", "[{\"title\":\"Walk\",\"description\":\"Path\",\"keyword\":\"walk\"}]");
         jdbc.update(
-                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, is_cover, is_active, blob_url) VALUES (?,?,?,?,?)",
-                "media-1", NEW_ID, true, true, "pois/media-1.jpg");
+                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, is_cover, is_active, blob_url, cdn_url, file_id) VALUES (?,?,?,?,?,?,?)",
+                "media-1", NEW_ID, true, true, "pois/media-1.jpg", "https://cdn.example.com/media-1.jpg", "646979679038773133");
         jdbc.update(
                 "INSERT INTO apps.srv_poi_review (review_id, poi_id, review_text, source_name, rating) VALUES (?,?,?,?,?)",
                 "review-1", NEW_ID, "Tot", "google", new java.math.BigDecimal("4.00"));
@@ -75,10 +75,12 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/gallery", null))
                 .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/gallery", null));
         assertSame("GET", "/api/v1/pois/" + OLD_ID + "/reviews", "/api/v1/pois/" + NEW_ID + "/reviews", null, "data", "rating_summary");
-        assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/experiences", null))
-                .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/experiences", null));
-        JsonNode oldInfo = okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info", null);
-        JsonNode newInfo = okData("GET", "/api/v1/pois/" + NEW_ID + "/practical_info", null);
+        JsonNode oldExp = okData("GET", "/api/v1/pois/" + OLD_ID + "/experiences?lang=vi", null);
+        JsonNode newExp = okData("GET", "/api/v1/pois/" + NEW_ID + "/experiences?lang=vi", null);
+        assertThat(oldExp.path("items")).hasSize(1);
+        assertThat(oldExp).isEqualTo(newExp);
+        JsonNode oldInfo = okData("GET", "/api/v1/pois/" + OLD_ID + "/practical_info?lang=vi", null);
+        JsonNode newInfo = okData("GET", "/api/v1/pois/" + NEW_ID + "/practical_info?lang=vi", null);
         assertThat(oldInfo.get("id").asText()).isEqualTo(OLD_ID);
         assertThat(newInfo.get("id").asText()).isEqualTo(NEW_ID);
         assertThat(oldInfo.get("poi_id").asText()).isEqualTo(NEW_ID);
@@ -86,10 +88,12 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertThat(without(oldInfo, "id")).isEqualTo(without(newInfo, "id"));
         assertThat(okData("GET", "/api/v1/pois/" + OLD_ID + "/amenities", null))
                 .isEqualTo(okData("GET", "/api/v1/pois/" + NEW_ID + "/amenities", null));
-        assertThat(okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + OLD_ID + "\"]}"))
-                .isEqualTo(okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + NEW_ID + "\"]}"));
-        JsonNode oldPost = okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + OLD_ID + "\"]}").get(0);
-        JsonNode newPost = okData("POST", "/api/v1/pois/practical_info", "{\"ids\":[\"" + NEW_ID + "\"]}").get(0);
+        JsonNode oldCompact = okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + OLD_ID + "\"],\"lang\":\"vi\"}");
+        JsonNode newCompact = okData("POST", "/api/v1/pois/compact", "{\"ids\":[\"" + NEW_ID + "\"],\"lang\":\"vi\"}");
+        assertThat(oldCompact.get(0).path("description").asText()).isEqualTo("Mo ta");
+        assertThat(oldCompact).isEqualTo(newCompact);
+        JsonNode oldPost = okData("POST", "/api/v1/pois/practical_info?lang=vi", "{\"ids\":[\"" + OLD_ID + "\"]}").get(0);
+        JsonNode newPost = okData("POST", "/api/v1/pois/practical_info?lang=vi", "{\"ids\":[\"" + NEW_ID + "\"]}").get(0);
         assertThat(oldPost.get("id").asText()).isEqualTo(OLD_ID);
         assertThat(newPost.get("id").asText()).isEqualTo(NEW_ID);
         assertThat(oldPost.get("poi_id").asText()).isEqualTo(NEW_ID);
@@ -342,12 +346,13 @@ class LegacyAndPracticalInfoIntegrationTest {
     }
 
     @Test
-    @DisplayName("legacy thiếu dòng đúng lang thì fallback vi")
-    void postLegacyWithoutLangRowFallsBackToVi() throws Exception {
+    @DisplayName("legacy thiếu dòng đúng lang thì fallback en")
+    void postLegacyWithoutLangRowFallsBackToEn() throws Exception {
         insertMap("legacy-ko", NEW_ID, "OK", "ko");
-        JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=en",
+        insertLang("en", "English");
+        JsonNode data = okData("POST", "/api/v1/pois/practical_info?lang=vi",
                 "{\"ids\":[\"legacy-ko\"]}");
-        assertThat(data.get(0).get("description").asText()).isEqualTo("Mo ta");
+        assertThat(data.get(0).get("description").asText()).isEqualTo("English");
     }
 
     @Test
@@ -524,39 +529,62 @@ class LegacyAndPracticalInfoIntegrationTest {
     }
 
     @Test
-    @DisplayName("cover D-04/D-26: bỏ qua blob_url rỗng và chọn đúng 1 cover (node trước, rồi legacy) qua compact, features, practical_info")
+    @DisplayName("cover CDN: ưu tiên info.cover_cdn_url, bỏ qua cdn_url rỗng và fallback gallery qua compact, features, practical_info, gallery")
     void coverRulesAndBlankFilteringEndToEnd() throws Exception {
+        String infoWinsId = "poi-info-cdn-wins";
         String twoCoverId = "poi-two-cover";
         String blankCoverId = "poi-blank-cover";
         jdbc.update(
-                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, business_sector, business_category, is_recommended, cover_id, cover_blob_url) VALUES (?,?,?,?,?,?,?,?)",
-                twoCoverId, "Two Cover POI", "partner", "attraction", "landmark", true, "info-empty-id", "   ");
+                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, business_sector, business_category, is_recommended, cover_id, cover_blob_url, cover_cdn_url, cover_file_id, cover_blur_hash, cover_width_px, cover_height_px, cover_mime_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                infoWinsId, "Info CDN Wins", "partner", "attraction", "landmark", true, "info-cover-id", "pois/info-raw.jpg", "https://cdn.example.com/info-cover.jpg", "650745105623310604", "bh-info", 1200, 800, "image/jpeg");
         jdbc.update(
-                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, business_sector, business_category, is_recommended, cover_id, cover_blob_url) VALUES (?,?,?,?,?,?,?,?)",
-                blankCoverId, "Blank Cover POI", "partner", "attraction", "landmark", true, "info-only-id", null);
+                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, business_sector, business_category, is_recommended, cover_id, cover_blob_url, cover_cdn_url) VALUES (?,?,?,?,?,?,?,?,?)",
+                twoCoverId, "Two Cover POI", "partner", "attraction", "landmark", true, "info-empty-id", "pois/raw-ignored.jpg", "   ");
+        jdbc.update(
+                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, business_sector, business_category, is_recommended, cover_id, cover_blob_url, cover_cdn_url) VALUES (?,?,?,?,?,?,?,?,?)",
+                blankCoverId, "Blank Cover POI", "partner", "attraction", "landmark", true, "info-only-id", "pois/blob-only.jpg", null);
         jdbc.update(
                 "INSERT INTO apps.srv_poi_multi_lang (poi_id, lang, description, business_sector_label, business_category_label) VALUES (?,?,?,?,?)",
                 twoCoverId, "vi", "Mo ta", "Tham quan", "Di tich");
         jdbc.update(
-                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, display_order, is_cover, is_active, blob_url) VALUES (?,?,?,?,?,?)",
-                "legacy-cov", twoCoverId, null, true, true, "https://cdn.example.com/legacy.jpg");
+                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, display_order, is_cover, is_active, blob_url, cdn_url, file_id, blur_hash, width_px, height_px, mime_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "gal-diff", infoWinsId, 1, true, true, "pois/gal.jpg", "https://cdn.example.com/gal-diff.jpg", "650745105623310605", "bh-gal", 640, 480, "image/png");
         jdbc.update(
-                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, display_order, is_cover, is_active, blob_url) VALUES (?,?,?,?,?,?)",
-                "node-cov", twoCoverId, 1, true, true, "pois/node.jpg");
+                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, display_order, is_cover, is_active, blob_url, cdn_url, file_id) VALUES (?,?,?,?,?,?,?,?)",
+                "legacy-cov", twoCoverId, null, true, true, "pois/legacy.jpg", "https://cdn.example.com/legacy.jpg", "646979679038773133");
         jdbc.update(
-                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, display_order, is_cover, is_active, blob_url) VALUES (?,?,?,?,?,?)",
-                "blank-cov", blankCoverId, 1, true, true, "  ");
+                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, display_order, is_cover, is_active, blob_url, cdn_url, file_id, blur_hash, width_px, height_px, mime_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "node-cov", twoCoverId, 1, true, true, "pois/node.jpg", "https://cdn.example.com/node.jpg", "646979679038773134", "bh-node", 1024, 768, "image/webp");
+        jdbc.update(
+                "INSERT INTO apps.srv_poi_media_gallery (media_id, poi_id, display_order, is_cover, is_active, blob_url, cdn_url) VALUES (?,?,?,?,?,?,?)",
+                "blank-cov", blankCoverId, 1, true, true, "pois/blob-only.jpg", "  ");
 
         JsonNode compact = okData("POST", "/api/v1/pois/compact",
-                "{\"ids\":[\"" + twoCoverId + "\",\"" + blankCoverId + "\"],\"lang\":\"vi\"}");
+                "{\"ids\":[\"" + infoWinsId + "\",\"" + twoCoverId + "\",\"" + blankCoverId + "\"],\"lang\":\"vi\"}");
         java.util.Map<String, JsonNode> compactById = new java.util.HashMap<>();
         for (JsonNode n : compact) {
             compactById.put(n.get("id").asText(), n);
         }
-        assertThat(compactById.get(twoCoverId).path("cover").path("id").asText()).isEqualTo("node-cov");
-        assertThat(compactById.get(twoCoverId).path("cover").path("file_key").asText()).isEqualTo("pois/node.jpg");
+        JsonNode compactInfoWinsCover = compactById.get(infoWinsId).path("cover");
+        assertThat(compactInfoWinsCover.get("id").isTextual()).isTrue();
+        assertThat(compactInfoWinsCover.path("id").asText()).isEqualTo("650745105623310604");
+        assertThat(compactInfoWinsCover.path("media_id").asText()).isEqualTo("info-cover-id");
+        assertThat(compactInfoWinsCover.path("cdn_url").asText()).isEqualTo("https://cdn.example.com/info-cover.jpg");
+        assertThat(compactInfoWinsCover.has("file_key")).isFalse();
+        assertThat(compactInfoWinsCover.has("blob_url")).isFalse();
+
+        JsonNode compactTwoCover = compactById.get(twoCoverId).path("cover");
+        assertThat(compactTwoCover.get("id").isTextual()).isTrue();
+        assertThat(compactTwoCover.path("id").asText()).isEqualTo("646979679038773134");
+        assertThat(compactTwoCover.path("media_id").asText()).isEqualTo("node-cov");
+        assertThat(compactTwoCover.path("cdn_url").asText()).isEqualTo("https://cdn.example.com/node.jpg");
+        assertThat(compactTwoCover.path("blur_hash").asText()).isEqualTo("bh-node");
+        assertThat(compactTwoCover.path("width_px").asInt()).isEqualTo(1024);
+        assertThat(compactTwoCover.path("height_px").asInt()).isEqualTo(768);
+        assertThat(compactTwoCover.path("mime_type").asText()).isEqualTo("image/webp");
         assertThat(compactById.get(twoCoverId).path("business_tags").path("business_sector_label").asText()).isEqualTo("Tham quan");
         assertThat(compactById.get(twoCoverId).path("business_tags").path("business_category_label").asText()).isEqualTo("Di tich");
+        assertThat(compactById.get(twoCoverId).path("business_tags").has("subcategory_tags")).isFalse();
         assertThat(compactById.get(blankCoverId).get("cover").isNull()).isTrue();
 
         JsonNode features = okData("GET", "/api/v1/pois/features?size=10&lang=vi", null);
@@ -564,16 +592,35 @@ class LegacyAndPracticalInfoIntegrationTest {
         for (JsonNode n : features) {
             featById.put(n.get("id").asText(), n);
         }
-        assertThat(featById.get(twoCoverId).path("cover").path("id").asText()).isEqualTo("node-cov");
-        assertThat(featById.get(twoCoverId).path("cover").path("file_key").asText()).isEqualTo("pois/node.jpg");
+        assertThat(featById.get(infoWinsId).path("cover").get("id").isTextual()).isTrue();
+        assertThat(featById.get(infoWinsId).path("cover").path("id").asText()).isEqualTo("650745105623310604");
+        assertThat(featById.get(infoWinsId).path("cover").path("cdn_url").asText()).isEqualTo("https://cdn.example.com/info-cover.jpg");
+        assertThat(featById.get(twoCoverId).path("cover").get("id").isTextual()).isTrue();
+        assertThat(featById.get(twoCoverId).path("cover").path("id").asText()).isEqualTo("646979679038773134");
+        assertThat(featById.get(twoCoverId).path("cover").path("cdn_url").asText()).isEqualTo("https://cdn.example.com/node.jpg");
+        assertThat(featById.get(twoCoverId).path("business_tags").has("subcategory_tags")).isFalse();
         assertThat(featById.get(blankCoverId).path("cover").get("id").isNull()).isTrue();
-        assertThat(featById.get(blankCoverId).path("cover").get("file_key").isNull()).isTrue();
+        assertThat(featById.get(blankCoverId).path("cover").get("media_id").isNull()).isTrue();
+        assertThat(featById.get(blankCoverId).path("cover").get("cdn_url").isNull()).isTrue();
 
+        JsonNode piInfoWins = okData("GET", "/api/v1/pois/" + infoWinsId + "/practical_info?lang=vi", null);
+        assertThat(piInfoWins.path("cover").get("id").isTextual()).isTrue();
+        assertThat(piInfoWins.path("cover").path("id").asText()).isEqualTo("650745105623310604");
+        assertThat(piInfoWins.path("cover").path("cdn_url").asText()).isEqualTo("https://cdn.example.com/info-cover.jpg");
         JsonNode piTwo = okData("GET", "/api/v1/pois/" + twoCoverId + "/practical_info?lang=vi", null);
-        assertThat(piTwo.path("cover").path("id").asText()).isEqualTo("node-cov");
-        assertThat(piTwo.path("cover").path("file_key").asText()).isEqualTo("pois/node.jpg");
+        assertThat(piTwo.path("cover").get("id").isTextual()).isTrue();
+        assertThat(piTwo.path("cover").path("id").asText()).isEqualTo("646979679038773134");
+        assertThat(piTwo.path("cover").path("cdn_url").asText()).isEqualTo("https://cdn.example.com/node.jpg");
         assertThat(piTwo.path("business_tags").path("business_sector_label").asText()).isEqualTo("Tham quan");
         JsonNode piBlank = okData("GET", "/api/v1/pois/" + blankCoverId + "/practical_info?lang=vi", null);
         assertThat(piBlank.get("cover").isNull()).isTrue();
+
+        JsonNode galleryInfoWins = okData("GET", "/api/v1/pois/" + infoWinsId + "/gallery", null);
+        assertThat(galleryInfoWins.get(0).get("id").isTextual()).isTrue();
+        assertThat(galleryInfoWins.get(0).get("id").asText()).isEqualTo("650745105623310605");
+
+        JsonNode blankGalleryBody = okBody("GET", "/api/v1/pois/" + blankCoverId + "/gallery", null);
+        assertThat(blankGalleryBody.path("data")).isEmpty();
+        assertThat(blankGalleryBody.path("meta").path("pagination").path("total_items").asInt()).isZero();
     }
 }
