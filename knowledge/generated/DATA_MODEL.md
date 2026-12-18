@@ -2,7 +2,7 @@
 
 > Auto-generated from `catalog/tables/**/*.yaml`. Do not hand-edit; run `python -X utf8 -m tools.vsvn gen-docs`.
 
-Total catalog tables: **30**
+Total catalog tables: **31**
 
 ## Layer: `ctrl` (8 tables)
 
@@ -25,7 +25,7 @@ Total catalog tables: **30**
 | `lh_vv_bronze.dbo.brz_pm_amenity_map_source` | 12 | - | - |
 | `lh_vv_bronze.dbo.brz_pm_policy` | 21 | - | - |
 
-## Layer: `silver` (10 tables)
+## Layer: `silver` (11 tables)
 
 | Table FQ | Columns | PostgreSQL Serving | Indexes |
 |---|---:|---|---|
@@ -39,6 +39,7 @@ Total catalog tables: **30**
 | `lh_vv_silver.dbo.slv_pm_amenity_map_source` | 12 | - | - |
 | `lh_vv_silver.dbo.slv_pm_policy` | 21 | - | - |
 | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | 19 | - | - |
+| `lh_vv_silver.dbo.ref_poi_exclude_type` | 6 | - | - |
 
 ## Layer: `gold` (9 tables)
 
