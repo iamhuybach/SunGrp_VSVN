@@ -17,3 +17,83 @@
   created_at: '2026-12-14T07:40:16.588466+00:00'
   snapshot_id: 20261214T074028_940855Z-update-project-97b7f9ac
   approved_at: '2026-12-14T07:40:28.970517+00:00'
+- id: learn-scoped-L01
+  kind: scoped_memory
+  target_file: .ai/memory/scoped/serving_postgres_api.md
+  title: '[L01] PG partial index predicate signature match & EXPLAIN verification'
+  content: PG partial index predicates must match exact function signatures (1-arg
+    vs 2-arg btrim fails predicate_implied_by()); keep predicates simple (e.g. col
+    IS NOT NULL) and verify via EXPLAIN tests.
+  trigger: curated_consolidation_20261216_add_cdn
+  status: approved
+  created_at: '2026-12-18T07:55:30.933404+00:00'
+  approved_at: '2026-12-18T07:55:30.933404+00:00'
+- id: learn-scoped-L02
+  kind: scoped_memory
+  target_file: .ai/memory/scoped/serving_postgres_api.md
+  title: '[L02] Cross-layer blank & Unicode NBSP whitespace consistency (PG/Java/Gates)'
+  content: 'Align blank checks across SQL, Java, and gates: PG 1-arg btrim()/JPQL
+    trim() strips only 0x20 and Java isBlank() skips NBSP (\u00A0/\u2007/\u202F);
+    use one shared whitespace set (e.g. btrim(..., E'' \t\n\r\u00A0'')).'
+  trigger: curated_consolidation_20261216_add_cdn
+  status: approved
+  created_at: '2026-12-18T07:55:30.933404+00:00'
+  approved_at: '2026-12-18T07:55:30.933404+00:00'
+- id: learn-scoped-L03
+  kind: scoped_memory
+  target_file: .ai/memory/scoped/serving_postgres_api.md
+  title: '[L03] Two-writer PG serving table protection (invalidation triggers, CAS,
+    IS DISTINCT FROM)'
+  content: Two-writer PG serving tables require BEFORE UPDATE invalidation triggers
+    (with WHEN), CAS contracts, and IS DISTINCT FROM overwrite/rollback checks; gld_srv_serve.pg.sql
+    omits indexes/triggers, so apply srv_poi_tables.pg.sql & verify pg_trigger.
+  trigger: curated_consolidation_20261216_add_cdn
+  status: approved
+  created_at: '2026-12-18T07:55:30.933404+00:00'
+  approved_at: '2026-12-18T07:55:30.933404+00:00'
+- id: learn-scoped-L04
+  kind: scoped_memory
+  target_file: .ai/memory/scoped/silver_gold_spark.md
+  title: '[L04] Delta snapshot pinning (VERSION AS OF) & early NOOP exit on empty
+    MERGE'
+  content: Pin Delta target snapshots via VERSION AS OF {ver_before} before anti-join/MERGE
+    to avoid race or lineage recompute; when 0 rows qualify, exit NOOP early instead
+    of empty MERGE + DESCRIBE HISTORY LIMIT 1.
+  trigger: curated_consolidation_20261216_brz_3rd
+  status: approved
+  created_at: '2026-12-18T07:55:30.933404+00:00'
+  approved_at: '2026-12-18T07:55:30.933404+00:00'
+- id: learn-scoped-L05
+  kind: scoped_memory
+  target_file: .ai/memory/scoped/silver_gold_spark.md
+  title: '[L05] Exact schema drift validation (names, order, dataType) before any
+    DDL/MERGE'
+  content: Validate deleted_flag and exact schema (names, order, dataType.simpleString())
+    before any DDL/MERGE/ensure_target so drift never mutates or silently casts targets.
+  trigger: curated_consolidation_20261216_brz_3rd
+  status: approved
+  created_at: '2026-12-18T07:55:30.933404+00:00'
+  approved_at: '2026-12-18T07:55:30.933404+00:00'
+- id: learn-scoped-L06
+  kind: scoped_memory
+  target_file: .ai/memory/scoped/silver_gold_spark.md
+  title: '[L06] PySpark UDF TimestampType OS-timezone trap & pre-UDF JSON validation'
+  content: Format TimestampType to ISO-8601 UTC in Spark SQL before Python UDFs (avoids
+    worker OS-TZ trap & bad '+07:00Z'); JSON-decode/validate JSON-string cols and
+    NULLs before regex or Python UDFs.
+  trigger: curated_consolidation_20261216_brz_3rd
+  status: approved
+  created_at: '2026-12-18T07:55:30.933404+00:00'
+  approved_at: '2026-12-18T07:55:30.933404+00:00'
+- id: learn-scoped-L07
+  kind: scoped_memory
+  target_file: .ai/memory/scoped/silver_gold_spark.md
+  title: '[L07] Fabric F16 memory hygiene (eager unpersist, Catalyst over UDFs, bounded
+    collect)'
+  content: 'Fabric F16 hygiene: cache shared DAGs before multi-action/MERGE, .unpersist()
+    intermediates eagerly, prefer Catalyst JSON/array ops over Python UDFs, and cap
+    .collect().'
+  trigger: curated_consolidation_20261216_brz_3rd
+  status: approved
+  created_at: '2026-12-18T07:55:30.933404+00:00'
+  approved_at: '2026-12-18T07:55:30.933404+00:00'

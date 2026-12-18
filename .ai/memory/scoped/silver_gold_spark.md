@@ -1,10 +1,12 @@
 ---
 domain: silver_gold_spark
 globs:
+  - "notebooks/NB_BRZ_*.ipynb"
   - "notebooks/NB_SLV_*.ipynb"
   - "notebooks/NB_ENR_*.ipynb"
   - "notebooks/NB_GLD_*.ipynb"
   - "notebooks/NB_LIB_TRANSFORM_SLV_GLD.ipynb"
+  - "lakehouse/nodes/bronze/**"
   - "lakehouse/nodes/silver/**"
   - "lakehouse/nodes/enrich/**"
   - "lakehouse/nodes/gold/**"
@@ -13,6 +15,8 @@ globs:
 - In Delta `MERGE ON`, use null-safe equality (`<=>`) whenever any key component may be NULL; plain `=` inserts duplicate rows on every rerun.
 - Multi-column `countDistinct(a, b)` in Spark silently drops tuples containing NULL; coalesce sentinels or group-by count when validating composite keys.
 - Never put Fabric Delta commands inside SQL subqueries (`SELECT ... FROM (DESCRIBE HISTORY ...)`); execute `DESCRIBE HISTORY` directly and filter in Python/DataFrame.
-- Materialize shared label/lookup DAGs before running multiple actions and MERGEs to prevent recomputation spikes on Fabric F16.
-- Validate `deleted_flag` and required schema columns before calling `ensure_target` so invalid configs never materialize partial target tables.
+- Pin Delta target snapshots via `VERSION AS OF {ver_before}` before anti-join/MERGE to avoid race or lineage recompute; when 0 rows qualify, exit `NOOP` early instead of empty `MERGE` + `DESCRIBE HISTORY LIMIT 1`.
+- Fabric F16 hygiene: cache shared DAGs before multi-action/MERGE, `.unpersist()` intermediates eagerly, prefer Catalyst JSON/array ops over Python UDFs, and cap `.collect()`.
+- Validate `deleted_flag` and exact schema (names, order, `dataType.simpleString()`) before any DDL/MERGE/`ensure_target` so drift never mutates or silently casts targets.
+- Format `TimestampType` to ISO-8601 UTC in Spark SQL before Python UDFs (avoids worker OS-TZ trap & bad `+07:00Z`); JSON-decode/validate JSON-string cols and NULLs before regex or Python UDFs.
 - Preserve `is_active = false` for `LEGACY_INIT` rows in `gld_srv_poi_info` (ADR-0005), and pick `is_cover = true` strictly among live rows with non-null, non-blank `blob_url` (ADR-0004).
