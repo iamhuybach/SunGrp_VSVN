@@ -1,4 +1,4 @@
-# ADR-0005
+# ADR-0005, ADR-0010
 FABRIC_NOTEBOOK_NAME = 'NB_GLD_SRV_POI_INFO'
 FABRIC_NOTEBOOK_KIND = 'node'
 FABRIC_RUN_LIBRARY = 'NB_LIB_TRANSFORM_SLV_GLD'
@@ -278,7 +278,8 @@ def build(ctx):
         F.when(is_google, F.col("review_count")).cast("int").alias("review_count"),
         "price_level", "price_min", "price_max",
         "cover_id", "cover_blob_url",
-        F.when(is_google, F.col("_rated")).alias("_rated"), F.col("_priced").alias("_priced"), F.col("_h.error").alias("_err"))
+        F.when(is_google, F.col("_rated")).alias("_rated"), F.col("_priced").alias("_priced"), F.col("_h.error").alias("_err")).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(out)
     errors = {r["_err"]: r["n"] for r in out.where("_err IS NOT NULL").groupBy("_err").count()
               .withColumnRenamed("count", "n").collect()}
     if errors:
@@ -302,8 +303,18 @@ def build(ctx):
                     F.sum(F.when(F.col("_priced").isNotNull(), 1).otherwise(0)).alias("price_matched"),
                     F.sum(F.when(~F.col("is_active"), 1).otherwise(0)).alias("is_active_false_kept")).first().asDict()
     ctx.metrics.update({name: int(value or 0) for name, value in extra.items()})
-    out = out.drop("_err", "_addr_group", "_old_group", "_priced")
-    return out.select(*OUT_COLS)
+    out = out.drop("_err", "_addr_group", "_old_group", "_priced").select(*OUT_COLS)
+    return apply_field_overrides(
+        out,
+        ctx.input("overrides"),
+        "srv_poi_info",
+        ("poi_id",),
+        OUT_COLS,
+        ctx,
+        allow_insert=False,
+        deleted_at_col=OVERRIDE_DELETED_AT_COL,
+        keep_owner_col=OVERRIDE_KEEP_OWNER_COL,
+    )
 
 SPEC = NodeSpec(
     trg_tbl="gld_srv_poi_info",
@@ -311,12 +322,15 @@ SPEC = NodeSpec(
             "multi_lang": "slv_enr_poi_info_multi_lang", "rating": "slv_3p_poi_rating",
             "review": "slv_3p_poi_review",
             "media": "slv_poi_media_info",
-            "price": "slv_3p_poi_price"},
+            "price": "slv_3p_poi_price",
+            "overrides": "slv_poi_change_field_override"},
     pk=("poi_id",),
     build=build,
     required_inputs=("entity",),
     write_mode="MERGE",
     reads_self=True,
+    deleted_at_col="_ov_deleted_at",
+    keep_owner_col="_ov_keep_owner",
 )
 
 # %% cell id=srvinfores

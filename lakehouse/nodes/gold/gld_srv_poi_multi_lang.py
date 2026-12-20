@@ -1,4 +1,4 @@
-# ADR-0003
+# ADR-0003, ADR-0010
 FABRIC_NOTEBOOK_NAME = 'NB_GLD_SRV_POI_MULTI_LANG'
 FABRIC_NOTEBOOK_KIND = 'node'
 FABRIC_RUN_LIBRARY = 'NB_LIB_TRANSFORM_SLV_GLD'
@@ -159,17 +159,31 @@ def build(ctx):
     out = with_labels(rows.join(codes, "poi_id", "left"), sec, cat, "_sc", "_cc").persist()
     ctx.cached.append(out)
     _label_warns(ctx, out, sec, cat)
-    return out.select(*OUT_COLS)
+    return apply_field_overrides(
+        out.select(*OUT_COLS),
+        ctx.input("overrides"),
+        "srv_poi_multi_lang",
+        ("poi_id", "lang"),
+        OUT_COLS,
+        ctx,
+        allow_insert=False,
+        deleted_at_col=OVERRIDE_DELETED_AT_COL,
+        keep_owner_col=OVERRIDE_KEEP_OWNER_COL,
+    )
 
 SPEC = NodeSpec(
     trg_tbl="gld_srv_poi_multi_lang",
     inputs={"multi_lang": "slv_enr_poi_info_multi_lang", "entity": "slv_poi_entity_non_enrich",
             "i18n": "slv_pn_business_service_i18ns",
-            "dict": "slv_ref_dictionary_amenities"},
+            "dict": "slv_ref_dictionary_amenities",
+            "overrides": "slv_poi_change_field_override"},
     pk=("poi_id", "lang"),
     build=build,
     required_inputs=("multi_lang", "entity", "dict"),
     write_mode="MERGE",
+    reads_self=True,
+    deleted_at_col="_ov_deleted_at",
+    keep_owner_col="_ov_keep_owner",
 )
 
 # %% cell id=srvmlres

@@ -710,6 +710,11 @@ class NodeSpec:
     reads_self: bool = False
     write_mode: str = "MERGE"
     deleted_flag: Optional[str] = None
+    deleted_at_col: Optional[str] = None
+    keep_owner_col: Optional[str] = None
+
+def _internal_cols(spec: NodeSpec) -> set:
+    return {c for c in (spec.deleted_flag, spec.deleted_at_col, spec.keep_owner_col) if c is not None}
 
 class NodeContext:
     """Thứ `build(ctx)` dùng: đọc đầu vào theo version đã chốt, đọc bảng đích hiện tại, ghi cảnh báo / số liệu."""
@@ -843,12 +848,42 @@ def add_row_hash(df: DataFrame, spec: NodeSpec) -> DataFrame:
             errs.append(f"cột cờ '{flag}' trùng cột kỹ thuật")
         if spec.soft_delete_set:
             errs.append("deleted_flag không dùng chung với soft_delete_set")
+    if spec.deleted_flag is not None and (spec.deleted_at_col is not None or spec.keep_owner_col is not None):
+        errs.append("deleted_flag không dùng chung với deleted_at_col/keep_owner_col")
+    if spec.deleted_at_col is not None and spec.keep_owner_col is not None and spec.deleted_at_col == spec.keep_owner_col:
+        errs.append("deleted_at_col và keep_owner_col không được trùng tên")
+    if spec.deleted_at_col is not None:
+        dcol = spec.deleted_at_col
+        if not _flag_name_ok(dcol):
+            errs.append(f"tên cột deleted_at_col '{dcol}' không hợp lệ")
+        if dcol not in df.columns:
+            errs.append(f"thiếu cột '{dcol}'")
+        else:
+            field = next(item for item in df.schema.fields if item.name == dcol)
+            if not isinstance(field.dataType, T.TimestampType):
+                errs.append(f"cột '{dcol}' phải là timestamp")
+        if dcol in spec.pk:
+            errs.append(f"cột '{dcol}' là khoá")
+        if dcol.lower() in TECH_NAMES:
+            errs.append(f"cột '{dcol}' trùng cột kỹ thuật")
+    if spec.keep_owner_col is not None:
+        kcol = spec.keep_owner_col
+        if not _flag_name_ok(kcol):
+            errs.append(f"tên cột keep_owner_col '{kcol}' không hợp lệ")
+        if kcol not in df.columns:
+            errs.append(f"thiếu cột '{kcol}'")
+        else:
+            field = next(item for item in df.schema.fields if item.name == kcol)
+            if not isinstance(field.dataType, T.BooleanType):
+                errs.append(f"cột '{kcol}' phải là boolean")
+        if kcol in spec.pk:
+            errs.append(f"cột '{kcol}' là khoá")
+        if kcol.lower() in TECH_NAMES:
+            errs.append(f"cột '{kcol}' trùng cột kỹ thuật")
     if errs:
         raise ConfigError(f"{spec.trg_tbl}: " + "; ".join(errs))
-    if spec.deleted_flag is not None:
-        cols = [c for c in df.columns if c not in spec.hash_exclude and c != spec.deleted_flag]
-    else:
-        cols = [c for c in df.columns if c not in spec.hash_exclude]
+    internal = _internal_cols(spec)
+    cols = [c for c in df.columns if c not in spec.hash_exclude and c not in internal]
     return df.withColumn("row_hash", _hash_expr(df, cols))
 
 def quality_gate(spec: NodeSpec, df: DataFrame, ctx: NodeContext) -> dict:
@@ -866,11 +901,15 @@ def quality_gate(spec: NodeSpec, df: DataFrame, ctx: NodeContext) -> dict:
         exprs.append(F.sum(F.when(F.expr(cond), 1).otherwise(0)).alias(f"_w{i}"))
     if spec.deleted_flag is not None:
         exprs.append(F.sum(F.when(F.col(spec.deleted_flag).isNull(), 1).otherwise(0)).alias("_flag_null"))
+    if spec.keep_owner_col is not None:
+        exprs.append(F.sum(F.when(F.col(spec.keep_owner_col).isNull(), 1).otherwise(0)).alias("_keep_own_null"))
     agg = df.agg(*exprs).first().asDict()
     blocks = {"pk_null": int(agg["_pk_null"] or 0),
               "pk_duplicate": df.groupBy(*pk).count().where("count > 1").count()}
     if spec.deleted_flag is not None:
         blocks["deleted_flag_null"] = int(agg["_flag_null"] or 0)
+    if spec.keep_owner_col is not None:
+        blocks["keep_owner_null"] = int(agg["_keep_own_null"] or 0)
     for i, (name, _) in enumerate(spec.block_checks):
         blocks[name] = int(agg[f"_b{i}"] or 0)
     for name, cols, where in spec.unique_checks:
@@ -885,29 +924,44 @@ def quality_gate(spec: NodeSpec, df: DataFrame, ctx: NodeContext) -> dict:
         raise QualityGateError(f"QG chặn {spec.trg_tbl}: {json_dumps(failed)}")
     return qg
 
-def diff_counts(src: DataFrame, trg_fq: str, pk: tuple, deleted_flag=None) -> dict:
+def diff_counts(src: DataFrame, trg_fq: str, pk: tuple, deleted_flag=None,
+                deleted_at_col=None, keep_owner_col=None) -> dict:
     """Số dòng MERGE sẽ insert / update / xoá mềm (1 lần full outer join theo khoá). Dùng cho DRY_RUN, log, và bỏ qua
     MERGE khi không có gì đổi (không tạo commit -> node con thấy hộp thư rỗng).
 
     Output: {"target_exists": bool, "inserted": n, "updated": n, "deactivated": n}
     """
     if deleted_flag is not None:
+        if deleted_at_col is not None or keep_owner_col is not None:
+            raise ConfigError(f"{trg_fq}: deleted_flag không dùng chung với deleted_at_col/keep_owner_col")
         return _diff_counts_flag(src, trg_fq, pk, deleted_flag)
     t = read_current(trg_fq)
     if t is None:
         return {"target_exists": False, "inserted": src.count(), "updated": 0, "deactivated": 0}
     pk = list(pk)
-    own = (F.col(OWNER_COL) if OWNER_COL in {c.lower() for c in t.columns}
-           else F.lit(None).cast("string"))
-    s = src.select(*pk, F.col("row_hash").alias("_s_hash"), F.lit(1).alias("_s_in"))
+    has_owner = OWNER_COL in {c.lower() for c in t.columns}
+    own = F.col(OWNER_COL) if has_owner else F.lit(None).cast("string")
+    s_cols = [*pk, F.col("row_hash").alias("_s_hash"), F.lit(1).alias("_s_in")]
+    if deleted_at_col is not None:
+        s_cols.append(F.col(deleted_at_col).alias("_s_del"))
+    if keep_owner_col is not None:
+        s_cols.append(F.col(keep_owner_col).alias("_s_keep_own"))
+    s = src.select(*s_cols)
     tt = t.select(*pk, F.col("row_hash").alias("_t_hash"), F.col("deleted_at").alias("_t_del"),
                   own.alias("_t_own"), F.lit(1).alias("_t_in"))
     j = s.join(tt, pk, "full_outer")
     both = F.col("_s_in").isNotNull() & F.col("_t_in").isNotNull()
+    del_changed = (~F.col("_t_del").eqNullSafe(F.col("_s_del"))) if deleted_at_col is not None else F.col("_t_del").isNotNull()
+    if keep_owner_col is not None:
+        keep_own = F.coalesce(F.col("_s_keep_own"), F.lit(False))
+        own_changed = ((~keep_own & F.col("_t_own").isNotNull())
+                       | (keep_own & F.col("_t_own").isNull()))
+    else:
+        own_changed = F.col("_t_own").isNotNull()
     r = j.agg(
         F.sum(F.when(F.col("_s_in").isNotNull() & F.col("_t_in").isNull(), 1).otherwise(0)).alias("ins"),
         F.sum(F.when(both & (F.col("_t_hash").isNull() | (F.col("_t_hash") != F.col("_s_hash"))
-                             | F.col("_t_del").isNotNull() | F.col("_t_own").isNotNull()), 1).otherwise(0)).alias("upd"),
+                             | del_changed | own_changed), 1).otherwise(0)).alias("upd"),
         F.sum(F.when(F.col("_s_in").isNull() & F.col("_t_in").isNotNull() & F.col("_t_del").isNull()
                      & F.col("_t_own").isNull(), 1).otherwise(0)).alias("dea"),
     ).first()
@@ -955,21 +1009,19 @@ def _diff_counts_flag(src: DataFrame, trg_fq: str, pk: tuple, deleted_flag: str)
     keys = ("inserted", "updated", "deactivated", "insert_deleted", "to_deleted", "undeleted", "deleted_changed")
     return {"target_exists": True, **{key: int(tallied[key] or 0) for key in keys}}
 
-def target_ddl(fq: str, schema: T.StructType) -> str:
-    """CREATE TABLE bảng đích từ schema build (bỏ row_hash) + 4 cột kỹ thuật; optimizeWrite + autoCompact như extract."""
+def target_ddl(fq: str, schema: T.StructType, include_owner: bool = False) -> str:
     cols = [(f.name, f.dataType.simpleString()) for f in schema.fields if f.name != "row_hash"] + list(TECH_COLUMNS)
+    if include_owner and OWNER_COL not in {n.lower() for n, _ in cols}:
+        cols.append((OWNER_COL, "string"))
     body = ",\n    ".join(f"`{n}` {t}" for n, t in cols)
     return f"CREATE TABLE IF NOT EXISTS {quote_name(fq)} (\n    {body}\n) USING DELTA\nTBLPROPERTIES ({TABLE_PROPERTIES})"
 
-def ensure_target(fq: str, schema: T.StructType, node: str) -> Optional[str]:
-    """Chưa có bảng -> CREATE ; có cột mới -> ALTER TABLE ADD COLUMNS ; lệch kiểu -> ConfigError ;
-    bảng có cột mà build không trả -> WARN (cột đó giữ giá trị cũ / NULL khi insert).
-
-    Output: "CREATED" | "ADDED [...]" | None
-    """
+def ensure_target(fq: str, schema: T.StructType, node: str, include_owner: bool = False) -> Optional[str]:
     wanted = [(f.name, f.dataType.simpleString()) for f in schema.fields if f.name != "row_hash"] + list(TECH_COLUMNS)
+    if include_owner and OWNER_COL not in {n.lower() for n, _ in wanted}:
+        wanted.append((OWNER_COL, "string"))
     if not table_exists(fq):
-        spark.sql(target_ddl(fq, schema))
+        spark.sql(target_ddl(fq, schema, include_owner=include_owner))
         return "CREATED"
     existing = table_columns(fq)
     mism = [f"{n} (bảng {existing[n.lower()]}, build {t})" for n, t in wanted
@@ -1007,26 +1059,66 @@ def reject_deleted_flag(name: Optional[str]) -> None:
     if not _flag_name_ok(name):
         raise ConfigError(f"tên cờ '{name}' không hợp lệ")
 
-def sql_merge_target(fq: str, view: str, cols: list, pk: tuple, soft_delete_set: dict,
-                     owner_col: Optional[str] = None, deleted_flag: Optional[str] = None) -> str:
-    """Câu MERGE row_hash + xoá mềm (tách hàm để test parse).
+def reject_internal_cols(spec: NodeSpec) -> None:
+    reject_deleted_flag(spec.deleted_flag)
+    if spec.deleted_flag is not None and (spec.deleted_at_col is not None or spec.keep_owner_col is not None):
+        raise ConfigError(f"{spec.trg_tbl}: deleted_flag không dùng chung với deleted_at_col/keep_owner_col")
+    if spec.deleted_at_col is not None and not _flag_name_ok(spec.deleted_at_col):
+        raise ConfigError(f"tên cột deleted_at_col '{spec.deleted_at_col}' không hợp lệ")
+    if spec.keep_owner_col is not None and not _flag_name_ok(spec.keep_owner_col):
+        raise ConfigError(f"tên cột keep_owner_col '{spec.keep_owner_col}' không hợp lệ")
+    if spec.deleted_at_col is not None and spec.keep_owner_col is not None and spec.deleted_at_col == spec.keep_owner_col:
+        raise ConfigError(f"{spec.trg_tbl}: deleted_at_col và keep_owner_col không được trùng tên")
 
-    Input : cols — cột nghiệp vụ (không gồm row_hash) ; soft_delete_set — {cột: biểu thức SQL} ;
-            owner_col — [THÊM 19/11] cột chủ dòng (load_origin) khi bảng đích có: không xoá mềm dòng có chủ,
-            MATCHED luôn cập nhật dòng có chủ và trả chủ về NULL. None -> câu MERGE như cũ.
-    """
+def sql_merge_target(fq: str, view: str, cols: list, pk: tuple, soft_delete_set: dict,
+                     owner_col: Optional[str] = None, deleted_flag: Optional[str] = None,
+                     deleted_at_col: Optional[str] = None, keep_owner_col: Optional[str] = None) -> str:
+    # ADR-0010
+    if deleted_flag is not None and (deleted_at_col is not None or keep_owner_col is not None):
+        raise ConfigError(f"{fq}: deleted_flag không dùng chung với deleted_at_col/keep_owner_col")
+    if deleted_at_col is not None:
+        if not _flag_name_ok(deleted_at_col):
+            raise ConfigError(f"{fq}: tên cột deleted_at_col '{deleted_at_col}' không hợp lệ")
+        if deleted_at_col in cols:
+            raise ConfigError(f"{fq}: cột '{deleted_at_col}' không được nằm trong cols")
+    if keep_owner_col is not None:
+        if not _flag_name_ok(keep_owner_col):
+            raise ConfigError(f"{fq}: tên cột keep_owner_col '{keep_owner_col}' không hợp lệ")
+        if keep_owner_col in cols:
+            raise ConfigError(f"{fq}: cột '{keep_owner_col}' không được nằm trong cols")
+        if keep_owner_col == deleted_at_col:
+            raise ConfigError(f"{fq}: deleted_at_col và keep_owner_col không được trùng tên")
+
     on = " AND ".join(f"t.`{c}` = s.`{c}`" for c in pk)
+    del_upd = f"t.`deleted_at` = s.`{deleted_at_col}`" if deleted_at_col is not None else "t.`deleted_at` = NULL"
+    del_ins = f"s.`{deleted_at_col}`" if deleted_at_col is not None else "CAST(NULL AS TIMESTAMP)"
+    del_changed = (f"NOT (t.`deleted_at` <=> s.`{deleted_at_col}`)"
+                   if deleted_at_col is not None else "t.`deleted_at` IS NOT NULL")
     upd = [f"t.`{c}` = s.`{c}`" for c in cols if c not in pk]
-    upd += ["t.`row_hash` = s.`row_hash`", "t.`updated_at` = current_timestamp()", "t.`deleted_at` = NULL"]
-    changed = "t.`row_hash` IS NULL OR t.`row_hash` <> s.`row_hash` OR t.`deleted_at` IS NOT NULL"
+    upd += ["t.`row_hash` = s.`row_hash`", "t.`updated_at` = current_timestamp()", del_upd]
+    changed = f"t.`row_hash` IS NULL OR t.`row_hash` <> s.`row_hash` OR {del_changed}"
     sd_when = "t.`deleted_at` IS NULL"
-    if owner_col:
-        upd.append(f"t.`{owner_col}` = CAST(NULL AS STRING)")
-        changed += f" OR t.`{owner_col}` IS NOT NULL"
-        sd_when += f" AND t.`{owner_col}` IS NULL"
     ins_cols = [f"`{c}`" for c in cols] + ["`row_hash`", "`created_at`", "`updated_at`", "`deleted_at`"]
-    ins_vals = [f"s.`{c}`" for c in cols] + ["s.`row_hash`", "current_timestamp()", "current_timestamp()",
-                                             "CAST(NULL AS TIMESTAMP)"]
+    ins_vals = [f"s.`{c}`" for c in cols] + ["s.`row_hash`", "current_timestamp()", "current_timestamp()", del_ins]
+    if owner_col:
+        if keep_owner_col is not None:
+            upd.append(
+                f"t.`{owner_col}` = CASE WHEN s.`{keep_owner_col}` "
+                f"THEN COALESCE(t.`{owner_col}`, '{OVERRIDE_OWNER_VALUE}') "
+                f"ELSE CAST(NULL AS STRING) END"
+            )
+            changed += (
+                f" OR (NOT coalesce(s.`{keep_owner_col}`, false) AND t.`{owner_col}` IS NOT NULL)"
+                f" OR (coalesce(s.`{keep_owner_col}`, false) AND t.`{owner_col}` IS NULL)"
+            )
+            ins_cols.append(f"`{owner_col}`")
+            ins_vals.append(
+                f"CASE WHEN s.`{keep_owner_col}` THEN '{OVERRIDE_OWNER_VALUE}' ELSE CAST(NULL AS STRING) END"
+            )
+        else:
+            upd.append(f"t.`{owner_col}` = CAST(NULL AS STRING)")
+            changed += f" OR t.`{owner_col}` IS NOT NULL"
+        sd_when += f" AND t.`{owner_col}` IS NULL"
     sd = ["t.`deleted_at` = current_timestamp()", "t.`updated_at` = current_timestamp()"]
     sd += [f"t.`{c}` = {expr}" for c, expr in soft_delete_set.items()]
     nl = ",\n    "
@@ -1072,15 +1164,10 @@ WHEN NOT MATCHED BY SOURCE AND {sd_when} THEN UPDATE SET
 """
 
 def persist_schema(schema: T.StructType, spec: NodeSpec) -> T.StructType:
-    """Bỏ cột cờ xoá khỏi schema ghi bảng. Cờ tắt thì trả nguyên schema.
-
-    Input : schema — schema build; spec — NodeSpec
-    Output: StructType không có deleted_flag
-    Ví dụ : persist_schema(df.schema, spec) đưa vào ensure_target
-    """
-    if spec.deleted_flag is None:
+    internal = _internal_cols(spec)
+    if not internal:
         return schema
-    return T.StructType([field for field in schema.fields if field.name != spec.deleted_flag])
+    return T.StructType([field for field in schema.fields if field.name not in internal])
 
 def merge_target(fq: str, df: DataFrame, spec: NodeSpec, tag: str, before_write=None) -> None:
     """MERGE df (đã có row_hash) vào bảng đích qua temp view tên duy nhất (các node chạy chung Spark session).
@@ -1089,9 +1176,11 @@ def merge_target(fq: str, df: DataFrame, spec: NodeSpec, tag: str, before_write=
     """
     view = f"_v_{spec.trg_tbl}_{tag}"
     df.createOrReplaceTempView(view)
-    cols = [c for c in df.columns if c != "row_hash" and c != spec.deleted_flag]
+    excluded = {"row_hash"} | _internal_cols(spec)
+    cols = [c for c in df.columns if c not in excluded]
     owner = OWNER_COL if OWNER_COL in table_columns(fq) else None
-    sql = sql_merge_target(fq, view, cols, spec.pk, spec.soft_delete_set, owner, spec.deleted_flag)
+    sql = sql_merge_target(fq, view, cols, spec.pk, spec.soft_delete_set, owner,
+                           spec.deleted_flag, spec.deleted_at_col, spec.keep_owner_col)
 
     def _write():
         if before_write is not None:
@@ -1437,8 +1526,8 @@ def run_node(spec: NodeSpec, p_exec_id: str = "", p_run_id: str = "", p_pinned_j
                                              "dirty": reason if dirty else None}
         res["qg"]["inbox"] = inbox
         load_mode = dag.nodes[trg_fq]["load_mode"]
-        if spec.deleted_flag is not None and load_mode == "APPEND":
-            raise ConfigError(f"{trg_fq}: deleted_flag không dùng với APPEND")
+        if (spec.deleted_flag is not None or spec.deleted_at_col is not None or spec.keep_owner_col is not None) and load_mode == "APPEND":
+            raise ConfigError(f"{trg_fq}: deleted_flag/deleted_at_col/keep_owner_col không dùng với APPEND")
         if load_mode == "APPEND" and not table_exists(trg_fq):
             raise ConfigError(f"{trg_fq}: chưa có bảng đích, tạo bằng NB_CREATE_DDL")
         target_missing = not table_exists(trg_fq)
@@ -1457,11 +1546,11 @@ def run_node(spec: NodeSpec, p_exec_id: str = "", p_run_id: str = "", p_pinned_j
         if load_mode == "APPEND":
             df = execute_append(spec, ctx, trg_fq, mode, exec_id, run_id, pl, history_limit, res, force, wm, states, read_v, edges_by_role)
             return res
-        reject_deleted_flag(spec.deleted_flag)
+        reject_internal_cols(spec)
         df = add_row_hash(spec.build(ctx), spec).persist(StorageLevel.MEMORY_AND_DISK)
         res["qg"].update(quality_gate(spec, df, ctx))
         res["qg"]["metrics"] = ctx.metrics
-        diff = diff_counts(df, trg_fq, spec.pk, spec.deleted_flag)
+        diff = diff_counts(df, trg_fq, spec.pk, spec.deleted_flag, spec.deleted_at_col, spec.keep_owner_col)
         if spec.deleted_flag is not None:
             res["qg"]["delete_flag"] = {
                 key: diff[key] for key in ("insert_deleted", "to_deleted", "undeleted", "deleted_changed")}
@@ -1470,7 +1559,8 @@ def run_node(spec: NodeSpec, p_exec_id: str = "", p_run_id: str = "", p_pinned_j
             f"(nguồn {res['qg']['rows']} dòng)", node=node)
         if mode == "RUN":
             refresh_flow_lock(pl, exec_id)
-            changed = ensure_target(trg_fq, persist_schema(df.schema, spec), node)
+            changed = ensure_target(trg_fq, persist_schema(df.schema, spec), node,
+                                    include_owner=(spec.keep_owner_col is not None))
             if changed:
                 log(f"Bảng đích: {changed}", node=node)
             if diff["inserted"] or diff["updated"] or diff["deactivated"]:
@@ -1855,3 +1945,236 @@ def iso_utc_ts(col) -> Column:
     pattern = ("^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]"
                "([.][0-9]+)?(Z|[+-][0-9][0-9]:[0-9][0-9])$")
     return F.when(value.rlike(pattern), F.to_utc_timestamp(value.cast("timestamp"), F.current_timezone()))
+
+# ADR-0010
+OVERRIDE_DELETED_AT_COL = "_ov_deleted_at"
+OVERRIDE_KEEP_OWNER_COL = "_ov_keep_owner"
+OVERRIDE_OWNER_VALUE = "POI_CHANGE_OVERRIDE"
+OVERRIDE_REQUIRED_COLS = (
+    "entity",
+    "field_name",
+    "field_value",
+    "is_explicit_null",
+    "occurred_at_ts",
+    "occurred_at_ns_rem",
+    "ingest_timestamp",
+    "event_id",
+)
+OVERRIDE_ISO_INSTANT_RE = (
+    "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    "(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+)
+OVERRIDE_META_SCHEMA = T.StructType([
+    T.StructField("val", T.StringType()),
+    T.StructField("is_null", T.BooleanType()),
+    T.StructField("ots", T.TimestampType()),
+    T.StructField("ons", T.IntegerType()),
+    T.StructField("its", T.TimestampType()),
+    T.StructField("eid", T.StringType()),
+])
+
+def cast_override_value(col_sql: str, data_type: T.DataType) -> Column:
+    if isinstance(data_type, T.StringType):
+        return F.expr(f"CAST({col_sql} AS STRING)")
+    if isinstance(data_type, T.BooleanType):
+        return F.expr(
+            f"CASE WHEN lower(trim({col_sql})) = 'true' THEN true "
+            f"WHEN lower(trim({col_sql})) = 'false' THEN false END"
+        )
+    if isinstance(data_type, T.TimestampType):
+        return F.when(
+            F.expr(f"trim({col_sql})").rlike(OVERRIDE_ISO_INSTANT_RE),
+            F.expr(f"try_cast(trim({col_sql}) AS TIMESTAMP)"),
+        )
+    return F.expr(f"try_cast(trim({col_sql}) AS {data_type.simpleString()})")
+
+def apply_field_overrides(
+    base_df: DataFrame,
+    overrides_df: DataFrame,
+    entity: str,
+    pk: tuple,
+    out_cols: tuple,
+    ctx: NodeContext,
+    *,
+    allow_insert: bool = False,
+    insert_defaults: Optional[dict] = None,
+    deleted_at_col: str = OVERRIDE_DELETED_AT_COL,
+    keep_owner_col: str = OVERRIDE_KEEP_OWNER_COL,
+    return_field_meta: tuple = (),
+) -> DataFrame:
+    # ADR-0010
+    pk = tuple(pk)
+    out_cols = tuple(out_cols)
+    need_cols = list(OVERRIDE_REQUIRED_COLS) + list(pk)
+    missing_ov = [c for c in need_cols if c not in overrides_df.columns]
+    if missing_ov:
+        raise ConfigError(f"{ctx.spec.trg_tbl}: slv_poi_change_field_override thiếu {missing_ov}")
+    pk_not_null = " AND ".join(f"`{k}` IS NOT NULL" for k in pk)
+    ov = overrides_df.where((F.col("entity") == F.lit(entity)) & F.expr(pk_not_null))
+    if ov.limit(1).count() == 0:
+        out = (base_df.select(*out_cols)
+               .withColumn(deleted_at_col, F.lit(None).cast("timestamp"))
+               .withColumn(keep_owner_col, F.lit(False)))
+        for mc in return_field_meta:
+            out = out.withColumn(f"__ov_m_{mc}", F.lit(None).cast(OVERRIDE_META_SCHEMA))
+        ctx.metrics["override_entity_keys"] = 0
+        return out
+
+    w_dedup = Window.partitionBy(*pk, "field_name").orderBy(
+        F.col("occurred_at_ts").desc_nulls_last(),
+        F.col("occurred_at_ns_rem").desc_nulls_last(),
+        F.col("ingest_timestamp").desc_nulls_last(),
+        F.col("event_id").desc_nulls_last(),
+        F.col("is_explicit_null").asc_nulls_last(),
+        F.col("field_value").asc_nulls_last(),
+    )
+    mutable_cols = [c for c in out_cols if c not in pk]
+    pivot_fields = mutable_cols + ["deleted_at"]
+    ov_latest = (
+        ov.where(F.col("field_name").isin(pivot_fields))
+        .withColumn("_rn", F.row_number().over(w_dedup))
+        .where(F.col("_rn") == 1)
+        .select(
+            *pk,
+            "field_name",
+            F.struct(
+                F.col("field_value").cast("string").alias("val"),
+                F.coalesce(F.col("is_explicit_null"), F.lit(False)).alias("is_null"),
+                F.col("occurred_at_ts").cast("timestamp").alias("ots"),
+                F.coalesce(F.col("occurred_at_ns_rem"), F.lit(0)).cast("int").alias("ons"),
+                F.col("ingest_timestamp").cast("timestamp").alias("its"),
+                F.col("event_id").cast("string").alias("eid"),
+            ).alias("_ov_payload"),
+        )
+    )
+    ov_wide = ov_latest.groupBy(*pk).pivot("field_name", pivot_fields).agg(F.first("_ov_payload"))
+    ov_wide = ov_wide.select(*pk, *[F.col(c).alias(f"__ov_p_{c}") for c in pivot_fields]).persist(
+        StorageLevel.MEMORY_AND_DISK
+    )
+    ctx.cached.append(ov_wide)
+    ov_key_count = ov_wide.count()
+    ctx.metrics["override_entity_keys"] = int(ov_key_count)
+    if ov_key_count == 0:
+        out = (base_df.select(*out_cols)
+               .withColumn(deleted_at_col, F.lit(None).cast("timestamp"))
+               .withColumn(keep_owner_col, F.lit(False)))
+        for mc in return_field_meta:
+            out = out.withColumn(f"__ov_m_{mc}", F.lit(None).cast(OVERRIDE_META_SCHEMA))
+        return out
+
+    types = {f.name: f.dataType for f in base_df.schema.fields}
+
+    def _overlay(col_name: str, fallback: Column) -> Column:
+        ov_c = F.col(f"__ov_p_{col_name}")
+        is_null_c = F.coalesce(ov_c.getField("is_null"), F.lit(False))
+        casted = cast_override_value(f"`__ov_p_{col_name}`.`val`", types[col_name])
+        return (
+            F.when(ov_c.isNull(), fallback)
+            .when(is_null_c, F.lit(None).cast(types[col_name]))
+            .when(casted.isNotNull(), casted)
+            .otherwise(fallback)
+            .alias(col_name)
+        )
+
+    def _del_expr(fallback_ts: Column) -> Column:
+        ov_d = F.col("__ov_p_deleted_at")
+        is_null_d = F.coalesce(ov_d.getField("is_null"), F.lit(False))
+        casted = cast_override_value("`__ov_p_deleted_at`.`val`", T.TimestampType())
+        return (
+            F.when(ov_d.isNull(), fallback_ts)
+            .when(is_null_d, F.lit(None).cast("timestamp"))
+            .when(casted.isNotNull(), casted)
+            .otherwise(fallback_ts)
+            .alias(deleted_at_col)
+        )
+
+    def _cast_fail_count(wide_df: DataFrame) -> int:
+        fail_terms = []
+        for cname in mutable_cols:
+            ov_c = F.col(f"__ov_p_{cname}")
+            is_null_c = F.coalesce(ov_c.getField("is_null"), F.lit(False))
+            casted = cast_override_value(f"`__ov_p_{cname}`.`val`", types[cname])
+            fail_terms.append(F.when(ov_c.isNotNull() & (~is_null_c) & casted.isNull(), F.lit(1)).otherwise(F.lit(0)))
+        ov_d = F.col("__ov_p_deleted_at")
+        is_null_d = F.coalesce(ov_d.getField("is_null"), F.lit(False))
+        casted_d = cast_override_value("`__ov_p_deleted_at`.`val`", T.TimestampType())
+        fail_terms.append(F.when(ov_d.isNotNull() & (~is_null_d) & casted_d.isNull(), F.lit(1)).otherwise(F.lit(0)))
+        total_expr = fail_terms[0]
+        for term in fail_terms[1:]:
+            total_expr = total_expr + term
+        row = wide_df.agg(F.sum(total_expr).alias("n")).first()
+        return int((row["n"] if row is not None else 0) or 0)
+
+    ctx.warn("override_cast_failed", _cast_fail_count(ov_wide))
+
+    def _meta_exprs() -> list:
+        return [F.col(f"__ov_p_{mc}").alias(f"__ov_m_{mc}") for mc in return_field_meta]
+
+    case_a = base_df.select(*out_cols).join(ov_wide, list(pk), "left").select(
+        *[F.col(c) if c in pk else _overlay(c, F.col(c)) for c in out_cols],
+        _del_expr(F.lit(None).cast("timestamp")),
+        F.lit(False).alias(keep_owner_col),
+        *_meta_exprs(),
+    )
+
+    ov_missing = ov_wide.join(base_df.select(*pk), list(pk), "left_anti").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(ov_missing)
+    if ov_missing.limit(1).count() == 0:
+        if not allow_insert:
+            ctx.warn("override_unmatched_pk", 0)
+        return case_a
+
+    parts = [case_a]
+    cur = ctx.current_target()
+    if cur is not None:
+        missing_cur = [c for c in (*out_cols, "deleted_at") if c not in cur.columns]
+        if missing_cur:
+            raise ConfigError(f"{ctx.spec.trg_tbl}: bảng đích thiếu {missing_cur}")
+        cur_proj = cur.select(
+            *[F.col(c).cast(types[c]).alias(c) for c in out_cols],
+            F.col("deleted_at").cast("timestamp").alias("__cur_deleted_at"),
+        )
+        case_b = cur_proj.join(ov_missing, list(pk), "inner").select(
+            *[F.col(c) if c in pk else _overlay(c, F.col(c)) for c in out_cols],
+            _del_expr(F.col("__cur_deleted_at")),
+            F.lit(True).alias(keep_owner_col),
+            *_meta_exprs(),
+        )
+        parts.append(case_b)
+        ov_still_missing = ov_missing.join(cur.select(*pk), list(pk), "left_anti").persist(StorageLevel.MEMORY_AND_DISK)
+        ctx.cached.append(ov_still_missing)
+    else:
+        ov_still_missing = ov_missing
+
+    if allow_insert:
+        defaults = insert_defaults or {}
+        ins_del = _del_expr(F.lit(None).cast("timestamp"))
+        with_del = ov_still_missing.withColumn("__ins_deleted_at", ins_del)
+        ins_exprs = []
+        for c in out_cols:
+            if c in pk:
+                ins_exprs.append(F.col(c).cast(types[c]).alias(c))
+                continue
+            default_spec = defaults.get(c)
+            if callable(default_spec):
+                fb = default_spec(F.col("__ins_deleted_at")).cast(types[c])
+            elif default_spec is not None:
+                fb = F.lit(default_spec).cast(types[c])
+            else:
+                fb = F.lit(None).cast(types[c])
+            ins_exprs.append(_overlay(c, fb))
+        case_c = with_del.select(
+            *ins_exprs,
+            F.col("__ins_deleted_at").alias(deleted_at_col),
+            F.lit(True).alias(keep_owner_col),
+            *_meta_exprs(),
+        )
+        parts.append(case_c)
+    else:
+        unmatched = ov_still_missing.count()
+        ctx.warn("override_unmatched_pk", unmatched)
+
+    result = parts[0]
+    for p in parts[1:]:
+        result = result.unionByName(p)
+    return result

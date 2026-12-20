@@ -1,3 +1,4 @@
+# ADR-0010
 FABRIC_NOTEBOOK_NAME = 'NB_GLD_SRV_POI_REVIEW'
 FABRIC_NOTEBOOK_KIND = 'node'
 FABRIC_RUN_LIBRARY = 'NB_LIB_TRANSFORM_SLV_GLD'
@@ -61,15 +62,29 @@ def build(ctx):
                        F.lit(None).cast("string").alias("title"))
     rows = review.join(rt.withColumn("_rated", F.lit(True)), "poi_id", "left")
     ctx.metrics.update(rating_matched=rows.where("_rated IS NOT NULL").count())
-    return rows.select(*OUT_COLS)
+    return apply_field_overrides(
+        rows.select(*OUT_COLS),
+        ctx.input("overrides"),
+        "srv_poi_review",
+        ("review_id",),
+        OUT_COLS,
+        ctx,
+        allow_insert=False,
+        deleted_at_col=OVERRIDE_DELETED_AT_COL,
+        keep_owner_col=OVERRIDE_KEEP_OWNER_COL,
+    )
 
 SPEC = NodeSpec(
     trg_tbl="gld_srv_poi_review",
-    inputs={"review": "slv_3p_poi_review", "rating": "slv_3p_poi_rating", "poi": "slv_3p_poi"},
+    inputs={"review": "slv_3p_poi_review", "rating": "slv_3p_poi_rating", "poi": "slv_3p_poi",
+            "overrides": "slv_poi_change_field_override"},
     pk=("review_id",),
     build=build,
     required_inputs=("review", "poi"),
     write_mode="MERGE",
+    reads_self=True,
+    deleted_at_col="_ov_deleted_at",
+    keep_owner_col="_ov_keep_owner",
 )
 
 # %% cell id=srvrvres

@@ -400,3 +400,43 @@ edges:
   load_params: null
   description: null
   nb_name: NB_GLD_SRV_POI_MULTI_LANG
+- src_schema: lh_vv_silver.dbo
+  src_tbl: slv_poi_change_field_override
+  trg_schema: lh_vv_gold.dbo
+  trg_tbl: gld_srv_poi_info
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_GLD_SRV_POI_INFO
+- src_schema: lh_vv_silver.dbo
+  src_tbl: slv_poi_change_field_override
+  trg_schema: lh_vv_gold.dbo
+  trg_tbl: gld_srv_poi_multi_lang
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_GLD_SRV_POI_MULTI_LANG
+- src_schema: lh_vv_silver.dbo
+  src_tbl: slv_poi_change_field_override
+  trg_schema: lh_vv_gold.dbo
+  trg_tbl: gld_srv_poi_media_gallery
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_GLD_SRV_POI_MEDIA_GALLERY
+- src_schema: lh_vv_silver.dbo
+  src_tbl: slv_poi_change_field_override
+  trg_schema: lh_vv_gold.dbo
+  trg_tbl: gld_srv_poi_review
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_GLD_SRV_POI_REVIEW

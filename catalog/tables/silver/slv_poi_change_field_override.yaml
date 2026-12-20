@@ -1,0 +1,83 @@
+table: slv_poi_change_field_override
+fq: lh_vv_silver.dbo.slv_poi_change_field_override
+layer: silver
+lakehouse: lh_vv_silver
+schema: dbo
+order: 24
+partition_by: []
+comment: Field-level final overrides extracted from brz_poi_changes_events
+tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
+  = ''true'''
+columns:
+- name: entity
+  spark_type: STRING
+  nullable: true
+- name: record_key
+  spark_type: STRING
+  nullable: true
+- name: field_name
+  spark_type: STRING
+  nullable: true
+- name: poi_id
+  spark_type: STRING
+  nullable: true
+- name: lang
+  spark_type: STRING
+  nullable: true
+- name: media_id
+  spark_type: STRING
+  nullable: true
+- name: amenity_group
+  spark_type: STRING
+  nullable: true
+- name: amenity
+  spark_type: STRING
+  nullable: true
+- name: review_id
+  spark_type: STRING
+  nullable: true
+- name: field_value
+  spark_type: STRING
+  nullable: true
+- name: is_explicit_null
+  spark_type: BOOLEAN
+  nullable: true
+- name: event_type
+  spark_type: STRING
+  nullable: true
+- name: source
+  spark_type: STRING
+  nullable: true
+- name: schema_version
+  spark_type: STRING
+  nullable: true
+- name: event_id
+  spark_type: STRING
+  nullable: true
+- name: occurred_at_raw
+  spark_type: STRING
+  nullable: true
+- name: occurred_at_ts
+  spark_type: TIMESTAMP
+  nullable: true
+- name: occurred_at_ns_rem
+  spark_type: INT
+  nullable: true
+- name: ingest_timestamp
+  spark_type: TIMESTAMP
+  nullable: true
+- name: actor_json
+  spark_type: STRING
+  nullable: true
+- name: correlation_id
+  spark_type: STRING
+  nullable: true
+- name: _src_version
+  spark_type: BIGINT
+  nullable: true
+- name: created_at
+  spark_type: TIMESTAMP
+  nullable: true
+- name: updated_at
+  spark_type: TIMESTAMP
+  nullable: true

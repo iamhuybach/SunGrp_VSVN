@@ -2,13 +2,13 @@
 
 > Auto-generated from `catalog/pipelines/*.yaml` and `catalog/registry/**/*.yaml`. Do not hand-edit.
 
-- Pipelines: **4** (103 edges)
-- Source Watermarks: **4**
+- Pipelines: **4** (109 edges)
+- Source Watermarks: **5**
 - Extract Schema Registry Tables: **38**
 
 ## Pipelines & Active Edges
 
-### `PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00` (38/38 active)
+### `PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00` (39/39 active)
 
 | Source | Target | Mode | Active | Notebook |
 |---|---|---|---:|---|
@@ -50,6 +50,7 @@
 | `lh_vv_bronze.dbo.cms_raw_data` | `lh_vv_silver.dbo.slv_cms_promotion_article` | `DOC` | 1 | - |
 | `lh_vv_bronze.dbo.brz_enrichment_result` | `lh_vv_silver.dbo.slv_enr_poi_info_multi_lang` | `DOC` | 1 | - |
 | `lh_vv_bronze.dbo.brz_enrichment_result` | `lh_vv_silver.dbo.slv_enr_poi_destination` | `DOC` | 1 | - |
+| `lh_vv_bronze.dbo.brz_poi_changes_events` | `lh_vv_silver.dbo.slv_poi_change_field_override` | `DOC` | 1 | `NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV` |
 
 ### `PL_VV_TRANS_SLV_TO_ENR_15M` (21/24 active)
 
@@ -80,13 +81,14 @@
 | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `lh_vv_silver.dbo.slv_poi_entity_non_enrich` | `RECOMPUTE` | 1 | - |
 | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `lh_vv_silver.dbo.slv_poi_amenity` | `RECOMPUTE` | 1 | - |
 
-### `PL_VV_TRANS_SLV_TO_GLD_1H` (1/1 active)
+### `PL_VV_TRANS_SLV_TO_GLD_1H` (2/2 active)
 
 | Source | Target | Mode | Active | Notebook |
 |---|---|---|---:|---|
 | `lh_vv_silver.dbo.slv_poi_amenity` | `lh_vv_gold.dbo.gld_srv_poi_amenity` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_AMENITY` |
+| `lh_vv_silver.dbo.slv_poi_change_field_override` | `lh_vv_gold.dbo.gld_srv_poi_amenity` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_AMENITY` |
 
-### `PL_VV_TRANS_SLV_TO_GLD_30M` (39/40 active)
+### `PL_VV_TRANS_SLV_TO_GLD_30M` (43/44 active)
 
 | Source | Target | Mode | Active | Notebook |
 |---|---|---|---:|---|
@@ -130,6 +132,10 @@
 | `lh_vv_silver.dbo.slv_3p_poi` | `lh_vv_gold.dbo.gld_srv_poi_review` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_REVIEW` |
 | `lh_vv_silver.dbo.slv_3p_poi` | `lh_vv_silver.dbo.slv_poi_media_info` | `RECOMPUTE` | 1 | `NB_SLV_POI_MEDIA_INFO` |
 | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `lh_vv_gold.dbo.gld_srv_poi_multi_lang` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_MULTI_LANG` |
+| `lh_vv_silver.dbo.slv_poi_change_field_override` | `lh_vv_gold.dbo.gld_srv_poi_info` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_INFO` |
+| `lh_vv_silver.dbo.slv_poi_change_field_override` | `lh_vv_gold.dbo.gld_srv_poi_multi_lang` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_MULTI_LANG` |
+| `lh_vv_silver.dbo.slv_poi_change_field_override` | `lh_vv_gold.dbo.gld_srv_poi_media_gallery` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_MEDIA_GALLERY` |
+| `lh_vv_silver.dbo.slv_poi_change_field_override` | `lh_vv_gold.dbo.gld_srv_poi_review` | `RECOMPUTE` | 1 | `NB_GLD_SRV_POI_REVIEW` |
 
 ## Extract Registry Inventory
 

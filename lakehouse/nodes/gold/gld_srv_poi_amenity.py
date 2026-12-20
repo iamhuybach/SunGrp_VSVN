@@ -1,4 +1,4 @@
-# ADR-0003
+# ADR-0003, ADR-0010
 FABRIC_NOTEBOOK_NAME = 'NB_GLD_SRV_POI_AMENITY'
 FABRIC_NOTEBOOK_KIND = 'node'
 FABRIC_RUN_LIBRARY = 'NB_LIB_TRANSFORM_SLV_GLD'
@@ -21,7 +21,7 @@ OLD_SCHEMA_COL = "enum_group_code"
 def build(ctx):
     if table_exists(ctx.trg_fq) and OLD_SCHEMA_COL in table_columns(ctx.trg_fq):
         raise ConfigError(f"{ctx.trg_fq} còn cột {OLD_SCHEMA_COL} (schema cũ): chạy d13py của NB_CREATE_DDL")
-    return ctx.input("amenity").select(
+    base = ctx.input("amenity").select(
         "poi_id", "business_sector",
         F.col("category_group_code").alias("category_group"),
         F.col("enum_group_code").alias("amenity_group"),
@@ -31,14 +31,28 @@ def build(ctx):
         F.col("amenity_group").alias("amenity_group_label"),
         F.col("enum_label").alias("amenity_label"),
     ).select(*OUT_COLS)
+    return apply_field_overrides(
+        base,
+        ctx.input("overrides"),
+        "srv_poi_amenity",
+        ("poi_id", "amenity_group", "amenity", "lang"),
+        OUT_COLS,
+        ctx,
+        allow_insert=False,
+        deleted_at_col=OVERRIDE_DELETED_AT_COL,
+        keep_owner_col=OVERRIDE_KEEP_OWNER_COL,
+    )
 
 SPEC = NodeSpec(
     trg_tbl="gld_srv_poi_amenity",
-    inputs={"amenity": "slv_poi_amenity"},
+    inputs={"amenity": "slv_poi_amenity", "overrides": "slv_poi_change_field_override"},
     pk=("poi_id", "amenity_group", "amenity", "lang"),
     build=build,
     required_inputs=("amenity",),
     write_mode="MERGE",
+    reads_self=True,
+    deleted_at_col="_ov_deleted_at",
+    keep_owner_col="_ov_keep_owner",
 )
 
 # %% cell id=srvamenityres

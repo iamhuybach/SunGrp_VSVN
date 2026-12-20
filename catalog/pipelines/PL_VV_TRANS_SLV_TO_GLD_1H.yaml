@@ -10,3 +10,13 @@ edges:
   load_params: null
   description: null
   nb_name: NB_GLD_SRV_POI_AMENITY
+- src_schema: lh_vv_silver.dbo
+  src_tbl: slv_poi_change_field_override
+  trg_schema: lh_vv_gold.dbo
+  trg_tbl: gld_srv_poi_amenity
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_GLD_SRV_POI_AMENITY

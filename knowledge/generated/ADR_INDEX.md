@@ -15,6 +15,7 @@
 | `ADR-0007` | `active` | 2026-11-16 | Serving API Bearer Auth and Environment-Injected Hosts | `ADR-0007-api-gateway-bearer-auth.md` |
 | `ADR-0008` | `active` | 2026-12-14 | Zero-Prose Pointer-Only Code Policy | `ADR-0008-zero-prose-machine-verified-code.md` |
 | `ADR-0009` | `active` | 2026-12-14 | Official SSoT Cutover to catalog/ and lakehouse/ | `ADR-0009-catalog-lakehouse-ssot-cutover.md` |
+| `ADR-0010` | `active` | 2026-12-18 | Field-Level Final Override Pipeline from brz_poi_changes_events | `ADR-0010-poi-change-field-level-final-override.md` |
 
 ## Registered Level 3 Invariants
 

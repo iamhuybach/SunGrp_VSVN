@@ -14,6 +14,7 @@ NOTEBOOKS = {
     "NB_EXTRACT_3RD_PARTY_CDC_BRZ_TO_SLV": "NB_EXTRACT_3RD_PARTY_CDC_BRZ_TO_SLV.ipynb",
     "NB_EXTRACT_CMS_CDC_BRZ_TO_SLV": "NB_EXTRACT_CMS_CDC_BRZ_TO_SLV.ipynb",
     "NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV": "NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV.ipynb",
+    "NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV": "lakehouse/nodes/extract/extract_poi_changes.py",
     "NB_00_ORCHES_SLV_TO_ENR_15P": "NB_00_ORCHES_SLV_TO_ENR.ipynb",
     "NB_00_ORCHES_SLV_TO_GLD_30M": "NB_00_ORCHES_SLV_TO_GLD.ipynb",
 }
@@ -23,6 +24,7 @@ SOURCES = {
     "If_Run_3P": "brz_3rd_crawler_poi_stream",
     "If_Run_CMS": "cms_raw_data",
     "If_Run_ENRICH": "brz_enrichment_result",
+    "If_Run_POI_CHANGES": "brz_poi_changes_events",
 }
 PARTNER_ID = "2baecfc9-a8a3-4905-965f-f16eb6244fee"
 GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
@@ -59,6 +61,11 @@ def _by_name(doc: dict, name: str) -> dict:
 
 
 def _parameter_source(notebook_file: str) -> str:
+    if notebook_file.endswith(".py"):
+        raw = (ROOT / notebook_file).read_text(encoding="utf-8")
+        m = re.search(r"(?ms)^#\s*%%\s+parameters\s+id=\S+\s*\n(.*?)(?=^#\s*%%\s+|\Z)", raw)
+        assert m, notebook_file
+        return m.group(1)
     nb = json.loads((ROOT / "notebooks" / notebook_file).read_text(encoding="utf-8"))
     cells = [
         cell for cell in nb["cells"]
@@ -124,7 +131,7 @@ def test_fl00_sources_and_dispatch():
     doc = _load("FL_00")
     props = _props(doc)
     assert props["concurrency"] == 1
-    chain = ["PARTNER", "3P", "CMS", "ENRICH"]
+    chain = ["PARTNER", "3P", "CMS", "ENRICH", "POI_CHANGES"]
     for suffix, source in zip(chain, SOURCES.values(), strict=True):
         query = _by_name(doc, f"Get_Config_{suffix}")["typeProperties"]["scripts"][0]["text"]["value"]
         assert "src_schema = 'lh_vv_bronze.dbo'" in query
@@ -155,7 +162,7 @@ def test_fl00_wave_failure_paths():
     doc = _load("FL_00")
     props = _props(doc)
     assert props["variables"]["v_any_failed"]["defaultValue"] == "false"
-    chain = ["PARTNER", "3P", "CMS", "ENRICH"]
+    chain = ["PARTNER", "3P", "CMS", "ENRICH", "POI_CHANGES"]
     names = [activity["name"] for activity, _in_true, _names in _walk(props["activities"])]
     assert not any(name.startswith("Fail_Source_") for name in names)
     for index, suffix in enumerate(chain):
@@ -172,14 +179,12 @@ def test_fl00_wave_failure_paths():
         ]
         assert config_flag["typeProperties"]["variableName"] == "v_any_failed"
         assert foreach_flag["typeProperties"]["variableName"] == "v_any_failed"
-        if index == 0:
-            assert {"activity": "Validate_Extract_Binding", "dependencyConditions": ["Succeeded"]} in wave["dependsOn"]
-        else:
-            assert wave["dependsOn"] == [
-                {"activity": f"Wave_{chain[index - 1]}", "dependencyConditions": ["Completed"]},
-            ]
+        assert {"activity": "Validate_Extract_Binding", "dependencyConditions": ["Succeeded"]} in wave["dependsOn"]
+        assert {"activity": "Lookup_WM", "dependencyConditions": ["Succeeded"]} in wave["dependsOn"]
+        if index > 0:
+            assert {"activity": f"Wave_{chain[index - 1]}", "dependencyConditions": ["Completed"]} in wave["dependsOn"]
     final = _by_name(doc, "If_Any_Failed")
-    assert final["dependsOn"] == [{"activity": "Wave_ENRICH", "dependencyConditions": ["Completed"]}]
+    assert final["dependsOn"] == [{"activity": "Wave_POI_CHANGES", "dependencyConditions": ["Completed"]}]
     assert final["typeProperties"]["expression"]["value"] == "@equals(variables('v_any_failed'), 'true')"
     assert [item["name"] for item in final["typeProperties"]["ifTrueActivities"]] == ["Fail_Extract_Waves"]
 
@@ -203,7 +208,7 @@ def test_fl00_partner_activity_unchanged():
 def test_fl00_binding_fails_closed():
     doc = _load("FL_00")
     expression = _by_name(doc, "Validate_Extract_Binding")["typeProperties"]["expression"]["value"]
-    for name in ("nb_extract_3p_id", "nb_extract_cms_id", "nb_extract_enr_id", "workspace_id"):
+    for name in ("nb_extract_3p_id", "nb_extract_cms_id", "nb_extract_enr_id", "nb_extract_poi_changes_id", "workspace_id"):
         assert f"empty(pipeline().parameters.{name})" in expression
         assert f"contains(pipeline().parameters.{name}, 'PENDING')" in expression
     deps = [item["activity"] for item in _by_name(doc, "Wave_PARTNER")["dependsOn"]]
@@ -291,6 +296,7 @@ def test_lock_outlives_activity_timeout():
         "NB_EXTRACT_3RD_PARTY_CDC_BRZ_TO_SLV",
         "NB_EXTRACT_CMS_CDC_BRZ_TO_SLV",
         "NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV",
+        "NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV",
     ):
         activity = _by_name(doc, name)
         running = int(activity["typeProperties"]["parameters"]["running_timeout_minutes"]["value"])
