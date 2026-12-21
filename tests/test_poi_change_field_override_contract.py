@@ -146,18 +146,22 @@ def test_catalog_silver_table_watermarks_and_pipeline_edges() -> None:
         assert col.get("nullable", True) is True, col
         assert "NOT NULL" not in str(col["spark_type"]).upper(), col
 
-    wms = [w for w in manifest.watermarks if w.get("src_tbl") == "brz_poi_changes_events"]
+    wms_v1 = [w for w in manifest.watermarks if w.get("src_tbl") == "brz_poi_changes_events"]
+    assert wms_v1 == []
+
+    wms = [w for w in manifest.watermarks if w.get("src_tbl") == "brz_poi_changes_events_ver2"]
     assert len(wms) == 1
-    assert wms[0]["watermark_id"] == "wm_transform_brz_poi_changes_events"
+    assert wms[0]["watermark_id"] == "wm_transform_brz_poi_changes_events_ver2"
     assert wms[0]["watermark_col"] == "ingest_timestamp"
     assert wms[0]["notebook_name"] == "NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV"
 
     fl00_edges = [
         e for e in manifest.pipelines["PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00"]
-        if e["src_tbl"] == "brz_poi_changes_events" and e["is_active"] == 1
+        if e["trg_tbl"] == "slv_poi_change_field_override"
     ]
     assert len(fl00_edges) == 1
-    assert fl00_edges[0]["trg_tbl"] == "slv_poi_change_field_override"
+    assert fl00_edges[0]["is_active"] == 1
+    assert fl00_edges[0]["src_tbl"] == "brz_poi_changes_events_ver2"
     assert fl00_edges[0]["load_mode"] not in ("RECOMPUTE", "APPEND")
     assert fl00_edges[0]["nb_name"] == "NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV"
 
@@ -712,3 +716,196 @@ def test_build_fabric_compiles_new_extract_notebook(tmp_path: Path) -> None:
     code_sources = ["".join(c["source"]) for c in doc["cells"] if c["cell_type"] == "code"]
     assert any(s.strip() == "%run NB_LIB_EXTRACT_RAWDATA" for s in code_sources)
     assert any("parameters" in (c.get("metadata", {}).get("tags") or []) for c in doc["cells"])
+    param_src = next(
+        "".join(c["source"]) for c in doc["cells"]
+        if "parameters" in (c.get("metadata", {}).get("tags") or [])
+    )
+    assert 'src_tbl                 = "brz_poi_changes_events_ver2"' in param_src
+
+
+def test_migration_20261221_01_cutover_plan_apply_verify_and_guards() -> None:
+    mig_path = ROOT / "lakehouse" / "migrations" / "20261221_01_cutover_poi_changes_ver2.py"
+    spec_mod = importlib.util.spec_from_file_location("mig_poi_ver2", mig_path)
+    assert spec_mod and spec_mod.loader
+    mod = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(mod)
+
+    mig = mod.build_migration(ROOT)
+    assert mig.migration_id == "20261221_01_cutover_poi_changes_ver2"
+
+    state: dict[str, Any] = {
+        "target_exists": True,
+        "v2_exists": True,
+        "v2_cols": list(mod.REQUIRED_V2_COLS) + ["lang", "correlationId"],
+        "v2_partition_cols": [],
+        "v2_min_reader": 1,
+        "rows": 6,
+        "wm": [
+            {
+                "watermark_id": "wm_transform_brz_poi_changes_events",
+                "src_schema": mod.SRC_BRONZE_SCHEMA,
+                "src_tbl": mod.OLD_SRC_TBL,
+                "watermark_column": mod.WATERMARK_COL,
+                "last_src_version": 104,
+                "status": "SUCCESS",
+            }
+        ],
+        "edges": [
+            {
+                "pl_name": mod.FL00_PL,
+                "src_schema": mod.SRC_BRONZE_SCHEMA,
+                "src_tbl": mod.OLD_SRC_TBL,
+                "trg_schema": "lh_vv_silver.dbo",
+                "trg_tbl": "slv_poi_change_field_override",
+                "is_active": 1,
+                "load_mode": "DOC",
+                "nb_name": mod.EXTRACT_NB,
+            },
+            *[
+                {
+                    "pl_name": pl,
+                    "src_schema": "lh_vv_silver.dbo",
+                    "src_tbl": "slv_poi_change_field_override",
+                    "trg_schema": "lh_vv_gold.dbo",
+                    "trg_tbl": tt,
+                    "is_active": 1,
+                    "load_mode": "RECOMPUTE",
+                    "nb_name": nb,
+                }
+                for pl, tt, nb in mod.GOLD_EXPECTED_EDGES
+            ],
+        ],
+    }
+
+    wm_sql_txt = mod.build_watermark_merge_sql()
+    assert "WHEN NOT MATCHED THEN INSERT" in wm_sql_txt
+    assert "WHEN MATCHED" not in wm_sql_txt
+    assert "trg_tbl IS NULL" in wm_sql_txt
+    assert "CAST(-1 AS BIGINT)" in wm_sql_txt
+    assert "<=>" in mod.build_pipeline_config_merge_sql()
+    assert f"src_tbl = '{mod.OLD_SRC_TBL}'" in mod.build_delete_v1_watermark_sql()
+    assert f"src_tbl = '{mod.OLD_SRC_TBL}'" in mod.build_delete_v1_edge_sql()
+
+    class _FakeDF:
+        def __init__(self, rows: list[dict[str, Any]], cnt: int | None = None, columns: list[str] | None = None):
+            self._rows = rows
+            self._cnt = cnt if cnt is not None else len(rows)
+            self.columns = columns or []
+
+        def collect(self) -> list[dict[str, Any]]:
+            return list(self._rows)
+
+        def count(self) -> int:
+            return self._cnt
+
+    class _FakeCatalog:
+        def tableExists(self, fq: str) -> bool:
+            if fq == mod.NEW_SRC_FQ:
+                return state["v2_exists"]
+            return fq == mod.TARGET_FQ and state["target_exists"]
+
+    class _FakeSpark:
+        catalog = _FakeCatalog()
+
+        def table(self, fq: str) -> _FakeDF:
+            if fq == mod.NEW_SRC_FQ:
+                return _FakeDF([], columns=state["v2_cols"])
+            assert fq == mod.TARGET_FQ
+            return _FakeDF([], cnt=state["rows"])
+
+        def sql(self, query: str) -> _FakeDF:
+            q = query.strip()
+            if q.startswith(f"DESCRIBE DETAIL {mod.NEW_SRC_FQ}"):
+                return _FakeDF(
+                    [{"partitionColumns": state["v2_partition_cols"], "minReaderVersion": state["v2_min_reader"]}]
+                )
+            if q.startswith(f"MERGE INTO {mod.WATERMARK_FQ}"):
+                if not any(w["src_tbl"] == mod.NEW_SRC_TBL for w in state["wm"]):
+                    state["wm"].append(
+                        {
+                            "watermark_id": mod.NEW_WATERMARK_ID,
+                            "src_schema": mod.SRC_BRONZE_SCHEMA,
+                            "src_tbl": mod.NEW_SRC_TBL,
+                            "watermark_column": mod.WATERMARK_COL,
+                            "last_src_version": -1,
+                            "status": "INITIALIZED",
+                        }
+                    )
+                return _FakeDF([])
+            if q.startswith(f"MERGE INTO {mod.PIPELINE_CFG_FQ}"):
+                if not any(e["pl_name"] == mod.FL00_PL and e["src_tbl"] == mod.NEW_SRC_TBL for e in state["edges"]):
+                    state["edges"].append(
+                        {
+                            "pl_name": mod.FL00_PL,
+                            "src_schema": mod.SRC_BRONZE_SCHEMA,
+                            "src_tbl": mod.NEW_SRC_TBL,
+                            "trg_schema": "lh_vv_silver.dbo",
+                            "trg_tbl": "slv_poi_change_field_override",
+                            "is_active": 1,
+                            "load_mode": "DOC",
+                            "nb_name": mod.EXTRACT_NB,
+                        }
+                    )
+                return _FakeDF([])
+            if q.startswith(f"DELETE FROM {mod.WATERMARK_FQ}"):
+                state["wm"] = [w for w in state["wm"] if w["src_tbl"] != mod.OLD_SRC_TBL]
+                return _FakeDF([])
+            if q.startswith(f"DELETE FROM {mod.PIPELINE_CFG_FQ}"):
+                state["edges"] = [
+                    e for e in state["edges"]
+                    if not (e["pl_name"] == mod.FL00_PL and e["src_tbl"] == mod.OLD_SRC_TBL)
+                ]
+                return _FakeDF([])
+            if f"FROM {mod.WATERMARK_FQ}" in q:
+                if f"src_tbl = '{mod.OLD_SRC_TBL}'" in q:
+                    return _FakeDF([w for w in state["wm"] if w["src_tbl"] == mod.OLD_SRC_TBL])
+                if f"src_tbl = '{mod.NEW_SRC_TBL}'" in q:
+                    return _FakeDF([w for w in state["wm"] if w["src_tbl"] == mod.NEW_SRC_TBL])
+                return _FakeDF([w for w in state["wm"] if w["src_tbl"] in (mod.OLD_SRC_TBL, mod.NEW_SRC_TBL)])
+            if f"FROM {mod.PIPELINE_CFG_FQ}" in q:
+                if "src_tbl = 'slv_poi_change_field_override'" in q:
+                    return _FakeDF(
+                        [
+                            e for e in state["edges"]
+                            if e["src_schema"] == "lh_vv_silver.dbo"
+                            and e["src_tbl"] == "slv_poi_change_field_override"
+                            and e["trg_schema"] == "lh_vv_gold.dbo"
+                            and e["is_active"] == 1
+                        ]
+                    )
+                return _FakeDF([e for e in state["edges"] if e["pl_name"] == mod.FL00_PL and e["trg_tbl"] == "slv_poi_change_field_override"])
+            raise AssertionError(f"Unexpected SQL: {q[:120]}")
+
+    spark = _FakeSpark()
+    state["target_exists"] = False
+    with pytest.raises(RuntimeError, match="does not exist"):
+        mig.apply_fn(spark)
+    state["target_exists"] = True
+
+    state["v2_exists"] = False
+    with pytest.raises(RuntimeError, match="does not exist"):
+        mig.apply_fn(spark)
+    state["v2_exists"] = True
+
+    state["v2_min_reader"] = 2
+    with pytest.raises(RuntimeError, match="minReaderVersion=2"):
+        mig.apply_fn(spark)
+    state["v2_min_reader"] = 1
+
+    plan = mig.plan_fn(spark)
+    assert plan["target_row_count"] == 6
+    assert len(plan["existing_watermarks"]) == 1
+    mig.apply_fn(spark)
+    assert mig.verify_fn(spark) == []
+    assert [w["src_tbl"] for w in state["wm"]] == [mod.NEW_SRC_TBL]
+    fl00 = [e for e in state["edges"] if e["pl_name"] == mod.FL00_PL]
+    assert len(fl00) == 1 and fl00[0]["src_tbl"] == mod.NEW_SRC_TBL and fl00[0]["is_active"] == 1
+
+    state["wm"][0]["last_src_version"] = 4
+    mig.apply_fn(spark)
+    assert state["wm"][0]["last_src_version"] == 4
+    assert mig.verify_fn(spark) == []
+
+    state["rows"] = 5
+    errs = mig.verify_fn(spark)
+    assert any("row count regressed" in e for e in errs)

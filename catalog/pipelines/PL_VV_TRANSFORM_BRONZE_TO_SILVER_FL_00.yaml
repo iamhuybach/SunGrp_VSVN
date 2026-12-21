@@ -381,12 +381,12 @@ edges:
   description: null
   nb_name: null
 - src_schema: lh_vv_bronze.dbo
-  src_tbl: brz_poi_changes_events
+  src_tbl: brz_poi_changes_events_ver2
   trg_schema: lh_vv_silver.dbo
   trg_tbl: slv_poi_change_field_override
   is_active: 1
   priority: 1
   load_mode: DOC
   load_params: null
-  description: Field-level final overrides from brz_poi_changes_events
+  description: Field-level final overrides from brz_poi_changes_events_ver2
   nb_name: NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV

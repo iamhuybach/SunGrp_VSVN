@@ -27,9 +27,9 @@ watermarks:
   status: INITIALIZED
   notebook_name: NB_EXTRACT_ENRICHMENT_CDC_BRZ_TO_SLV
   last_version: -1
-- watermark_id: wm_transform_brz_poi_changes_events
+- watermark_id: wm_transform_brz_poi_changes_events_ver2
   src_schema: lh_vv_bronze.dbo
-  src_tbl: brz_poi_changes_events
+  src_tbl: brz_poi_changes_events_ver2
   watermark_col: ingest_timestamp
   status: INITIALIZED
   notebook_name: NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV

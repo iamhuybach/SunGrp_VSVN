@@ -50,7 +50,7 @@
 | `lh_vv_bronze.dbo.cms_raw_data` | `lh_vv_silver.dbo.slv_cms_promotion_article` | `DOC` | 1 | - |
 | `lh_vv_bronze.dbo.brz_enrichment_result` | `lh_vv_silver.dbo.slv_enr_poi_info_multi_lang` | `DOC` | 1 | - |
 | `lh_vv_bronze.dbo.brz_enrichment_result` | `lh_vv_silver.dbo.slv_enr_poi_destination` | `DOC` | 1 | - |
-| `lh_vv_bronze.dbo.brz_poi_changes_events` | `lh_vv_silver.dbo.slv_poi_change_field_override` | `DOC` | 1 | `NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV` |
+| `lh_vv_bronze.dbo.brz_poi_changes_events_ver2` | `lh_vv_silver.dbo.slv_poi_change_field_override` | `DOC` | 1 | `NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV` |
 
 ### `PL_VV_TRANS_SLV_TO_ENR_15M` (21/24 active)
 

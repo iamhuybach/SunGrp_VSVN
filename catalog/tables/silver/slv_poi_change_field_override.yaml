@@ -5,7 +5,7 @@ lakehouse: lh_vv_silver
 schema: dbo
 order: 24
 partition_by: []
-comment: Field-level final overrides extracted from brz_poi_changes_events
+comment: Field-level final overrides extracted from brz_poi_changes_events_ver2 (retains historical v1 locks)
 tblproperties: '''delta.autoOptimize.optimizeWrite'' = ''true'', ''delta.autoOptimize.autoCompact''
   = ''true'''
 columns:

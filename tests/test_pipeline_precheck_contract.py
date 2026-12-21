@@ -24,7 +24,7 @@ SOURCES = {
     "If_Run_3P": "brz_3rd_crawler_poi_stream",
     "If_Run_CMS": "cms_raw_data",
     "If_Run_ENRICH": "brz_enrichment_result",
-    "If_Run_POI_CHANGES": "brz_poi_changes_events",
+    "If_Run_POI_CHANGES": "brz_poi_changes_events_ver2",
 }
 PARTNER_ID = "2baecfc9-a8a3-4905-965f-f16eb6244fee"
 GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
