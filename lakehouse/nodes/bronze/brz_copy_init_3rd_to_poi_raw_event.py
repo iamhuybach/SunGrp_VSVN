@@ -3,14 +3,15 @@ FABRIC_NOTEBOOK_KIND = "bronze"
 
 # %% parameters id=brzcopyparam
 p_mode = "DRY_RUN"
+p_target_env = "dev"
 p_allow_prod_write = "false"
 p_src_ws = "sgr_visitvn_dev"
-p_trg_ws = "sgr_visitvn_prd_batch"
+p_trg_ws = ""
 p_ref_ws = "sgr_visitvn_dev"
 p_bronze_lh = "lh_vv_bronze"
 p_silver_lh = "lh_vv_silver"
 p_schema = "dbo"
-p_src_tbl = "brz_init_3rd_crawler_poi_stream"
+p_src_tbl = ""
 p_trg_tbl = "poi_raw_event"
 p_pin_src_version = ""
 p_expected_pairs_sha256 = ""
@@ -20,17 +21,38 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import re
-import uuid
 from typing import Any
+from urllib.parse import urlsplit
+import uuid
 
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 MAX_MANIFEST_ROWS = 100_000
+NULL_SENTINELS: frozenset[str] = frozenset({"null", "none", "n/a", "#n/a", "nan", "undefined"})
 FORBIDDEN_GENERIC_TYPES: frozenset[str] = frozenset({"establishment", "point_of_interest"})
+ENV_CONFIG: dict[str, dict[str, str]] = {
+    "dev": {
+        "target_ws": "sgr_visitvn_dev",
+        "staging_tbl": "brz_init_3rd_crawler_poi_stream",
+        "blob_host": "devvisitvnstsg01.blob.core.windows.net",
+    },
+    "stg": {
+        "target_ws": "sgr_visitvn_stg",
+        "staging_tbl": "brz_init_stg_3rd_crawler_poi_stream",
+        "blob_host": "stgvisitvnstsg01.blob.core.windows.net",
+    },
+    "prd": {
+        "target_ws": "sgr_visitvn_prd_batch",
+        "staging_tbl": "brz_init_prd_3rd_crawler_poi_stream",
+        "blob_host": "prdvisitvnstsg01.blob.core.windows.net",
+    },
+}
+KNOWN_ENV_BLOB_HOSTS: frozenset[str] = frozenset(v["blob_host"] for v in ENV_CONFIG.values())
 ALLOWED_PROD_TARGETS: frozenset[tuple[str, str, str, str]] = frozenset(
     {
-        ("sgr_visitvn_prd_batch", "lh_vv_bronze", "dbo", "poi_raw_event"),
         ("sgr_visitvn_dev", "lh_vv_bronze", "dbo", "poi_raw_event"),
+        ("sgr_visitvn_stg", "lh_vv_bronze", "dbo", "poi_raw_event"),
+        ("sgr_visitvn_prd_batch", "lh_vv_bronze", "dbo", "poi_raw_event"),
     }
 )
 ALLOWED_MANIFEST_SOURCES: frozenset[tuple[str, str]] = frozenset({("sgr_visitvn_dev", "lh_vv_bronze")})
@@ -142,6 +164,92 @@ def java_uuid_v3(text: str) -> str:
     return str(uuid.UUID(bytes=bytes(raw)))
 
 
+def validate_target_env(target_env: str) -> str:
+    norm = str(target_env or "").strip().lower()
+    if norm not in ENV_CONFIG:
+        raise ValueError(f"p_target_env must be one of {sorted(ENV_CONFIG)}, got {target_env!r}")
+    return norm
+
+
+def _redact_url_for_log(url: str) -> str:
+    return url.split("?", 1)[0].split("#", 1)[0]
+
+
+def validate_blob_url_for_env(blob_url: Any, target_env: str = "dev") -> str:
+    env = validate_target_env(target_env)
+    if blob_url is None:
+        return ""
+    if not isinstance(blob_url, str):
+        return f"blob_url_non_string:{type(blob_url).__name__}"
+    clean = blob_url.strip()
+    if not clean:
+        return ""
+    parts = urlsplit(clean)
+    scheme = parts.scheme.lower()
+    netloc = parts.netloc.lower()
+    expected_host = ENV_CONFIG[env]["blob_host"]
+    if env in {"stg", "prd"}:
+        if scheme != "https" or netloc != expected_host:
+            return f"blob_url_host_mismatch:{netloc or _redact_url_for_log(clean)!r}"
+    elif netloc in KNOWN_ENV_BLOB_HOSTS and netloc != expected_host:
+        return f"blob_url_cross_env_leak:{netloc!r}"
+    return ""
+
+
+def validate_staging_payload_for_env(
+    np_str: str,
+    outer_sid: str,
+    outer_src_name: str,
+    target_env: str = "dev",
+) -> str:
+    env = validate_target_env(target_env)
+    if outer_src_name != "google":
+        return f"unexpected_source_name:{outer_src_name!r}"
+    try:
+        obj = json.loads(np_str, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
+    except Exception as exc:
+        return f"json_error:{exc}"
+    if not isinstance(obj, dict):
+        return "not_object"
+    if set(obj.keys()) != set(REQUIRED_PAYLOAD_KEYS):
+        return f"key_drift:{sorted(set(obj.keys()) ^ set(REQUIRED_PAYLOAD_KEYS))}"
+    if obj.get("source") != "GOOGLE":
+        return f"source_mismatch:{obj.get('source')!r}"
+    if obj.get("source_id") != outer_sid:
+        return "source_id_mismatch"
+    if obj.get("poi_id") != java_uuid_v3(f"GOOGLE{outer_sid}"):
+        return "poi_id_mismatch"
+    media_list = obj.get("poi_media")
+    if not isinstance(media_list, list):
+        return "invalid_poi_media"
+    for m in media_list:
+        if not isinstance(m, dict):
+            return "invalid_poi_media_item"
+        b_err = validate_blob_url_for_env(m.get("blob_url"), env)
+        if b_err:
+            return b_err
+    addr = obj.get("poi_address")
+    if not isinstance(addr, dict):
+        return "invalid_poi_address"
+    if env in {"stg", "prd"}:
+        dest_infos = addr.get("destination_extra_infos")
+        if dest_infos is not None:
+            if not isinstance(dest_infos, list):
+                return "invalid_destination_extra_infos"
+            for item in dest_infos:
+                if not isinstance(item, dict):
+                    return "invalid_destination_extra_item"
+                raw_d = item.get("destinationId")
+                raw_s = item.get("strapiDestinationIds")
+                if not isinstance(raw_d, str) or not isinstance(raw_s, str):
+                    return "non_string_destination_extra_item"
+                d_id = raw_d.strip()
+                s_id = raw_s.strip()
+                if not d_id or not s_id or d_id.lower() in NULL_SENTINELS or s_id.lower() in NULL_SENTINELS:
+                    return f"incomplete_destination_extra_item:{d_id!r}"
+    return ""
+
+
 def validate_copy_params(
     mode: str,
     allow_prod_write: str,
@@ -155,10 +263,13 @@ def validate_copy_params(
     src_tbl: str,
     trg_tbl: str,
     expected_pairs_sha256: str = "",
+    target_env: str = "dev",
 ) -> dict[str, Any]:
     norm_mode = str(mode or "").strip().upper()
     if norm_mode not in {"DRY_RUN", "RUN"}:
         raise ValueError(f"p_mode must be DRY_RUN or RUN, got {mode!r}")
+    env = validate_target_env(target_env)
+    env_cfg = ENV_CONFIG[env]
     allow_flag = to_bool(allow_prod_write)
     pin_str = ("" if pin_src_version is None else str(pin_src_version)).strip()
     pin_ver: int | None = None
@@ -180,20 +291,35 @@ def validate_copy_params(
             raise ValueError("p_expected_pairs_sha256 is required when p_mode='RUN'")
 
     s_ws = validate_identifier(src_ws, "p_src_ws")
-    t_ws = validate_identifier(trg_ws, "p_trg_ws")
+    raw_trg_ws = str(trg_ws or "").strip() or env_cfg["target_ws"]
+    t_ws = validate_identifier(raw_trg_ws, "p_trg_ws")
     r_ws = validate_identifier(ref_ws, "p_ref_ws")
     b_lh = validate_identifier(bronze_lh, "p_bronze_lh")
     sv_lh = validate_identifier(silver_lh, "p_silver_lh")
     sch = validate_identifier(schema, "p_schema")
-    s_tbl = validate_identifier(src_tbl, "p_src_tbl")
+    raw_src_tbl = str(src_tbl or "").strip() or env_cfg["staging_tbl"]
+    s_tbl = validate_identifier(raw_src_tbl, "p_src_tbl")
     t_tbl = validate_identifier(trg_tbl, "p_trg_tbl")
     prod_key = (t_ws, b_lh, sch, t_tbl)
     if prod_key not in ALLOWED_PROD_TARGETS:
         raise ValueError(f"Target {prod_key} is outside ALLOWED_PROD_TARGETS")
     if (s_ws, b_lh) not in ALLOWED_MANIFEST_SOURCES:
         raise ValueError(f"Manifest source {(s_ws, b_lh)} is outside ALLOWED_MANIFEST_SOURCES")
+    if r_ws != "sgr_visitvn_dev" or sv_lh != "lh_vv_silver":
+        raise ValueError(f"Reference source {(r_ws, sv_lh)} must be ('sgr_visitvn_dev', 'lh_vv_silver')")
+    if t_ws != env_cfg["target_ws"]:
+        raise ValueError(
+            f"Target workspace {t_ws!r} does not match p_target_env={env!r} expected {env_cfg['target_ws']!r}"
+        )
+    if s_tbl != env_cfg["staging_tbl"]:
+        raise ValueError(
+            f"Source staging table {s_tbl!r} does not match p_target_env={env!r} expected {env_cfg['staging_tbl']!r}"
+        )
     return {
         "mode": norm_mode,
+        "target_env": env,
+        "blob_host": env_cfg["blob_host"],
+        "src_tbl": s_tbl,
         "allow_prod_write": allow_flag,
         "pin_src_version": pin_ver,
         "expected_pairs_sha256": exp_sha,
@@ -274,21 +400,7 @@ if "spark" in globals():
                 )
 
     def _validate_staging_row(np_str: str, outer_sid: str, outer_src_name: str) -> str:
-        if outer_src_name != "google":
-            return f"unexpected_source_name:{outer_src_name!r}"
-        try:
-            obj = json.loads(np_str, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
-        except Exception as exc:
-            return f"json_error:{exc}"
-        if not isinstance(obj, dict):
-            return "not_object"
-        if set(obj.keys()) != set(REQUIRED_PAYLOAD_KEYS):
-            return f"key_drift:{sorted(set(obj.keys()) ^ set(REQUIRED_PAYLOAD_KEYS))}"
-        if obj.get("source_id") != outer_sid:
-            return "source_id_mismatch"
-        if obj.get("poi_id") != java_uuid_v3(f"GOOGLE{outer_sid}"):
-            return "poi_id_mismatch"
-        return ""
+        return validate_staging_payload_for_env(np_str, outer_sid, outer_src_name, target_env)
 
     spark.conf.set("spark.sql.session.timeZone", "UTC")
     cfg = validate_copy_params(
@@ -304,8 +416,10 @@ if "spark" in globals():
         p_src_tbl,
         p_trg_tbl,
         p_expected_pairs_sha256,
+        p_target_env,
     )
     mode = cfg["mode"]
+    target_env = cfg["target_env"]
     src_fq = cfg["src_fq"]
     trg_fq = cfg["trg_fq"]
     ref_fq = cfg["ref_exclude_fq"]
@@ -332,8 +446,8 @@ if "spark" in globals():
         bad_rows = src_df.withColumn("_err", val_udf("normalized_payload", "source_id", "source_name")).where(
             F.col("_err") != ""
         )
-        if bad_rows.count() > 0:
-            bad_sample = [r.asDict() for r in bad_rows.select("source_id", "_err").limit(5).collect()]
+        bad_sample = [r.asDict() for r in bad_rows.select("source_id", "_err").limit(5).collect()]
+        if bad_sample:
             raise RuntimeError(f"Staging JSON/identity revalidation failed: {bad_sample}")
 
         ref_rows = spark.sql(
@@ -379,7 +493,13 @@ if "spark" in globals():
         excluded_recheck_cnt = checked_src.where(F.col("_excl")).count()
         eligible_src = checked_src.where(~F.col("_excl")).drop("_excl")
 
-        prod_sids = trg_pinned.where(F.col("source_id").isNotNull()).select("source_id").distinct()
+        prod_sids = (
+            trg_pinned.where(F.col("source_id").isNotNull())
+            .select("source_id")
+            .distinct()
+            .persist(StorageLevel.MEMORY_AND_DISK)
+        )
+        persisted_dfs.append(prod_sids)
         already_present_cnt = eligible_src.join(prod_sids, "source_id", "left_semi").count()
         to_insert = eligible_src.join(prod_sids, "source_id", "left_anti").persist(StorageLevel.MEMORY_AND_DISK)
         persisted_dfs.append(to_insert)
@@ -391,20 +511,18 @@ if "spark" in globals():
         if would_insert_cnt == 0:
             pairs: list[tuple[str, str]] = []
             pairs_sha256 = compute_pairs_sha256(pairs)
-            if mode == "DRY_RUN":
-                if cfg["expected_pairs_sha256"] and pairs_sha256 != cfg["expected_pairs_sha256"]:
-                    raise RuntimeError(
-                        f"pairs_sha256 mismatch: {pairs_sha256} != expected {cfg['expected_pairs_sha256']}"
-                    )
-            else:
-                if already_present_cnt == 0 and pairs_sha256 != cfg["expected_pairs_sha256"]:
-                    raise RuntimeError(
-                        f"Empty staging would_insert_cnt=0 with already_present_cnt=0 and sha mismatch: "
-                        f"{pairs_sha256} != expected {cfg['expected_pairs_sha256']}"
-                    )
+            if cfg["expected_pairs_sha256"] and pairs_sha256 != cfg["expected_pairs_sha256"]:
+                raise RuntimeError(
+                    f"pairs_sha256 mismatch on 0-insert plan (already_present_cnt={already_present_cnt}): "
+                    f"{pairs_sha256} != expected {cfg['expected_pairs_sha256']}"
+                )
+            noop_status = "NOOP_ALREADY_SYNCED" if already_present_cnt > 0 else "NOOP_EMPTY_ELIGIBLE"
             summary = {
                 "mode": mode,
-                "status": "DRY_RUN_PLAN" if mode == "DRY_RUN" else "NOOP_ALREADY_SYNCED",
+                "target_env": target_env,
+                "src_fq": src_fq,
+                "trg_fq": trg_fq,
+                "status": "DRY_RUN_PLAN" if mode == "DRY_RUN" else noop_status,
                 "attempt_id": attempt_id,
                 "pin_src_version": pin_ver,
                 "trg_version_before": trg_version_before,
@@ -415,6 +533,7 @@ if "spark" in globals():
                 "would_insert_cnt": 0,
                 "inserted_cnt": 0,
                 "pairs_sha256": pairs_sha256,
+                "expected_pairs_sha256": cfg["expected_pairs_sha256"],
             }
             print(json.dumps(summary, indent=2, ensure_ascii=False))
             notebookutils.notebook.exit(json.dumps(summary, ensure_ascii=False))
@@ -428,11 +547,14 @@ if "spark" in globals():
 
         manifest_uri = (
             f"abfss://{cfg['src_ws']}@onelake.dfs.fabric.microsoft.com/"
-            f"{cfg['bronze_lh']}.Lakehouse/Files/_manifests/brz_copy_init_3rd/{attempt_id}.json"
+            f"{cfg['bronze_lh']}.Lakehouse/Files/_manifests/brz_copy_init_3rd/{target_env}/{attempt_id}.json"
         )
         if mode == "DRY_RUN":
             summary = {
                 "mode": mode,
+                "target_env": target_env,
+                "src_fq": src_fq,
+                "trg_fq": trg_fq,
                 "status": "DRY_RUN_PLAN",
                 "attempt_id": attempt_id,
                 "pin_src_version": pin_ver,
@@ -460,6 +582,7 @@ if "spark" in globals():
         manifest_payload = json.dumps(
             {
                 "attempt_id": attempt_id,
+                "target_env": target_env,
                 "src_fq": src_fq,
                 "pin_src_version": pin_ver,
                 "trg_fq": trg_fq,
@@ -472,13 +595,16 @@ if "spark" in globals():
             },
             ensure_ascii=False,
         )
-        notebookutils.fs.put(manifest_uri, manifest_payload, True)
+        receipt_uri = f"{manifest_uri[:-5]}.receipt.json"
+        notebookutils.fs.put(manifest_uri, manifest_payload, False)
         print(
             json.dumps(
                 {
                     "stage": "PRE_MERGE_MANIFEST_WRITTEN",
+                    "target_env": target_env,
                     "attempt_id": attempt_id,
                     "manifest_uri": manifest_uri,
+                    "receipt_uri": receipt_uri,
                     "trg_version_before": trg_version_before,
                     "applied_crawled_at": applied_crawled_at,
                     "applied_ingested_date": applied_ingested_date,
@@ -489,24 +615,26 @@ if "spark" in globals():
             )
         )
 
-        pre_merge_ver = _latest_version(trg_fq)
-        if pre_merge_ver != trg_version_before:
-            raise RuntimeError(
-                f"Concurrent PROD write detected before MERGE: {pre_merge_ver} != {trg_version_before}"
-            )
-
-        to_insert_stamped = to_insert.withColumn("crawled_at", F.lit(applied_crawled_at)).withColumn(
-            "ingested_date", F.lit(applied_ingested_date)
-        )
-        view_name = "_v_brz_copy_init_3rd_to_poi_raw_event"
-        to_insert_stamped.createOrReplaceTempView(view_name)
-        spark.sql(build_insert_only_merge_sql(trg_fq, view_name))
-
         trg_version_after: int | None = None
         merge_ver: int | None = None
+        stage_before_merge = True
         try:
+            pre_merge_ver = _latest_version(trg_fq)
+            if pre_merge_ver != trg_version_before:
+                raise RuntimeError(
+                    f"Concurrent PROD write detected before MERGE: {pre_merge_ver} != {trg_version_before}"
+                )
+
+            to_insert_stamped = to_insert.withColumn("crawled_at", F.lit(applied_crawled_at)).withColumn(
+                "ingested_date", F.lit(applied_ingested_date)
+            )
+            view_name = f"_v_brz_copy_{target_env}_to_poi_raw_event"
+            to_insert_stamped.createOrReplaceTempView(view_name)
+
+            stage_before_merge = False
+            spark.sql(build_insert_only_merge_sql(trg_fq, view_name))
             trg_version_after = _latest_version(trg_fq)
-            hist_rows = [r.asDict() for r in spark.sql(f"DESCRIBE HISTORY {trg_fq} LIMIT 20").collect()]
+            hist_rows = [r.asDict() for r in spark.sql(f"DESCRIBE HISTORY {trg_fq} LIMIT 100").collect()]
             merge_ver, metrics = validate_post_merge_history(hist_rows, trg_version_before, would_insert_cnt)
             inserted_cnt = int(metrics["numTargetRowsInserted"])
 
@@ -531,28 +659,36 @@ if "spark" in globals():
             if col_mismatch > 0:
                 raise RuntimeError(f"attempt_id={attempt_id}: {col_mismatch} inserted rows differ from staging")
         except Exception as exc:
-            print(
-                json.dumps(
-                    {
-                        "stage": "POST_MERGE_FAILURE_FORENSICS",
-                        "attempt_id": attempt_id,
-                        "manifest_uri": manifest_uri,
-                        "trg_version_before": trg_version_before,
-                        "trg_version_merge": merge_ver,
-                        "trg_version_after": trg_version_after,
-                        "applied_crawled_at": applied_crawled_at,
-                        "applied_ingested_date": applied_ingested_date,
-                        "pairs_sha256": pairs_sha256,
-                        "error": str(exc),
-                    },
-                    indent=2,
-                    ensure_ascii=False,
-                )
-            )
+            fail_status = "ABORTED_PRE_MERGE" if stage_before_merge else "FAILED"
+            forensics = {
+                "stage": "PRE_MERGE_ABORT_FORENSICS" if stage_before_merge else "POST_MERGE_FAILURE_FORENSICS",
+                "status": fail_status,
+                "target_env": target_env,
+                "src_fq": src_fq,
+                "trg_fq": trg_fq,
+                "attempt_id": attempt_id,
+                "manifest_uri": manifest_uri,
+                "receipt_uri": receipt_uri,
+                "trg_version_before": trg_version_before,
+                "trg_version_merge": merge_ver,
+                "trg_version_after": trg_version_after,
+                "applied_crawled_at": applied_crawled_at,
+                "applied_ingested_date": applied_ingested_date,
+                "pairs_sha256": pairs_sha256,
+                "error": str(exc),
+            }
+            try:
+                notebookutils.fs.put(receipt_uri, json.dumps(forensics, ensure_ascii=False), True)
+            except Exception as rec_err:
+                forensics["receipt_write_error"] = str(rec_err)
+            print(json.dumps(forensics, indent=2, ensure_ascii=False))
             raise
 
         summary = {
             "mode": mode,
+            "target_env": target_env,
+            "src_fq": src_fq,
+            "trg_fq": trg_fq,
             "status": "APPLIED",
             "attempt_id": attempt_id,
             "pin_src_version": pin_ver,
@@ -567,10 +703,34 @@ if "spark" in globals():
             "would_insert_cnt": would_insert_cnt,
             "inserted_cnt": inserted_cnt,
             "pairs_sha256": pairs_sha256,
+            "expected_pairs_sha256": cfg["expected_pairs_sha256"],
             "manifest_uri": manifest_uri,
+            "receipt_uri": receipt_uri,
             "merge_metrics": metrics,
         }
         print(json.dumps(summary, indent=2, ensure_ascii=False))
+        try:
+            notebookutils.fs.put(receipt_uri, json.dumps(summary, ensure_ascii=False), True)
+        except Exception as rec_exc:
+            print(
+                json.dumps(
+                    {
+                        "stage": "POST_COMMIT_RECEIPT_WRITE_FAILED",
+                        "target_env": target_env,
+                        "attempt_id": attempt_id,
+                        "manifest_uri": manifest_uri,
+                        "receipt_uri": receipt_uri,
+                        "trg_version_merge": merge_ver,
+                        "trg_version_after": trg_version_after,
+                        "applied_crawled_at": applied_crawled_at,
+                        "pairs_sha256": pairs_sha256,
+                        "error": str(rec_exc),
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+            raise
         notebookutils.notebook.exit(json.dumps(summary, ensure_ascii=False))
     finally:
         for pdf in reversed(persisted_dfs):

@@ -3,16 +3,19 @@ FABRIC_NOTEBOOK_KIND = "bronze"
 
 # %% parameters id=brzinitparam
 p_mode = "DRY_RUN"
+p_target_env = "dev"
 p_ensure_ref_exclude = "false"
 p_src_ws = "sgr_visitvn_dev"
-p_prod_ws = "sgr_visitvn_prd_batch"
+p_prod_ws = ""
 p_trg_ws = "sgr_visitvn_dev"
 p_bronze_lh = "lh_vv_bronze"
 p_silver_lh = "lh_vv_silver"
 p_schema = "dbo"
 p_src_tbl = "brz_3rd_crawler_poi_stream"
 p_prod_tbl = "poi_raw_event"
-p_trg_tbl = "brz_init_3rd_crawler_poi_stream"
+p_trg_tbl = ""
+p_dest_map_source = ""
+p_expected_dest_map_sha256 = ""
 p_source_name = "sgm"
 p_crawled_after = "2026-12-10 00:00:00"
 
@@ -21,10 +24,12 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import re
-import uuid
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+import uuid
 
 IDENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 HEX40_SUFFIX_RE = re.compile(r"_([0-9a-fA-F]{40})(?:\.[A-Za-z0-9]+)?$")
 COST_UNIT_RE = re.compile(r"(?:\b|(?<=\d))(?:million|triệu|trieu|tr|k|nghìn|nghin)\b|만|천", re.IGNORECASE)
 FIRST_NUM_RE = re.compile(r"\d[\d.,]*")
@@ -59,8 +64,52 @@ EN_MONTH_RE = re.compile(
     re.IGNORECASE,
 )
 
+DEV_BLOB_HOST = "devvisitvnstsg01.blob.core.windows.net"
+ENV_CONFIG: dict[str, dict[str, str]] = {
+    "dev": {
+        "target_ws": "sgr_visitvn_dev",
+        "staging_tbl": "brz_init_3rd_crawler_poi_stream",
+        "blob_base_url": "https://devvisitvnstsg01.blob.core.windows.net",
+        "blob_host": "devvisitvnstsg01.blob.core.windows.net",
+        "dest_id_col": "dev_destination_id",
+        "strapi_id_col": "dev_strapi_id",
+    },
+    "stg": {
+        "target_ws": "sgr_visitvn_stg",
+        "staging_tbl": "brz_init_stg_3rd_crawler_poi_stream",
+        "blob_base_url": "https://stgvisitvnstsg01.blob.core.windows.net",
+        "blob_host": "stgvisitvnstsg01.blob.core.windows.net",
+        "dest_id_col": "stg_destination_id",
+        "strapi_id_col": "stg_strapi_id",
+    },
+    "prd": {
+        "target_ws": "sgr_visitvn_prd_batch",
+        "staging_tbl": "brz_init_prd_3rd_crawler_poi_stream",
+        "blob_base_url": "https://prdvisitvnstsg01.blob.core.windows.net",
+        "blob_host": "prdvisitvnstsg01.blob.core.windows.net",
+        "dest_id_col": "prd_destination_id",
+        "strapi_id_col": "prd_strapi_id",
+    },
+}
+KNOWN_ENV_BLOB_HOSTS: frozenset[str] = frozenset(v["blob_host"] for v in ENV_CONFIG.values())
+REQUIRED_DEST_MAP_COLUMNS: tuple[str, ...] = (
+    "dev_destination_id",
+    "dev_strapi_id",
+    "stg_destination_id",
+    "stg_strapi_id",
+    "prd_destination_id",
+    "prd_strapi_id",
+)
+DEFAULT_DEST_MAP_REL_PATH = "Files/mapping/destination_env_mapping.csv"
+MAX_DEST_MAP_ROWS = 500_000
+NULL_SENTINELS: frozenset[str] = frozenset({"null", "none", "n/a", "#n/a", "nan", "undefined"})
+
 ALLOWED_STAGING_TARGETS: frozenset[tuple[str, str, str, str]] = frozenset(
-    {("sgr_visitvn_dev", "lh_vv_bronze", "dbo", "brz_init_3rd_crawler_poi_stream")}
+    {
+        ("sgr_visitvn_dev", "lh_vv_bronze", "dbo", "brz_init_3rd_crawler_poi_stream"),
+        ("sgr_visitvn_dev", "lh_vv_bronze", "dbo", "brz_init_stg_3rd_crawler_poi_stream"),
+        ("sgr_visitvn_dev", "lh_vv_bronze", "dbo", "brz_init_prd_3rd_crawler_poi_stream"),
+    }
 )
 ALLOWED_REF_TARGETS: frozenset[tuple[str, str, str, str]] = frozenset(
     {("sgr_visitvn_dev", "lh_vv_silver", "dbo", "ref_poi_exclude_type")}
@@ -353,6 +402,171 @@ def format_run_timestamps(dt: datetime | None = None) -> tuple[str, str]:
     return now_utc.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), now_utc.strftime("%Y-%m-%d")
 
 
+def validate_target_env(target_env: str) -> str:
+    norm = str(target_env or "").strip().lower()
+    if norm not in ENV_CONFIG:
+        raise ValueError(f"p_target_env must be one of {sorted(ENV_CONFIG)}, got {target_env!r}")
+    return norm
+
+
+def resolve_dest_map_source(
+    dest_map_source: str,
+    target_env: str,
+    src_ws: str,
+    bronze_lh: str,
+    silver_lh: str,
+) -> tuple[str | None, str | None]:
+    env = validate_target_env(target_env)
+    if env == "dev":
+        return None, None
+    raw = str(dest_map_source or "").strip()
+    if not raw:
+        raw = DEFAULT_DEST_MAP_REL_PATH
+    lower_raw = raw.lower()
+    if ".." in raw or "\\" in raw or "%2e" in lower_raw or "%5c" in lower_raw or "%2f" in lower_raw:
+        raise ValueError(f"Unsafe path in p_dest_map_source: {dest_map_source!r}")
+    if raw.startswith("Files/"):
+        rel = raw[len("Files/") :].strip("/")
+        if not rel or raw.endswith("/") or not lower_raw.endswith(".csv"):
+            raise ValueError(f"Invalid relative CSV file path in p_dest_map_source: {dest_map_source!r}")
+        uri = f"abfss://{src_ws}@onelake.dfs.fabric.microsoft.com/{bronze_lh}.Lakehouse/{raw}"
+        return "csv", uri
+    if lower_raw.startswith("abfss://"):
+        allowed_prefixes = (
+            f"abfss://{src_ws}@onelake.dfs.fabric.microsoft.com/{bronze_lh}.Lakehouse/Files/",
+            f"abfss://{src_ws}@onelake.dfs.fabric.microsoft.com/{silver_lh}.Lakehouse/Files/",
+        )
+        matched_prefix = next((p for p in allowed_prefixes if raw.startswith(p)), None)
+        if (
+            matched_prefix is None
+            or not raw[len(matched_prefix) :].strip("/")
+            or raw.endswith("/")
+            or not lower_raw.endswith(".csv")
+        ):
+            raise ValueError(f"p_dest_map_source URI is outside allowed OneLake Files CSV scope: {dest_map_source!r}")
+        return "csv", raw
+    parts = [p.strip().strip("`") for p in raw.split(".")]
+    if len(parts) != 4:
+        raise ValueError(
+            f"p_dest_map_source must be a Files/...csv path, allowed abfss://...csv URI, or 4-part Delta table name, got {dest_map_source!r}"
+        )
+    ws, lh, sch, tbl = (validate_identifier(p, f"p_dest_map_source[{i}]") for i, p in enumerate(parts))
+    if ws != src_ws or lh not in {bronze_lh, silver_lh}:
+        raise ValueError(f"p_dest_map_source table {(ws, lh, sch, tbl)} is outside allowed source lakehouse scope")
+    return "table", quote_fq(ws, lh, sch, tbl)
+
+
+def _redact_url_for_log(url: str) -> str:
+    parts = urlsplit(url)
+    if parts.scheme and parts.netloc:
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    return url.split("?", 1)[0].split("#", 1)[0]
+
+
+def _clean_mapping_value(val: Any, label: str, row_num: int) -> str | None:
+    clean = _nonblank_str(val)
+    if clean is None:
+        return None
+    if clean.lower() in NULL_SENTINELS:
+        raise ValueError(f"Null-sentinel literal {clean!r} in {label} at row {row_num}")
+    return clean
+
+
+def parse_dest_env_mapping_rows(
+    rows: list[dict[str, Any]],
+    target_env: str,
+) -> tuple[dict[str, tuple[str | None, str | None]], dict[str, Any]]:
+    env = validate_target_env(target_env)
+    if env == "dev":
+        return {}, {"total_rows": 0, "ready_rows": 0, "sha256": None}
+    if not rows:
+        raise ValueError("Destination environment mapping source is empty")
+    env_cfg = ENV_CONFIG[env]
+    dest_col = env_cfg["dest_id_col"]
+    strapi_col = env_cfg["strapi_id_col"]
+    required_set = set(REQUIRED_DEST_MAP_COLUMNS)
+    mapping: dict[str, tuple[str | None, str | None]] = {}
+    seen_target_dest_ids: set[str] = set()
+    ready_rows = 0
+    for idx, raw_row in enumerate(rows):
+        row_num = idx + 1
+        norm_row: dict[str, Any] = {}
+        for k, v in raw_row.items():
+            nk = str(k).lstrip("\ufeff").strip()
+            if nk in norm_row:
+                raise ValueError(f"Duplicate column header in destination mapping: {nk!r}")
+            norm_row[nk] = v
+        if idx == 0:
+            missing_cols = [c for c in REQUIRED_DEST_MAP_COLUMNS if c not in norm_row]
+            if missing_cols:
+                raise ValueError(f"Destination mapping missing required columns: {missing_cols}")
+            extra_cols = sorted(set(norm_row.keys()) - required_set)
+            if extra_cols:
+                raise ValueError(f"Destination mapping contains unexpected extra columns: {extra_cols}")
+        dev_id = _clean_mapping_value(norm_row.get("dev_destination_id"), "dev_destination_id", row_num)
+        if dev_id is None:
+            raise ValueError(f"Blank dev_destination_id in mapping at row {row_num}")
+        key = dev_id.lower()
+        if key in mapping:
+            raise ValueError(f"Duplicate dev_destination_id in destination mapping: {dev_id!r}")
+        trg_dest = _clean_mapping_value(norm_row.get(dest_col), dest_col, row_num)
+        trg_strapi = _clean_mapping_value(norm_row.get(strapi_col), strapi_col, row_num)
+        if trg_dest is not None:
+            trg_key = trg_dest.lower()
+            if trg_key == key:
+                raise ValueError(f"Cross-env collision: {dest_col} equals dev_destination_id at row {row_num}: {trg_dest!r}")
+            if env == "prd":
+                stg_dest = _nonblank_str(norm_row.get("stg_destination_id"))
+                if stg_dest is not None and trg_key == stg_dest.lower():
+                    raise ValueError(
+                        f"Cross-env collision: prd_destination_id equals stg_destination_id at row {row_num}: {trg_dest!r}"
+                    )
+            if trg_key in seen_target_dest_ids:
+                raise ValueError(f"Duplicate {dest_col} in destination mapping: {trg_dest!r}")
+            seen_target_dest_ids.add(trg_key)
+        mapping[key] = (trg_dest, trg_strapi)
+        if trg_dest is not None and trg_strapi is not None:
+            ready_rows += 1
+    digest_payload = "\n".join(
+        f"{k}\t{mapping[k][0] or ''}\t{mapping[k][1] or ''}" for k in sorted(mapping.keys())
+    ).encode("utf-8")
+    digest_sha256 = hashlib.sha256(digest_payload).hexdigest()
+    return mapping, {"total_rows": len(mapping), "ready_rows": ready_rows, "sha256": digest_sha256}
+
+
+def rewrite_blob_url(blob_url: str | None, target_env: str = "dev") -> str | None:
+    env = validate_target_env(target_env)
+    clean = _nonblank_str(blob_url)
+    if clean is None:
+        return None
+    if env == "dev":
+        return clean
+    parts = urlsplit(clean)
+    scheme = parts.scheme.lower()
+    netloc = parts.netloc.lower()
+    expected_host = ENV_CONFIG[env]["blob_host"]
+    if scheme not in {"http", "https"} or netloc not in {DEV_BLOB_HOST, expected_host}:
+        raise ValueError(f"Unexpected blob_url host for target_env={env}: {_redact_url_for_log(clean)!r}")
+    return urlunsplit(("https", expected_host, parts.path, parts.query, parts.fragment))
+
+
+def validate_blob_url_for_env(blob_url: str | None, target_env: str = "dev") -> str:
+    env = validate_target_env(target_env)
+    clean = _nonblank_str(blob_url)
+    if clean is None:
+        return ""
+    parts = urlsplit(clean)
+    scheme = parts.scheme.lower()
+    netloc = parts.netloc.lower()
+    expected_host = ENV_CONFIG[env]["blob_host"]
+    if env in {"stg", "prd"}:
+        if scheme != "https" or netloc != expected_host:
+            return f"blob_url_host_mismatch:{netloc or _redact_url_for_log(clean)!r}"
+    elif netloc in KNOWN_ENV_BLOB_HOSTS and netloc != expected_host:
+        return f"blob_url_cross_env_leak:{netloc!r}"
+    return ""
+
+
 def validate_init_params(
     mode: str,
     ensure_ref_exclude: str,
@@ -365,28 +579,60 @@ def validate_init_params(
     src_tbl: str,
     prod_tbl: str,
     trg_tbl: str,
+    target_env: str = "dev",
+    dest_map_source: str = "",
+    expected_dest_map_sha256: str = "",
 ) -> dict[str, Any]:
     norm_mode = str(mode or "").strip().upper()
     if norm_mode not in {"DRY_RUN", "RUN"}:
         raise ValueError(f"p_mode must be DRY_RUN or RUN, got {mode!r}")
+    env = validate_target_env(target_env)
+    env_cfg = ENV_CONFIG[env]
     ensure_flag = to_bool(ensure_ref_exclude)
+    exp_map_sha = str(expected_dest_map_sha256 or "").strip().lower()
+    if exp_map_sha and not SHA256_RE.fullmatch(exp_map_sha):
+        raise ValueError(f"p_expected_dest_map_sha256 must be 64 hex chars, got {expected_dest_map_sha256!r}")
     s_ws = validate_identifier(src_ws, "p_src_ws")
-    p_ws = validate_identifier(prod_ws, "p_prod_ws")
+    raw_prod_ws = str(prod_ws or "").strip() or env_cfg["target_ws"]
+    p_ws = validate_identifier(raw_prod_ws, "p_prod_ws")
     t_ws = validate_identifier(trg_ws, "p_trg_ws")
     b_lh = validate_identifier(bronze_lh, "p_bronze_lh")
     sv_lh = validate_identifier(silver_lh, "p_silver_lh")
     sch = validate_identifier(schema, "p_schema")
     s_tbl = validate_identifier(src_tbl, "p_src_tbl")
     p_tbl = validate_identifier(prod_tbl, "p_prod_tbl")
-    t_tbl = validate_identifier(trg_tbl, "p_trg_tbl")
+    raw_trg_tbl = str(trg_tbl or "").strip() or env_cfg["staging_tbl"]
+    t_tbl = validate_identifier(raw_trg_tbl, "p_trg_tbl")
     staging_key = (t_ws, b_lh, sch, t_tbl)
     if staging_key not in ALLOWED_STAGING_TARGETS:
         raise ValueError(f"Target {staging_key} is outside ALLOWED_STAGING_TARGETS")
     ref_key = (t_ws, sv_lh, sch, "ref_poi_exclude_type")
     if ref_key not in ALLOWED_REF_TARGETS:
         raise ValueError(f"Ref target {ref_key} is outside ALLOWED_REF_TARGETS")
+    if s_ws != "sgr_visitvn_dev":
+        raise ValueError(f"Source workspace {s_ws!r} must be 'sgr_visitvn_dev'")
+    if s_tbl != "brz_3rd_crawler_poi_stream":
+        raise ValueError(f"Source table {s_tbl!r} must be 'brz_3rd_crawler_poi_stream'")
+    if p_tbl != "poi_raw_event":
+        raise ValueError(f"Anti-join target table {p_tbl!r} must be 'poi_raw_event'")
+    if t_tbl != env_cfg["staging_tbl"]:
+        raise ValueError(
+            f"Staging table {t_tbl!r} does not match p_target_env={env!r} expected {env_cfg['staging_tbl']!r}"
+        )
+    if p_ws != env_cfg["target_ws"]:
+        raise ValueError(
+            f"Target workspace {p_ws!r} does not match p_target_env={env!r} expected {env_cfg['target_ws']!r}"
+        )
+    dest_map_kind, dest_map_resolved = resolve_dest_map_source(dest_map_source, env, s_ws, b_lh, sv_lh)
     return {
         "mode": norm_mode,
+        "target_env": env,
+        "trg_tbl": t_tbl,
+        "blob_base_url": env_cfg["blob_base_url"],
+        "blob_host": env_cfg["blob_host"],
+        "dest_map_kind": dest_map_kind,
+        "dest_map_source": dest_map_resolved,
+        "expected_dest_map_sha256": exp_map_sha,
         "ensure_ref_exclude": ensure_flag,
         "src_fq": quote_fq(s_ws, b_lh, sch, s_tbl),
         "prod_fq": quote_fq(p_ws, b_lh, sch, p_tbl),
@@ -505,7 +751,58 @@ def _join_nonblank(parts: list[str | None]) -> str | None:
     return ", ".join(clean) if clean else None
 
 
-def build_destination_extra_infos(dest_row: dict[str, Any] | None) -> list[dict[str, Any]] | None:
+def inspect_destination_mapping_issues(
+    dest_row: dict[str, Any] | None,
+    target_env: str = "dev",
+    dest_env_map: dict[str, tuple[str | None, str | None]] | None = None,
+) -> list[tuple[str, str]]:
+    env = validate_target_env(target_env)
+    if env == "dev" or not dest_row:
+        return []
+    raw = dest_row.get("destination")
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if not raw:
+            return []
+        try:
+            parsed = json.loads(raw)
+        except Exception:
+            return [("<invalid_json>", "invalid_destination_json")]
+    else:
+        parsed = raw
+    if not parsed or not isinstance(parsed, list):
+        return []
+    issues: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    lookup = dest_env_map or {}
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+        dev_id = _nonblank_str(item.get("id"))
+        if dev_id is None:
+            pair = ("<blank>", "blank_dev_dest_id")
+        else:
+            entry = lookup.get(dev_id.lower())
+            if entry is None:
+                pair = (dev_id, "not_in_map")
+            else:
+                mapped_dest, mapped_strapi = entry
+                if _nonblank_str(mapped_dest) is None or _nonblank_str(mapped_strapi) is None:
+                    pair = (dev_id, "empty_target_cols")
+                else:
+                    continue
+        if pair not in seen:
+            seen.add(pair)
+            issues.append(pair)
+    return issues
+
+
+def build_destination_extra_infos(
+    dest_row: dict[str, Any] | None,
+    target_env: str = "dev",
+    dest_env_map: dict[str, tuple[str | None, str | None]] | None = None,
+) -> list[dict[str, Any]] | None:
+    env = validate_target_env(target_env)
     if not dest_row:
         return None
     raw = dest_row.get("destination")
@@ -519,24 +816,43 @@ def build_destination_extra_infos(dest_row: dict[str, Any] | None) -> list[dict[
     if not parsed or not isinstance(parsed, list):
         return None
     out: list[dict[str, Any]] = []
+    lookup = dest_env_map or {}
     for item in parsed:
         if not isinstance(item, dict):
             continue
-        strapi_val = item.get("strapi_document_id")
+        dev_dest_id = _nonblank_str(item.get("id"))
+        if env == "dev":
+            dest_id = dev_dest_id
+            strapi_id = _nonblank_str(item.get("strapi_document_id"))
+        else:
+            if dev_dest_id is None:
+                raise ValueError(f"Missing dev destinationId for target_env={env}")
+            entry = lookup.get(dev_dest_id.lower())
+            if entry is None:
+                raise ValueError(f"Unmapped dev destinationId for target_env={env}: {dev_dest_id!r}")
+            dest_id = _nonblank_str(entry[0])
+            strapi_id = _nonblank_str(entry[1])
+            if dest_id is None or strapi_id is None:
+                raise ValueError(f"Incomplete destination mapping for target_env={env}: {dev_dest_id!r}")
         out.append(
             {
-                "destinationId": _nonblank_str(item.get("id")),
+                "destinationId": dest_id,
                 "kind": _nonblank_str(item.get("kind")),
                 "level": _nonblank_str(item.get("level")),
                 "name": _nonblank_str(item.get("name")),
                 "status": _nonblank_str(item.get("status")),
-                "strapiDestinationIds": _nonblank_str(strapi_val),
+                "strapiDestinationIds": strapi_id,
             }
         )
     return out if out else None
 
 
-def build_poi_address(src: dict[str, Any], dest_row: dict[str, Any] | None) -> dict[str, Any]:
+def build_poi_address(
+    src: dict[str, Any],
+    dest_row: dict[str, Any] | None,
+    target_env: str = "dev",
+    dest_env_map: dict[str, tuple[str | None, str | None]] | None = None,
+) -> dict[str, Any]:
     comps = src.get("addressComponents")
     scraper = src.get("x_scraper") if isinstance(src.get("x_scraper"), dict) else {}
     c_addr = scraper.get("complete_address") if isinstance(scraper.get("complete_address"), dict) else {}
@@ -604,7 +920,7 @@ def build_poi_address(src: dict[str, Any], dest_row: dict[str, Any] | None) -> d
     address_viet_map = _nonblank_str(dest.get("formatted_address")) or _nonblank_str(
         dest.get("old_formatted_address")
     )
-    dest_extra = build_destination_extra_infos(dest_row)
+    dest_extra = build_destination_extra_infos(dest_row, target_env=target_env, dest_env_map=dest_env_map)
 
     out: dict[str, Any] = {
         "full_address": full_address,
@@ -799,7 +1115,7 @@ def extract_media_id(blob_url: str | None, photo_api_uri: str | None) -> str:
     return hashlib.sha1(base.encode("utf-8")).hexdigest()
 
 
-def build_poi_media(src: dict[str, Any]) -> list[dict[str, Any]]:
+def build_poi_media(src: dict[str, Any], target_env: str = "dev") -> list[dict[str, Any]]:
     photos = src.get("photos")
     if not isinstance(photos, list):
         return []
@@ -808,14 +1124,15 @@ def build_poi_media(src: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(ph, dict):
             continue
         photo_api_uri = _nonblank_str(ph.get("name"))
-        blob_url = _nonblank_str(ph.get("blob_url"))
+        raw_blob_url = _nonblank_str(ph.get("blob_url"))
+        blob_url = rewrite_blob_url(raw_blob_url, target_env)
         attrs = ph.get("authorAttributions")
         photographer = ""
         if isinstance(attrs, list) and attrs and isinstance(attrs[0], dict):
             photographer = _nonblank_str(attrs[0].get("displayName")) or ""
         out.append(
             {
-                "media_id": extract_media_id(blob_url, photo_api_uri),
+                "media_id": extract_media_id(raw_blob_url, photo_api_uri),
                 "photo_api_uri": photo_api_uri,
                 "original_url": photo_api_uri,
                 "thumbnail_url": None,
@@ -1303,6 +1620,8 @@ def build_prod_normalized_payload(
     dest_row: dict[str, Any] | None,
     enr_rows_by_lang: dict[str, dict[str, Any]] | None,
     dict_rules: dict[str, dict[str, dict[str, list[tuple[str, str]]]]],
+    target_env: str = "dev",
+    dest_env_map: dict[str, tuple[str | None, str | None]] | None = None,
 ) -> str:
     src = json.loads(src_payload_json)
     sector = _nonblank_str(entity_sector) or "other"
@@ -1312,7 +1631,7 @@ def build_prod_normalized_payload(
     raw_types = [str(t) for t in (src.get("types") or []) if t is not None]
     operating_status = map_operating_status(src.get("businessStatus"))
     price_level, poi_price = build_poi_price(src)
-    poi_address = build_poi_address(src, dest_row)
+    poi_address = build_poi_address(src, dest_row, target_env=target_env, dest_env_map=dest_env_map)
     facilities, amenity_schema = build_facilities_and_amenity_schema(src, sector, category, dict_rules)
     ext_attributes = build_ext_attributes(src)
     silver_poi_id = silver_poi_id_of(source_id)
@@ -1338,7 +1657,7 @@ def build_prod_normalized_payload(
         "poi_rating": build_poi_rating(src),
         "poi_opening_hours": build_poi_opening_hours(src),
         "poi_content": None,
-        "poi_media": build_poi_media(src),
+        "poi_media": build_poi_media(src, target_env=target_env),
         "poi_review": build_poi_review(src),
         "poi_amenity": {
             "amenity_schema": amenity_schema,
@@ -1379,7 +1698,8 @@ def build_ref_seed_merge_sql(target_fq: str) -> str:
 
 def build_staging_merge_sql(target_fq: str, source_view: str) -> str:
     non_keys = [c for c in TARGET_OUTER_COLUMNS if c != "source_id"]
-    diff_pred = " OR ".join(f"NOT (t.`{c}` <=> s.`{c}`)" for c in non_keys)
+    diff_cols = [c for c in non_keys if c not in {"crawled_at", "ingested_date"}]
+    diff_pred = " OR ".join(f"NOT (t.`{c}` <=> s.`{c}`)" for c in diff_cols)
     set_clause = ",\n        ".join(f"t.`{c}` = s.`{c}`" for c in non_keys)
     cols_csv = ", ".join(f"`{c}`" for c in TARGET_OUTER_COLUMNS)
     vals_csv = ", ".join(f"s.`{c}`" for c in TARGET_OUTER_COLUMNS)
@@ -1394,11 +1714,69 @@ def build_staging_merge_sql(target_fq: str, source_view: str) -> str:
     )
 
 
+def validate_staging_post_merge_history(
+    hist_rows: list[dict[str, Any]],
+    staging_before: int | None,
+    stg_after_ver: int,
+) -> tuple[int, dict[str, Any]]:
+    if staging_before is not None and stg_after_ver == staging_before:
+        after = [h for h in hist_rows if int(h["version"]) > staging_before]
+        if after:
+            raise RuntimeError(f"Unexpected staging commit after staging_before={staging_before}: {after}")
+        return staging_before, {"noop": True}
+    min_ver = (staging_before + 1) if staging_before is not None else 0
+    after = sorted(
+        (h for h in hist_rows if int(h["version"]) >= min_ver),
+        key=lambda h: int(h["version"]),
+    )
+    if not after:
+        raise RuntimeError(f"No Delta commit found on staging at or after version={min_ver}")
+    if staging_before is not None:
+        first = after[0]
+        if int(first["version"]) != staging_before + 1 or str(first.get("operation") or "").upper() != "MERGE":
+            raise RuntimeError(f"Expected staging MERGE at version={staging_before + 1}, got {first}")
+        for extra in after[1:]:
+            if str(extra.get("operation") or "").upper() != "OPTIMIZE":
+                raise RuntimeError(f"Unexpected concurrent staging commit after MERGE: {extra}")
+        return int(first["version"]), dict(first.get("operationMetrics") or {})
+    merge_entries = [h for h in after if str(h.get("operation") or "").upper() == "MERGE"]
+    if len(merge_entries) != 1:
+        raise RuntimeError(f"Expected exactly 1 initial staging MERGE commit, got {merge_entries}")
+    for h in after:
+        op = str(h.get("operation") or "").upper()
+        if op not in {"CREATE TABLE", "CREATE TABLE AS SELECT", "MERGE", "OPTIMIZE"}:
+            raise RuntimeError(f"Unexpected concurrent commit during initial staging creation: {h}")
+    return int(merge_entries[0]["version"]), dict(merge_entries[0].get("operationMetrics") or {})
+
+
+def validate_staging_post_delete_history(
+    hist_rows: list[dict[str, Any]],
+    staging_before: int,
+    stg_after_ver: int,
+) -> tuple[int, dict[str, Any]]:
+    after = sorted(
+        (h for h in hist_rows if int(h["version"]) > staging_before),
+        key=lambda h: int(h["version"]),
+    )
+    if not after:
+        raise RuntimeError(f"No Delta DELETE commit found on staging after staging_before={staging_before}")
+    first = after[0]
+    first_ver = int(first["version"])
+    if first_ver != staging_before + 1 or str(first.get("operation") or "").upper() != "DELETE":
+        raise RuntimeError(f"Expected staging DELETE at version={staging_before + 1}, got {first}")
+    for extra in after[1:]:
+        if str(extra.get("operation") or "").upper() != "OPTIMIZE":
+            raise RuntimeError(f"Unexpected concurrent staging commit after DELETE: {extra}")
+    if stg_after_ver < first_ver:
+        raise RuntimeError(f"stg_after_ver={stg_after_ver} < delete_ver={first_ver}")
+    return first_ver, dict(first.get("operationMetrics") or {})
+
+
 # %% cell id=brzinitmain
 if "spark" in globals():
     from pyspark.sql import Window
     from pyspark.sql import functions as F
-    from pyspark.sql.types import IntegerType, StringType, StructField, StructType
+    from pyspark.sql.types import ArrayType, IntegerType, StringType, StructField, StructType
     from pyspark.storagelevel import StorageLevel
 
     # INV-007
@@ -1482,8 +1860,12 @@ if "spark" in globals():
         p_src_tbl,
         p_prod_tbl,
         p_trg_tbl,
+        p_target_env,
+        p_dest_map_source,
+        p_expected_dest_map_sha256,
     )
     mode = cfg["mode"]
+    target_env = cfg["target_env"]
     src_fq = cfg["src_fq"]
     prod_fq = cfg["prod_fq"]
     trg_fq = cfg["trg_fq"]
@@ -1502,7 +1884,7 @@ if "spark" in globals():
     if mode == "RUN" and not cfg["ensure_ref_exclude"] and not ref_table_exists:
         raise RuntimeError(f"Missing {ref_fq} with p_ensure_ref_exclude=false")
 
-    input_versions = {
+    input_versions: dict[str, int | None] = {
         "src": _latest_version(src_fq, required=True),
         "prod": _latest_version(prod_fq, required=True),
         "entity": _latest_version(entity_fq, required=True),
@@ -1511,7 +1893,43 @@ if "spark" in globals():
         "dict": _latest_version(dict_fq, required=True),
         "ref_exclude": _latest_version(ref_fq, required=False),
         "staging_before": _latest_version(trg_fq, required=False),
+        "dest_map": None,
     }
+
+    dest_env_map: dict[str, tuple[str | None, str | None]] = {}
+    dest_map_stats: dict[str, Any] = {"total_rows": 0, "ready_rows": 0, "sha256": None}
+    if target_env in {"stg", "prd"}:
+        map_kind = cfg["dest_map_kind"]
+        map_src = cfg["dest_map_source"]
+        if map_kind == "csv":
+            map_df = spark.read.option("header", "true").option("mode", "FAILFAST").csv(map_src)
+        else:
+            map_ver = _latest_version(map_src, required=True)
+            input_versions["dest_map"] = map_ver
+            map_df = spark.sql(f"SELECT * FROM {map_src} VERSION AS OF {map_ver}")
+        raw_cols = [c.lstrip("\ufeff").strip() for c in map_df.columns]
+        if len(raw_cols) != len(set(raw_cols)):
+            raise RuntimeError(f"Duplicate columns in destination mapping source {map_src}: {raw_cols}")
+        if set(raw_cols) != set(REQUIRED_DEST_MAP_COLUMNS):
+            raise RuntimeError(
+                f"Destination mapping header mismatch in {map_src}: got {raw_cols}, expected {list(REQUIRED_DEST_MAP_COLUMNS)}"
+            )
+        collected_map_rows = map_df.limit(MAX_DEST_MAP_ROWS + 1).collect()
+        if len(collected_map_rows) > MAX_DEST_MAP_ROWS:
+            raise RuntimeError(
+                f"Destination mapping row count exceeds MAX_DEST_MAP_ROWS={MAX_DEST_MAP_ROWS}"
+            )
+        map_rows = [r.asDict(recursive=True) for r in collected_map_rows]
+        dest_env_map, dest_map_stats = parse_dest_env_mapping_rows(map_rows, target_env)
+        if cfg["expected_dest_map_sha256"] and dest_map_stats["sha256"] != cfg["expected_dest_map_sha256"]:
+            raise RuntimeError(
+                f"dest_map_sha256 mismatch: {dest_map_stats['sha256']} != expected {cfg['expected_dest_map_sha256']}"
+            )
+    valid_target_dest_pairs: frozenset[tuple[str, str]] = frozenset(
+        (trg_dest, trg_strapi)
+        for trg_dest, trg_strapi in dest_env_map.values()
+        if trg_dest is not None and trg_strapi is not None
+    )
 
     src_df = spark.sql(f"SELECT * FROM {src_fq} VERSION AS OF {input_versions['src']}")
     _assert_outer_schema(src_df, "Source")
@@ -1521,20 +1939,22 @@ if "spark" in globals():
         stg_pre = spark.sql(f"SELECT * FROM {trg_fq} VERSION AS OF {input_versions['staging_before']}")
         _assert_outer_schema(stg_pre, "Existing staging")
 
-    if mode == "RUN":
-        if cfg["ensure_ref_exclude"]:
-            spark.sql(_ref_ddl(ref_fq))
-            spark.sql(build_ref_seed_merge_sql(ref_fq))
-            ref_table_exists = True
-            input_versions["ref_exclude"] = _latest_version(ref_fq, required=True)
-        exclude_set = _verify_ref_rows(ref_fq, input_versions["ref_exclude"])
+    ref_needs_seed = False
+    if not ref_table_exists:
+        ref_needs_seed = True
+        exclude_set = frozenset(EXCLUDE_TYPES)
     else:
-        if ref_table_exists:
-            exclude_set = _verify_ref_rows(ref_fq, input_versions["ref_exclude"])
-        else:
+        ref_is_empty = (
+            spark.sql(f"SELECT 1 FROM {ref_fq} VERSION AS OF {input_versions['ref_exclude']} LIMIT 1").count() == 0
+        )
+        if ref_is_empty and cfg["ensure_ref_exclude"]:
+            ref_needs_seed = True
             exclude_set = frozenset(EXCLUDE_TYPES)
+        else:
+            exclude_set = _verify_ref_rows(ref_fq, input_versions["ref_exclude"])
 
     persisted_dfs: list[Any] = []
+    broadcasts: list[Any] = []
     try:
         w_dedup = Window.partitionBy("source_id").orderBy(
             F.to_timestamp("crawled_at").desc(),
@@ -1727,17 +2147,34 @@ if "spark" in globals():
             stale_staging_cnt = cur_stg.join(eligible.select("source_id"), "source_id", "left_anti").count()
 
         if eligible_cnt == 0:
+            delete_metrics: dict[str, Any] = {}
             if mode == "RUN" and input_versions["staging_before"] is not None and stale_staging_cnt > 0:
                 if _latest_version(trg_fq, required=False) != input_versions["staging_before"]:
                     raise RuntimeError(f"Concurrent write detected on staging {trg_fq} before DELETE")
                 spark.sql(f"DELETE FROM {trg_fq}")
                 stg_after_ver = _latest_version(trg_fq, required=True)
+                del_hist = [r.asDict() for r in spark.sql(f"DESCRIBE HISTORY {trg_fq} LIMIT 100").collect()]
+                _, delete_metrics = validate_staging_post_delete_history(
+                    del_hist,
+                    input_versions["staging_before"],
+                    stg_after_ver,
+                )
+                remaining_cnt = spark.sql(f"SELECT * FROM {trg_fq} VERSION AS OF {stg_after_ver}").count()
+                if remaining_cnt != 0:
+                    raise RuntimeError(f"Staging {trg_fq}@{stg_after_ver} still has {remaining_cnt} rows after DELETE")
                 status = "CLEARED_STALE_STAGING"
             else:
                 stg_after_ver = input_versions["staging_before"]
                 status = "NOOP_EMPTY_ELIGIBLE"
             summary = {
                 "mode": mode,
+                "target_env": target_env,
+                "trg_fq": trg_fq,
+                "prod_fq": prod_fq,
+                "dest_map_source": cfg["dest_map_source"],
+                "dest_map_sha256": dest_map_stats["sha256"],
+                "dest_map_total_rows": dest_map_stats["total_rows"],
+                "dest_map_ready_rows": dest_map_stats["ready_rows"],
                 "status": status,
                 "ref_table_missing": not ref_table_exists,
                 "seed_history_recorded": False,
@@ -1749,11 +2186,17 @@ if "spark" in globals():
                 "excluded_by_sector": excl_by_sector,
                 "excluded_by_type": excl_by_type,
                 "eligible_cnt": 0,
+                "domain_err_cnt": 0,
+                "domain_err_samples": [],
+                "missing_dest_poi_cnt": 0,
+                "missing_dest_id_cnt": 0,
+                "missing_dest_id_samples": [],
                 "unparsed_time_cnt": 0,
                 "unparsed_cost_cnt": 0,
                 "missing_lang_counts": {"vi": 0, "en": 0, "ko": 0},
                 "media_sha1_fallback_cnt": 0,
                 "stale_staging_cnt": stale_staging_cnt,
+                "delete_metrics": delete_metrics,
             }
             print(json.dumps(summary, indent=2, ensure_ascii=False))
             notebookutils.notebook.exit(json.dumps(summary, ensure_ascii=False))
@@ -1768,6 +2211,9 @@ if "spark" in globals():
             raise RuntimeError(f"Dimension join fan-out: {joined.count()} != {eligible_cnt}")
 
         bc_rules = spark.sparkContext.broadcast(dict_rules)
+        bc_dest_map = spark.sparkContext.broadcast(dest_env_map)
+        bc_valid_trg_dest_pairs = spark.sparkContext.broadcast(valid_target_dest_pairs)
+        broadcasts.extend([bc_rules, bc_dest_map, bc_valid_trg_dest_pairs])
 
         def _transform_udf_fn(
             src_payload_json: str,
@@ -1793,6 +2239,8 @@ if "spark" in globals():
                 d_dict,
                 i_dict,
                 bc_rules.value,
+                target_env=target_env,
+                dest_env_map=bc_dest_map.value,
             )
 
         transform_udf = F.udf(_transform_udf_fn, StringType())
@@ -1806,18 +2254,24 @@ if "spark" in globals():
                 StructField("missing_en", IntegerType(), False),
                 StructField("missing_ko", IntegerType(), False),
                 StructField("media_sha1_fallback_cnt", IntegerType(), False),
+                StructField("missing_dest_entries", ArrayType(StringType()), False),
             ]
         )
 
-        def _preflight_check(src_json: str, info_map: Any) -> tuple[str, int, int, int, int, int, int]:
+        def _preflight_check(
+            src_json: str,
+            dest_row: Any,
+            info_map: Any,
+        ) -> tuple[str, int, int, int, int, int, int, list[str]]:
             errs: list[str] = []
+            d_dict = dest_row.asDict(recursive=True) if dest_row is not None else None
             i_dict: dict[str, dict[str, Any]] | None = None
             if info_map is not None:
                 i_dict = {k: v.asDict(recursive=True) for k, v in info_map.items()}
             try:
                 src = json.loads(src_json)
             except Exception as exc:
-                return (f"src_json:{exc}", 0, 0, 1, 1, 1, 0)
+                return (f"src_json:{exc}", 0, 0, 1, 1, 1, 0, [])
             bs = str(src.get("businessStatus") or "").strip().upper()
             if bs not in OPERATING_STATUS_MAP:
                 errs.append(f"businessStatus:{src.get('businessStatus')!r}")
@@ -1825,6 +2279,23 @@ if "spark" in globals():
             cur_sec = src.get("currentSecondaryOpeningHours")
             if (isinstance(reg_sec, list) and reg_sec) or (isinstance(cur_sec, list) and cur_sec):
                 errs.append("secondary_hours_non_empty")
+            if target_env in {"stg", "prd"}:
+                photos = src.get("photos")
+                if isinstance(photos, list):
+                    for ph in photos:
+                        if not isinstance(ph, dict):
+                            continue
+                        burl = _nonblank_str(ph.get("blob_url"))
+                        if burl is not None:
+                            try:
+                                rewrite_blob_url(burl, target_env)
+                            except Exception as exc:
+                                errs.append(f"blob_url:{exc}")
+                                break
+            dest_issues = inspect_destination_mapping_issues(d_dict, target_env, bc_dest_map.value)
+            missing_dest_entries = sorted({f"{reason}:{dev_id.lower()}" for dev_id, reason in dest_issues})
+            if missing_dest_entries:
+                errs.append(f"dest_map:{','.join(missing_dest_entries[:5])}")
             if i_dict is not None:
                 for lg, row in i_dict.items():
                     try:
@@ -1840,12 +2311,13 @@ if "spark" in globals():
                 counts["missing_en"],
                 counts["missing_ko"],
                 counts["media_sha1_fallback_cnt"],
+                missing_dest_entries,
             )
 
         preflight_udf = F.udf(_preflight_check, preflight_schema)
 
         checked = (
-            joined.withColumn("_preflight", preflight_udf("normalized_payload", "_info_map"))
+            joined.withColumn("_preflight", preflight_udf("normalized_payload", "_dest_struct", "_info_map"))
             .withColumn("_domain_err", F.col("_preflight.domain_err"))
             .persist(StorageLevel.MEMORY_AND_DISK)
         )
@@ -1867,6 +2339,28 @@ if "spark" in globals():
         }
         media_sha1_fallback_cnt = int(agg_row["media_sha1_fallback_cnt"] or 0) if agg_row is not None else 0
 
+        missing_dest_rows = checked.where(F.size(F.col("_preflight.missing_dest_entries")) > 0)
+        missing_dest_poi_cnt = missing_dest_rows.count()
+        missing_dest_id_cnt = 0
+        missing_dest_id_samples: list[dict[str, Any]] = []
+        if missing_dest_poi_cnt > 0:
+            missing_grouped = (
+                missing_dest_rows.select(F.explode(F.col("_preflight.missing_dest_entries")).alias("_entry"))
+                .groupBy("_entry")
+                .count()
+            )
+            missing_dest_id_cnt = missing_grouped.count()
+            for r in missing_grouped.orderBy(F.col("count").desc(), F.col("_entry").asc()).limit(50).collect():
+                raw_entry = str(r["_entry"])
+                reason, _, dev_id = raw_entry.partition(":")
+                missing_dest_id_samples.append(
+                    {
+                        "dev_destination_id": dev_id,
+                        "reason": reason,
+                        "poi_count": int(r["count"]),
+                    }
+                )
+
         domain_err_rows = checked.where(F.col("_domain_err") != "")
         domain_err_cnt = domain_err_rows.count()
         domain_err_samples = [
@@ -1876,9 +2370,21 @@ if "spark" in globals():
 
         if domain_err_cnt > 0:
             if mode == "RUN":
-                raise RuntimeError(f"I16 domain gate failed on {domain_err_cnt} rows: {domain_err_samples}")
+                raise RuntimeError(
+                    f"I16 domain/mapping gate failed on {domain_err_cnt} rows "
+                    f"(target_env={target_env}, missing_dest_poi_cnt={missing_dest_poi_cnt}, "
+                    f"missing_dest_id_cnt={missing_dest_id_cnt}, missing_dest_samples={missing_dest_id_samples[:10]}): "
+                    f"{domain_err_samples}"
+                )
             dry_fail = {
                 "mode": mode,
+                "target_env": target_env,
+                "trg_fq": trg_fq,
+                "prod_fq": prod_fq,
+                "dest_map_source": cfg["dest_map_source"],
+                "dest_map_sha256": dest_map_stats["sha256"],
+                "dest_map_total_rows": dest_map_stats["total_rows"],
+                "dest_map_ready_rows": dest_map_stats["ready_rows"],
                 "status": "DRY_RUN_DOMAIN_ERRORS",
                 "ref_table_missing": not ref_table_exists,
                 "seed_history_recorded": False,
@@ -1891,6 +2397,9 @@ if "spark" in globals():
                 "eligible_cnt": eligible_cnt,
                 "domain_err_cnt": domain_err_cnt,
                 "domain_err_samples": domain_err_samples,
+                "missing_dest_poi_cnt": missing_dest_poi_cnt,
+                "missing_dest_id_cnt": missing_dest_id_cnt,
+                "missing_dest_id_samples": missing_dest_id_samples,
                 "unparsed_time_cnt": unparsed_time_cnt,
                 "unparsed_cost_cnt": unparsed_cost_cnt,
                 "missing_lang_counts": missing_lang_counts,
@@ -1947,17 +2456,53 @@ if "spark" in globals():
                 return "source_id_mismatch"
             if obj.get("poi_id") != java_uuid_v3(f"GOOGLE{outer_sid}"):
                 return "poi_id_mismatch"
+            if obj.get("source") != "GOOGLE":
+                return f"source_mismatch:{obj.get('source')!r}"
+            media_list = obj.get("poi_media")
+            if not isinstance(media_list, list):
+                return "invalid_poi_media"
+            for m in media_list:
+                if not isinstance(m, dict):
+                    return "invalid_poi_media_item"
+                b_err = validate_blob_url_for_env(m.get("blob_url"), target_env)
+                if b_err:
+                    return b_err
+            addr = obj.get("poi_address")
+            if not isinstance(addr, dict):
+                return "invalid_poi_address"
+            if target_env in {"stg", "prd"}:
+                dest_infos = addr.get("destination_extra_infos")
+                if dest_infos is not None:
+                    if not isinstance(dest_infos, list):
+                        return "invalid_dest_extra_infos"
+                    valid_pairs = bc_valid_trg_dest_pairs.value
+                    for d_item in dest_infos:
+                        if not isinstance(d_item, dict):
+                            return "invalid_dest_extra_item"
+                        raw_d = d_item.get("destinationId")
+                        raw_s = d_item.get("strapiDestinationIds")
+                        d_id = raw_d.strip() if isinstance(raw_d, str) else ""
+                        s_id = raw_s.strip() if isinstance(raw_s, str) else ""
+                        if not d_id or not s_id or (d_id, s_id) not in valid_pairs:
+                            return f"dest_extra_env_mismatch:{d_id!r}"
             return ""
 
         val_udf = F.udf(_validate_row_json, StringType())
         bad_json = out_df.withColumn("_err", val_udf("normalized_payload", "source_id")).where(F.col("_err") != "")
-        if bad_json.count() > 0:
-            bad_sample = [r.asDict() for r in bad_json.select("source_id", "_err").limit(5).collect()]
+        bad_sample = [r.asDict() for r in bad_json.select("source_id", "_err").limit(5).collect()]
+        if bad_sample:
             raise RuntimeError(f"Pre-write JSON gate failed: {bad_sample}")
 
         if mode == "DRY_RUN":
             summary = {
                 "mode": mode,
+                "target_env": target_env,
+                "trg_fq": trg_fq,
+                "prod_fq": prod_fq,
+                "dest_map_source": cfg["dest_map_source"],
+                "dest_map_sha256": dest_map_stats["sha256"],
+                "dest_map_total_rows": dest_map_stats["total_rows"],
+                "dest_map_ready_rows": dest_map_stats["ready_rows"],
                 "status": "DRY_RUN_PLAN",
                 "ref_table_missing": not ref_table_exists,
                 "seed_history_recorded": False,
@@ -1970,6 +2515,9 @@ if "spark" in globals():
                 "eligible_cnt": eligible_cnt,
                 "domain_err_cnt": 0,
                 "domain_err_samples": [],
+                "missing_dest_poi_cnt": 0,
+                "missing_dest_id_cnt": 0,
+                "missing_dest_id_samples": [],
                 "unparsed_time_cnt": unparsed_time_cnt,
                 "unparsed_cost_cnt": unparsed_cost_cnt,
                 "missing_lang_counts": missing_lang_counts,
@@ -1982,6 +2530,13 @@ if "spark" in globals():
         if mode != "RUN":
             raise PermissionError("Staging write refused outside RUN mode")
 
+        if cfg["ensure_ref_exclude"] and ref_needs_seed:
+            spark.sql(_ref_ddl(ref_fq))
+            spark.sql(build_ref_seed_merge_sql(ref_fq))
+            ref_table_exists = True
+            input_versions["ref_exclude"] = _latest_version(ref_fq, required=True)
+            _verify_ref_rows(ref_fq, input_versions["ref_exclude"])
+
         if _latest_version(trg_fq, required=False) != input_versions["staging_before"]:
             raise RuntimeError(f"Concurrent write detected on staging {trg_fq} before MERGE")
         spark.sql(_staging_ddl(trg_fq))
@@ -1992,28 +2547,31 @@ if "spark" in globals():
         out_stamped = out_df.withColumn("crawled_at", F.lit(applied_crawled_at)).withColumn(
             "ingested_date", F.lit(applied_ingested_date)
         )
-        view_name = "_v_brz_init_3rd_crawler_poi_stream"
+        view_name = f"_v_{cfg['trg_tbl']}"
         out_stamped.createOrReplaceTempView(view_name)
         spark.sql(build_staging_merge_sql(trg_fq, view_name))
 
         stg_after_ver = _latest_version(trg_fq, required=True)
-        min_ver = (input_versions["staging_before"] + 1) if input_versions["staging_before"] is not None else 0
-        hist_rows = [r.asDict() for r in spark.sql(f"DESCRIBE HISTORY {trg_fq} LIMIT 20").collect()]
-        merge_hist = next(
-            (
-                h
-                for h in sorted(hist_rows, key=lambda r: int(r["version"]), reverse=True)
-                if int(h["version"]) >= min_ver and str(h.get("operation") or "").upper() == "MERGE"
-            ),
-            {},
+        hist_rows = [r.asDict() for r in spark.sql(f"DESCRIBE HISTORY {trg_fq} LIMIT 100").collect()]
+        merge_ver, metrics = validate_staging_post_merge_history(
+            hist_rows,
+            input_versions["staging_before"],
+            stg_after_ver,
         )
-        metrics = dict(merge_hist.get("operationMetrics") or {})
         summary = {
             "mode": mode,
+            "target_env": target_env,
+            "trg_fq": trg_fq,
+            "prod_fq": prod_fq,
+            "dest_map_source": cfg["dest_map_source"],
+            "dest_map_sha256": dest_map_stats["sha256"],
+            "dest_map_total_rows": dest_map_stats["total_rows"],
+            "dest_map_ready_rows": dest_map_stats["ready_rows"],
             "status": "APPLIED",
             "ref_table_missing": False,
             "seed_history_recorded": False,
             "input_versions": input_versions,
+            "staging_version_merge": merge_ver,
             "staging_version_after": stg_after_ver,
             "applied_crawled_at": applied_crawled_at,
             "applied_ingested_date": applied_ingested_date,
@@ -2023,6 +2581,11 @@ if "spark" in globals():
             "excluded_by_sector": excl_by_sector,
             "excluded_by_type": excl_by_type,
             "eligible_cnt": eligible_cnt,
+            "domain_err_cnt": 0,
+            "domain_err_samples": [],
+            "missing_dest_poi_cnt": 0,
+            "missing_dest_id_cnt": 0,
+            "missing_dest_id_samples": [],
             "unparsed_time_cnt": unparsed_time_cnt,
             "unparsed_cost_cnt": unparsed_cost_cnt,
             "missing_lang_counts": missing_lang_counts,
@@ -2033,6 +2596,11 @@ if "spark" in globals():
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         notebookutils.notebook.exit(json.dumps(summary, ensure_ascii=False))
     finally:
+        for bc in reversed(broadcasts):
+            try:
+                bc.unpersist()
+            except Exception:
+                pass
         for pdf in reversed(persisted_dfs):
             try:
                 pdf.unpersist()

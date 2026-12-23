@@ -632,6 +632,11 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
     stg_sql = brz_init.build_staging_merge_sql("`t`", "`v`")
     assert "WHEN MATCHED AND (" in stg_sql
     assert "<=>" in stg_sql
+    diff_section = stg_sql.split("WHEN MATCHED AND (", 1)[1].split(") THEN UPDATE SET", 1)[0]
+    assert "crawled_at" not in diff_section
+    assert "ingested_date" not in diff_section
+    assert "t.`crawled_at` = s.`crawled_at`" in stg_sql
+    assert "t.`ingested_date` = s.`ingested_date`" in stg_sql
     assert "WHEN NOT MATCHED THEN INSERT" in stg_sql
     assert "WHEN NOT MATCHED BY SOURCE THEN DELETE" in stg_sql
 
@@ -645,10 +650,12 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
         "lh_vv_bronze",
         "lh_vv_silver",
         "dbo",
-        "brz_init_3rd_crawler_poi_stream",
+        "brz_init_prd_3rd_crawler_poi_stream",
         "poi_raw_event",
+        target_env="prd",
     )
     assert dry_cfg["mode"] == "DRY_RUN"
+    assert dry_cfg["target_env"] == "prd"
 
     with pytest.raises(PermissionError, match="p_allow_prod_write"):
         brz_copy.validate_copy_params(
@@ -661,8 +668,9 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
             "lh_vv_bronze",
             "lh_vv_silver",
             "dbo",
-            "brz_init_3rd_crawler_poi_stream",
+            "brz_init_prd_3rd_crawler_poi_stream",
             "poi_raw_event",
+            target_env="prd",
         )
     with pytest.raises(ValueError, match="p_pin_src_version"):
         brz_copy.validate_copy_params(
@@ -675,8 +683,9 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
             "lh_vv_bronze",
             "lh_vv_silver",
             "dbo",
-            "brz_init_3rd_crawler_poi_stream",
+            "brz_init_prd_3rd_crawler_poi_stream",
             "poi_raw_event",
+            target_env="prd",
         )
 
     valid_sha = "a" * 64
@@ -691,9 +700,10 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
             "lh_vv_bronze",
             "lh_vv_silver",
             "dbo",
-            "brz_init_3rd_crawler_poi_stream",
+            "brz_init_prd_3rd_crawler_poi_stream",
             "poi_raw_event",
             "",
+            target_env="prd",
         )
 
     run_zero_cfg = brz_copy.validate_copy_params(
@@ -706,9 +716,10 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
         "lh_vv_bronze",
         "lh_vv_silver",
         "dbo",
-        "brz_init_3rd_crawler_poi_stream",
+        "brz_init_prd_3rd_crawler_poi_stream",
         "poi_raw_event",
         valid_sha,
+        target_env="prd",
     )
     assert run_zero_cfg["pin_src_version"] == 0
     assert run_zero_cfg["expected_pairs_sha256"] == valid_sha
@@ -724,9 +735,10 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
             "lh_vv_bronze",
             "lh_vv_silver",
             "dbo",
-            "brz_init_3rd_crawler_poi_stream",
+            "brz_init_prd_3rd_crawler_poi_stream",
             "other_prod_table",
             valid_sha,
+            target_env="prd",
         )
     with pytest.raises(ValueError, match="p_expected_pairs_sha256"):
         brz_copy.validate_copy_params(
@@ -739,9 +751,10 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
             "lh_vv_bronze",
             "lh_vv_silver",
             "dbo",
-            "brz_init_3rd_crawler_poi_stream",
+            "brz_init_prd_3rd_crawler_poi_stream",
             "poi_raw_event",
             "bad-sha",
+            target_env="prd",
         )
     dev_rehearsal_cfg = brz_copy.validate_copy_params(
         "RUN",
@@ -756,6 +769,7 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
         "brz_init_3rd_crawler_poi_stream",
         "poi_raw_event",
         valid_sha,
+        target_env="dev",
     )
     assert dev_rehearsal_cfg["trg_fq"] == "`sgr_visitvn_dev`.`lh_vv_bronze`.`dbo`.`poi_raw_event`"
 
@@ -770,9 +784,10 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
             "lh_vv_bronze",
             "lh_vv_silver",
             "dbo",
-            "brz_init_3rd_crawler_poi_stream",
+            "brz_init_prd_3rd_crawler_poi_stream",
             "poi_raw_event",
             valid_sha,
+            target_env="prd",
         )
 
     with pytest.raises(ValueError, match="ALLOWED_MANIFEST_SOURCES"):
@@ -786,9 +801,10 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
             "lh_vv_bronze",
             "lh_vv_silver",
             "dbo",
-            "brz_init_3rd_crawler_poi_stream",
+            "brz_init_prd_3rd_crawler_poi_stream",
             "poi_raw_event",
             valid_sha,
+            target_env="prd",
         )
 
     assert set(brz_copy.EXPECTED_EXCLUDE_TYPES) == set(SEED_MOD.EXCLUDE_TYPES)
@@ -864,3 +880,529 @@ def test_staging_and_prod_copy_guards_merge_sql_and_fabric_build(tmp_path: Path)
         assert any("parameters" in (c.get("metadata", {}).get("tags") or []) for c in doc["cells"])
 
     assert check_inv_006_zero_prose_comments(ROOT) == []
+
+
+def test_multi_env_binding_and_dest_map_source_resolution() -> None:
+    expected = {
+        "dev": ("sgr_visitvn_dev", "brz_init_3rd_crawler_poi_stream"),
+        "stg": ("sgr_visitvn_stg", "brz_init_stg_3rd_crawler_poi_stream"),
+        "prd": ("sgr_visitvn_prd_batch", "brz_init_prd_3rd_crawler_poi_stream"),
+    }
+    valid_sha = "b" * 64
+    for env, (ws, stg_tbl) in expected.items():
+        init_cfg = brz_init.validate_init_params(
+            "DRY_RUN",
+            "false",
+            "sgr_visitvn_dev",
+            "",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_3rd_crawler_poi_stream",
+            "poi_raw_event",
+            "",
+            target_env=env,
+        )
+        assert init_cfg["target_env"] == env
+        assert init_cfg["prod_fq"] == f"`{ws}`.`lh_vv_bronze`.`dbo`.`poi_raw_event`"
+        assert init_cfg["trg_fq"] == f"`sgr_visitvn_dev`.`lh_vv_bronze`.`dbo`.`{stg_tbl}`"
+        if env == "dev":
+            assert init_cfg["dest_map_kind"] is None
+            assert init_cfg["dest_map_source"] is None
+        else:
+            assert init_cfg["dest_map_kind"] == "csv"
+            assert init_cfg["dest_map_source"].endswith("/Files/mapping/destination_env_mapping.csv")
+
+        copy_cfg = brz_copy.validate_copy_params(
+            "RUN",
+            "true",
+            "2",
+            "sgr_visitvn_dev",
+            "",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "",
+            "poi_raw_event",
+            valid_sha,
+            target_env=env,
+        )
+        assert copy_cfg["target_env"] == env
+        assert copy_cfg["src_fq"] == f"`sgr_visitvn_dev`.`lh_vv_bronze`.`dbo`.`{stg_tbl}`"
+        assert copy_cfg["trg_fq"] == f"`{ws}`.`lh_vv_bronze`.`dbo`.`poi_raw_event`"
+
+    with pytest.raises(ValueError, match="p_target_env"):
+        brz_init.validate_init_params(
+            "DRY_RUN",
+            "false",
+            "sgr_visitvn_dev",
+            "sgr_visitvn_prd_batch",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_3rd_crawler_poi_stream",
+            "poi_raw_event",
+            "brz_init_stg_3rd_crawler_poi_stream",
+            target_env="stg",
+        )
+    with pytest.raises(ValueError, match="p_target_env"):
+        brz_init.validate_init_params(
+            "DRY_RUN",
+            "false",
+            "sgr_visitvn_dev",
+            "sgr_visitvn_stg",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_3rd_crawler_poi_stream",
+            "poi_raw_event",
+            "brz_init_3rd_crawler_poi_stream",
+            target_env="stg",
+        )
+    with pytest.raises(ValueError, match="p_target_env"):
+        brz_copy.validate_copy_params(
+            "DRY_RUN",
+            "false",
+            "",
+            "sgr_visitvn_dev",
+            "sgr_visitvn_prd_batch",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_init_stg_3rd_crawler_poi_stream",
+            "poi_raw_event",
+            target_env="prd",
+        )
+    with pytest.raises(ValueError, match="p_target_env"):
+        brz_copy.validate_copy_params(
+            "DRY_RUN",
+            "false",
+            "",
+            "sgr_visitvn_dev",
+            "sgr_visitvn_stg",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_init_3rd_crawler_poi_stream",
+            "poi_raw_event",
+            target_env="stg",
+        )
+
+    assert brz_init.resolve_dest_map_source(
+        "sgr_visitvn_dev.lh_vv_silver.dbo.ref_destination_env_mapping",
+        "stg",
+        "sgr_visitvn_dev",
+        "lh_vv_bronze",
+        "lh_vv_silver",
+    ) == ("table", "`sgr_visitvn_dev`.`lh_vv_silver`.`dbo`.`ref_destination_env_mapping`")
+    assert brz_init.resolve_dest_map_source(
+        "Files/custom/dest_map.csv",
+        "prd",
+        "sgr_visitvn_dev",
+        "lh_vv_bronze",
+        "lh_vv_silver",
+    ) == (
+        "csv",
+        "abfss://sgr_visitvn_dev@onelake.dfs.fabric.microsoft.com/lh_vv_bronze.Lakehouse/Files/custom/dest_map.csv",
+    )
+    with pytest.raises(ValueError, match="Unsafe path"):
+        brz_init.resolve_dest_map_source("Files/../secret.csv", "stg", "sgr_visitvn_dev", "lh_vv_bronze", "lh_vv_silver")
+    with pytest.raises(ValueError, match="Unsafe path"):
+        brz_init.resolve_dest_map_source("Files/%2e%2e/secret.csv", "stg", "sgr_visitvn_dev", "lh_vv_bronze", "lh_vv_silver")
+    with pytest.raises(ValueError, match="Invalid relative CSV"):
+        brz_init.resolve_dest_map_source("Files/mapping", "stg", "sgr_visitvn_dev", "lh_vv_bronze", "lh_vv_silver")
+    with pytest.raises(ValueError, match="outside allowed OneLake Files CSV scope"):
+        brz_init.resolve_dest_map_source(
+            "abfss://other_ws@onelake.dfs.fabric.microsoft.com/lh_vv_bronze.Lakehouse/Files/a.csv",
+            "stg",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+        )
+    with pytest.raises(ValueError, match="outside allowed source lakehouse scope"):
+        brz_init.resolve_dest_map_source(
+            "sgr_visitvn_prd_batch.lh_vv_bronze.dbo.ref_dest",
+            "stg",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+        )
+    with pytest.raises(ValueError, match="Source workspace"):
+        brz_init.validate_init_params(
+            "DRY_RUN",
+            "false",
+            "sgr_visitvn_prd_batch",
+            "",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_3rd_crawler_poi_stream",
+            "poi_raw_event",
+            "",
+            target_env="stg",
+        )
+    with pytest.raises(ValueError, match="Anti-join target table"):
+        brz_init.validate_init_params(
+            "DRY_RUN",
+            "false",
+            "sgr_visitvn_dev",
+            "",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_3rd_crawler_poi_stream",
+            "brz_3rd_crawler_poi_stream",
+            "",
+            target_env="stg",
+        )
+    with pytest.raises(ValueError, match="Reference source"):
+        brz_copy.validate_copy_params(
+            "DRY_RUN",
+            "false",
+            "",
+            "sgr_visitvn_dev",
+            "",
+            "sgr_visitvn_stg",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "",
+            "poi_raw_event",
+            target_env="stg",
+        )
+    with pytest.raises(ValueError, match="Reference source"):
+        brz_copy.validate_copy_params(
+            "DRY_RUN",
+            "false",
+            "",
+            "sgr_visitvn_dev",
+            "",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "other_silver_lh",
+            "dbo",
+            "",
+            "poi_raw_event",
+            target_env="stg",
+        )
+
+
+def test_blob_url_rewrite_media_id_invariance_and_copy_host_guard() -> None:
+    dev_url = "https://devvisitvnstsg01.blob.core.windows.net/data-collector/media_abc_77489e551c56727fbb7660c8a09c5d32520b2aa1.jpg?sv=2024#frag1"
+    assert brz_init.rewrite_blob_url(dev_url, "dev") == dev_url
+    assert brz_init.rewrite_blob_url(dev_url, "stg") == (
+        "https://stgvisitvnstsg01.blob.core.windows.net/data-collector/media_abc_77489e551c56727fbb7660c8a09c5d32520b2aa1.jpg?sv=2024#frag1"
+    )
+    assert brz_init.rewrite_blob_url(dev_url, "prd") == (
+        "https://prdvisitvnstsg01.blob.core.windows.net/data-collector/media_abc_77489e551c56727fbb7660c8a09c5d32520b2aa1.jpg?sv=2024#frag1"
+    )
+    assert brz_init.rewrite_blob_url("http://DEVVISITVNSTSG01.blob.core.windows.net/c/p.jpg", "stg") == (
+        "https://stgvisitvnstsg01.blob.core.windows.net/c/p.jpg"
+    )
+    assert brz_init.rewrite_blob_url("https://stgvisitvnstsg01.blob.core.windows.net/c/p.jpg", "stg") == (
+        "https://stgvisitvnstsg01.blob.core.windows.net/c/p.jpg"
+    )
+    assert brz_init.rewrite_blob_url(None, "stg") is None
+    assert brz_init.rewrite_blob_url("   ", "prd") is None
+    with pytest.raises(ValueError, match="Unexpected blob_url host"):
+        brz_init.rewrite_blob_url("https://evil.example.com/a.jpg?sig=secret", "stg")
+    with pytest.raises(ValueError, match="Unexpected blob_url host"):
+        brz_init.rewrite_blob_url("https://devvisitvnstsg01.blob.core.windows.net:443/a.jpg", "stg")
+    with pytest.raises(ValueError, match="Unexpected blob_url host"):
+        brz_init.rewrite_blob_url("https://user@devvisitvnstsg01.blob.core.windows.net/a.jpg", "stg")
+    with pytest.raises(ValueError, match="Unexpected blob_url host") as exc_info:
+        brz_init.rewrite_blob_url("https://evil.example.com/a.jpg?sig=topsecret#f", "stg")
+    assert "topsecret" not in str(exc_info.value)
+
+    raw_src = _sample_raw_payload(
+        photos=[
+            {
+                "name": None,
+                "widthPx": 800,
+                "heightPx": 600,
+                "authorAttributions": [],
+                "blob_url": "https://devvisitvnstsg01.blob.core.windows.net/data-collector/no_hex_fallback.jpg",
+            }
+        ]
+    )
+    dev_media = brz_init.build_poi_media(raw_src, target_env="dev")
+    stg_media = brz_init.build_poi_media(raw_src, target_env="stg")
+    prd_media = brz_init.build_poi_media(raw_src, target_env="prd")
+    assert dev_media[0]["media_id"] == stg_media[0]["media_id"] == prd_media[0]["media_id"]
+    assert stg_media[0]["blob_url"] == "https://stgvisitvnstsg01.blob.core.windows.net/data-collector/no_hex_fallback.jpg"
+    assert prd_media[0]["blob_url"] == "https://prdvisitvnstsg01.blob.core.windows.net/data-collector/no_hex_fallback.jpg"
+
+    assert brz_copy.validate_blob_url_for_env(stg_media[0]["blob_url"], "stg") == ""
+    assert brz_copy.validate_blob_url_for_env(prd_media[0]["blob_url"], "prd") == ""
+    assert brz_copy.validate_blob_url_for_env(dev_url, "dev") == ""
+    assert "blob_url_host_mismatch" in brz_copy.validate_blob_url_for_env(dev_url, "stg")
+    assert "blob_url_host_mismatch" in brz_copy.validate_blob_url_for_env(stg_media[0]["blob_url"], "prd")
+    assert "blob_url_cross_env_leak" in brz_copy.validate_blob_url_for_env(stg_media[0]["blob_url"], "dev")
+
+    assert brz_init.validate_blob_url_for_env(stg_media[0]["blob_url"], "stg") == ""
+    assert brz_init.validate_blob_url_for_env(prd_media[0]["blob_url"], "prd") == ""
+    assert brz_init.validate_blob_url_for_env(dev_url, "dev") == ""
+    assert "blob_url_host_mismatch" in brz_init.validate_blob_url_for_env(dev_url, "stg")
+    assert "blob_url_cross_env_leak" in brz_init.validate_blob_url_for_env(stg_media[0]["blob_url"], "dev")
+    assert brz_init.rewrite_blob_url("https://devvisitvnstsg01.blob.core.windows.net/c/p.jpg?", "stg") == (
+        "https://stgvisitvnstsg01.blob.core.windows.net/c/p.jpg"
+    )
+
+
+def test_destination_env_mapping_seed_and_fail_fast_remapping() -> None:
+    import csv
+
+    csv_path = ROOT / "catalog" / "seeds" / "destination_env_mapping.csv"
+    assert csv_path.is_file()
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+        csv_rows = list(csv.DictReader(f))
+    stg_map, stg_stats = brz_init.parse_dest_env_mapping_rows(csv_rows, "stg")
+    assert stg_stats["total_rows"] == 3361
+    assert stg_stats["ready_rows"] == 3361
+    prd_map, prd_stats = brz_init.parse_dest_env_mapping_rows(csv_rows, "prd")
+    assert prd_stats["total_rows"] == 3361
+    assert prd_stats["ready_rows"] == 0
+
+    first = csv_rows[0]
+    dev_id = first["dev_destination_id"]
+    expected_stg_dest = first["stg_destination_id"]
+    expected_stg_strapi = first["stg_strapi_id"]
+
+    dest_row = {
+        "destination": json.dumps(
+            [
+                {
+                    "id": dev_id.upper(),
+                    "kind": "ward",
+                    "level": "3",
+                    "name": "Sample Ward",
+                    "status": "active",
+                    "strapi_document_id": "intentionally_different_strapi_not_used_as_lookup_key",
+                }
+            ]
+        )
+    }
+    assert brz_init.inspect_destination_mapping_issues(dest_row, "stg", stg_map) == []
+    stg_out = brz_init.build_destination_extra_infos(dest_row, target_env="stg", dest_env_map=stg_map)
+    assert stg_out == [
+        {
+            "destinationId": expected_stg_dest,
+            "kind": "ward",
+            "level": "3",
+            "name": "Sample Ward",
+            "status": "active",
+            "strapiDestinationIds": expected_stg_strapi,
+        }
+    ]
+
+    assert brz_init.inspect_destination_mapping_issues(dest_row, "prd", prd_map) == [
+        (dev_id.upper(), "empty_target_cols")
+    ]
+    with pytest.raises(ValueError, match="Incomplete destination mapping"):
+        brz_init.build_destination_extra_infos(dest_row, target_env="prd", dest_env_map=prd_map)
+
+    unmapped_row = {
+        "destination": json.dumps(
+            [
+                {"id": "00000000-0000-0000-0000-000000000000", "kind": "city", "level": "1", "name": "Missing", "status": "active", "strapi_document_id": "x"},
+                {"id": "   ", "kind": "ward", "level": "3", "name": "Blank", "status": "active", "strapi_document_id": "y"},
+            ]
+        )
+    }
+    assert brz_init.inspect_destination_mapping_issues(unmapped_row, "stg", stg_map) == [
+        ("00000000-0000-0000-0000-000000000000", "not_in_map"),
+        ("<blank>", "blank_dev_dest_id"),
+    ]
+    with pytest.raises(ValueError, match="Unmapped dev destinationId"):
+        brz_init.build_destination_extra_infos(unmapped_row, target_env="stg", dest_env_map=stg_map)
+
+    assert brz_init.inspect_destination_mapping_issues(None, "stg", stg_map) == []
+    assert brz_init.build_destination_extra_infos({"destination": "[]"}, target_env="stg", dest_env_map=stg_map) is None
+
+    with pytest.raises(ValueError, match="Duplicate dev_destination_id"):
+        brz_init.parse_dest_env_mapping_rows([first, dict(first, dev_destination_id=dev_id.upper())], "stg")
+    with pytest.raises(ValueError, match="missing required columns"):
+        brz_init.parse_dest_env_mapping_rows([{"dev_destination_id": dev_id}], "stg")
+
+    raw_json = json.dumps(_sample_raw_payload())
+    stg_payload_str = brz_init.build_prod_normalized_payload(
+        raw_json,
+        "ChIJEYKTCNondTERAbSWd7LtfQc",
+        "2026-12-12T10:00:00Z",
+        "vi",
+        "f_n_b",
+        "vietnamese",
+        dest_row,
+        None,
+        _sample_dict_rules(),
+        target_env="stg",
+        dest_env_map=stg_map,
+    )
+    stg_payload = json.loads(stg_payload_str)
+    assert all(
+        m["blob_url"].startswith("https://stgvisitvnstsg01.blob.core.windows.net/")
+        for m in stg_payload["poi_media"]
+        if m["blob_url"]
+    )
+    assert stg_payload["poi_address"]["destination_extra_infos"][0]["destinationId"] == expected_stg_dest
+    assert stg_payload["poi_address"]["destination_extra_infos"][0]["strapiDestinationIds"] == expected_stg_strapi
+    assert "devvisitvnstsg01.blob.core.windows.net" in raw_json
+
+    prd_filled_row = dict(
+        first,
+        prd_destination_id="11111111-2222-4333-8444-555555555555",
+        prd_strapi_id="prdstrapi000000000000001",
+    )
+    prd_active_map, prd_active_stats = brz_init.parse_dest_env_mapping_rows([prd_filled_row], "prd")
+    assert prd_active_stats["total_rows"] == 1 and prd_active_stats["ready_rows"] == 1
+    raw_before_prd = raw_json
+    prd_payload_str = brz_init.build_prod_normalized_payload(
+        raw_json,
+        "ChIJEYKTCNondTERAbSWd7LtfQc",
+        "2026-12-12T10:00:00Z",
+        "vi",
+        "f_n_b",
+        "vietnamese",
+        dest_row,
+        None,
+        _sample_dict_rules(),
+        target_env="prd",
+        dest_env_map=prd_active_map,
+    )
+    prd_payload = json.loads(prd_payload_str)
+    assert all(
+        m["blob_url"].startswith("https://prdvisitvnstsg01.blob.core.windows.net/")
+        for m in prd_payload["poi_media"]
+        if m["blob_url"]
+    )
+    assert prd_payload["poi_address"]["destination_extra_infos"][0]["destinationId"] == "11111111-2222-4333-8444-555555555555"
+    assert prd_payload["poi_address"]["destination_extra_infos"][0]["strapiDestinationIds"] == "prdstrapi000000000000001"
+    assert raw_json == raw_before_prd
+
+    init_pinned_cfg = brz_init.validate_init_params(
+        "RUN",
+        "false",
+        "sgr_visitvn_dev",
+        "",
+        "sgr_visitvn_dev",
+        "lh_vv_bronze",
+        "lh_vv_silver",
+        "dbo",
+        "brz_3rd_crawler_poi_stream",
+        "poi_raw_event",
+        "",
+        target_env="stg",
+        expected_dest_map_sha256=stg_stats["sha256"],
+    )
+    assert init_pinned_cfg["expected_dest_map_sha256"] == stg_stats["sha256"]
+    with pytest.raises(ValueError, match="p_expected_dest_map_sha256"):
+        brz_init.validate_init_params(
+            "RUN",
+            "false",
+            "sgr_visitvn_dev",
+            "",
+            "sgr_visitvn_dev",
+            "lh_vv_bronze",
+            "lh_vv_silver",
+            "dbo",
+            "brz_3rd_crawler_poi_stream",
+            "poi_raw_event",
+            "",
+            target_env="stg",
+            expected_dest_map_sha256="not-a-sha",
+        )
+
+    assert stg_stats["sha256"] and len(stg_stats["sha256"]) == 64
+    bom_row = {f"\ufeff{k}" if k == "dev_destination_id" else k: v for k, v in first.items()}
+    bom_map, bom_stats = brz_init.parse_dest_env_mapping_rows([bom_row], "stg")
+    assert dev_id.lower() in bom_map and bom_stats["ready_rows"] == 1
+    with pytest.raises(ValueError, match="empty"):
+        brz_init.parse_dest_env_mapping_rows([], "stg")
+    with pytest.raises(ValueError, match="Blank dev_destination_id"):
+        brz_init.parse_dest_env_mapping_rows([dict(first, dev_destination_id="   ")], "stg")
+    with pytest.raises(ValueError, match="unexpected extra columns"):
+        brz_init.parse_dest_env_mapping_rows([dict(first, _c6="shifted")], "stg")
+    with pytest.raises(ValueError, match="Null-sentinel"):
+        brz_init.parse_dest_env_mapping_rows([dict(first, prd_destination_id="NULL")], "prd")
+    with pytest.raises(ValueError, match="Cross-env collision"):
+        brz_init.parse_dest_env_mapping_rows([dict(first, prd_destination_id=dev_id, prd_strapi_id="abc")], "prd")
+    with pytest.raises(ValueError, match="Cross-env collision"):
+        brz_init.parse_dest_env_mapping_rows(
+            [dict(first, prd_destination_id=expected_stg_dest, prd_strapi_id="abc")], "prd"
+        )
+    with pytest.raises(ValueError, match="Duplicate stg_destination_id"):
+        brz_init.parse_dest_env_mapping_rows(
+            [first, dict(csv_rows[1], stg_destination_id=expected_stg_dest)], "stg"
+        )
+
+    assert brz_copy.validate_staging_payload_for_env(stg_payload_str, "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "stg") == ""
+    assert "blob_url_host_mismatch" in brz_copy.validate_staging_payload_for_env(
+        stg_payload_str, "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "prd"
+    )
+    broken_dest_doc = json.loads(stg_payload_str)
+    broken_dest_doc["poi_address"]["destination_extra_infos"][0]["strapiDestinationIds"] = ""
+    assert "incomplete_destination_extra_item" in brz_copy.validate_staging_payload_for_env(
+        json.dumps(broken_dest_doc), "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "stg"
+    )
+    sentinel_dest_doc = json.loads(stg_payload_str)
+    sentinel_dest_doc["poi_address"]["destination_extra_infos"][0]["destinationId"] = "NULL"
+    assert "incomplete_destination_extra_item" in brz_copy.validate_staging_payload_for_env(
+        json.dumps(sentinel_dest_doc), "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "stg"
+    )
+    bad_addr_doc = json.loads(stg_payload_str)
+    bad_addr_doc["poi_address"] = "not-a-dict"
+    assert brz_copy.validate_staging_payload_for_env(
+        json.dumps(bad_addr_doc), "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "stg"
+    ) == "invalid_poi_address"
+    bad_media_doc = json.loads(stg_payload_str)
+    bad_media_doc["poi_media"] = "not-a-list"
+    assert brz_copy.validate_staging_payload_for_env(
+        json.dumps(bad_media_doc), "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "stg"
+    ) == "invalid_poi_media"
+
+    assert brz_init.validate_staging_post_delete_history(
+        [
+            {"version": 6, "operation": "DELETE", "operationMetrics": {"numDeletedRows": "10"}},
+            {"version": 5, "operation": "MERGE", "operationMetrics": {}},
+        ],
+        staging_before=5,
+        stg_after_ver=6,
+    ) == (6, {"numDeletedRows": "10"})
+    with pytest.raises(RuntimeError, match="Expected staging DELETE"):
+        brz_init.validate_staging_post_delete_history(
+            [{"version": 6, "operation": "MERGE", "operationMetrics": {}}],
+            staging_before=5,
+            stg_after_ver=6,
+        )
+
+    assert brz_init.validate_staging_post_merge_history(
+        [{"version": 5, "operation": "MERGE", "operationMetrics": {}}],
+        staging_before=5,
+        stg_after_ver=5,
+    ) == (5, {"noop": True})
+    assert brz_init.validate_staging_post_merge_history(
+        [
+            {"version": 7, "operation": "OPTIMIZE", "operationMetrics": {}},
+            {"version": 6, "operation": "MERGE", "operationMetrics": {"numTargetRowsInserted": "10"}},
+            {"version": 5, "operation": "MERGE", "operationMetrics": {}},
+        ],
+        staging_before=5,
+        stg_after_ver=7,
+    ) == (6, {"numTargetRowsInserted": "10"})
+    with pytest.raises(RuntimeError, match="concurrent staging commit"):
+        brz_init.validate_staging_post_merge_history(
+            [
+                {"version": 7, "operation": "WRITE", "operationMetrics": {}},
+                {"version": 6, "operation": "MERGE", "operationMetrics": {}},
+            ],
+            staging_before=5,
+            stg_after_ver=7,
+        )

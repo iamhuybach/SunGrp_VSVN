@@ -1,16 +1,22 @@
-# Mapping & Runbook: Bronze DEV (`brz_3rd_crawler_poi_stream`) -> Staging (`brz_init_3rd_crawler_poi_stream`) -> Bronze PROD (`poi_raw_event`)
+# Mapping & Runbook: Bronze DEV (`brz_3rd_crawler_poi_stream`) -> Staging (`brz_init_*_3rd_crawler_poi_stream`) -> Bronze Target (`poi_raw_event`, DEV / STG / PRD)
 
-Tài liệu mapping chính thức cho task `20261216-brz-3rd-payload-dev-to-prod-migration` (Tier 2).
+Tài liệu mapping & vận hành chính thức cho luồng migration Bronze 3rd-party POI đa môi trường (`20261216-brz-3rd-payload-dev-to-prod-migration` & `20261223-brz-3rd-crawler-env-migration`, Tier 2).
 
 - **Nguồn DEV:** `sgr_visitvn_dev.lh_vv_bronze.dbo.brz_3rd_crawler_poi_stream`
 - **Các bảng Silver DEV hỗ trợ làm giàu & lọc:**
-  - `sgr_visitvn_dev.lh_vv_silver.dbo.ref_poi_exclude_type` (mới, DDL `catalog/tables/silver/ref_poi_exclude_type.yaml`, seed `lakehouse/migrations/20261217_01_seed_ref_poi_exclude_type.py`)
+  - `sgr_visitvn_dev.lh_vv_silver.dbo.ref_poi_exclude_type` (DDL `catalog/tables/silver/ref_poi_exclude_type.yaml`, seed `lakehouse/migrations/20261217_01_seed_ref_poi_exclude_type.py`)
   - `sgr_visitvn_dev.lh_vv_silver.dbo.slv_poi_entity_non_enrich`
   - `sgr_visitvn_dev.lh_vv_silver.dbo.slv_enr_poi_destination`
   - `sgr_visitvn_dev.lh_vv_silver.dbo.slv_enr_poi_info_multi_lang`
   - `sgr_visitvn_dev.lh_vv_silver.dbo.slv_ref_dictionary_amenities` (`lang = 'en'`, `source_name = 'google'`)
-- **Bảng Staging DEV:** `sgr_visitvn_dev.lh_vv_bronze.dbo.brz_init_3rd_crawler_poi_stream` (notebook `NB_BRZ_INIT_3RD_CRAWLER_POI_STREAM`)
-- **Bảng Đích PROD:** `sgr_visitvn_prd_batch.lh_vv_bronze.dbo.poi_raw_event` (notebook copy `NB_BRZ_COPY_INIT_3RD_TO_POI_RAW_EVENT`)
+- **File mapping destination đa môi trường:** `catalog/seeds/destination_env_mapping.csv` (3,361 dòng `dev_destination_id` duy nhất; upload lên OneLake `Files/mapping/destination_env_mapping.csv` trên `sgr_visitvn_dev.lh_vv_bronze` hoặc nạp vào bảng Delta)
+- **Ma trận ràng buộc cứng 1:1:1 theo `p_target_env` (`NB_BRZ_INIT_3RD_CRAWLER_POI_STREAM` & `NB_BRZ_COPY_INIT_3RD_TO_POI_RAW_EVENT`):**
+
+| `p_target_env` | Bảng Staging (`sgr_visitvn_dev.lh_vv_bronze.dbo.<tbl>`) | Workspace Đích (`lh_vv_bronze.dbo.poi_raw_event`) | Base URL `poi_media[].blob_url` | Remap `destination_extra_infos[]` |
+|---|---|---|---|---|
+| `dev` | `brz_init_3rd_crawler_poi_stream` | `sgr_visitvn_dev` | `https://devvisitvnstsg01.blob.core.windows.net` | Giữ nguyên ID DEV |
+| `stg` | `brz_init_stg_3rd_crawler_poi_stream` | `sgr_visitvn_stg` | `https://stgvisitvnstsg01.blob.core.windows.net` | Tra theo `destinationId == dev_destination_id` -> `(stg_destination_id, stg_strapi_id)` |
+| `prd` | `brz_init_prd_3rd_crawler_poi_stream` | `sgr_visitvn_prd_batch` | `https://prdvisitvnstsg01.blob.core.windows.net` | Tra theo `destinationId == dev_destination_id` -> `(prd_destination_id, prd_strapi_id)` |
 
 ---
 
@@ -21,7 +27,7 @@ Tài liệu mapping chính thức cho task `20261216-brz-3rd-payload-dev-to-prod
    - `to_timestamp(crawled_at) > TIMESTAMP '2026-12-10 00:00:00'` (session Spark set `UTC` tường minh).
    - Loại bỏ dòng có `source_id IS NULL` hoặc rỗng.
    - Deduplicate về **1 dòng / `source_id`** theo `to_timestamp(crawled_at) DESC, event_id DESC` (`rn = 1`).
-2. **Loại trừ bản ghi đã có ở PROD (Q3):** `LEFT ANTI JOIN` theo `source_id` với `sgr_visitvn_prd_batch.lh_vv_bronze.dbo.poi_raw_event` (tránh ghi đè/trùng các POI đã crawl trên PROD).
+2. **Loại trừ bản ghi đã có ở môi trường đích (Q3):** `LEFT ANTI JOIN` theo `source_id` với `<target_ws>.lh_vv_bronze.dbo.poi_raw_event` tương ứng `p_target_env` (`sgr_visitvn_dev` cho `dev`, `sgr_visitvn_stg` cho `stg`, `sgr_visitvn_prd_batch` cho `prd`) để tránh ghi đè/trùng các POI đã tồn tại ở môi trường đích.
 3. **Loại trừ theo `ref_poi_exclude_type` (Q4):**
    - Khớp chính xác (không substring match, `lower(trim(...))`) theo `primaryType` **HOẶC** bất kỳ phần tử nào trong `types[]` với tập `30` loại đang `is_active = true` và `source_name = 'google'` trong `ref_poi_exclude_type` (coalesce null-safe về `false` để giữ nguyên POI có `primaryType = NULL` như 125 POI mẫu nếu `types[]` không chạm tập loại trừ):
      `accounting`, `barber_shop`, `bicycle_store`, `body_piercing_shop`, `car_dealer`, `car_repair`, `cell_phone_store`, `dentist`, `doctor`, `electronics_store`, `fitness_center`, `funeral_home`, `furniture_store`, `gym`, `hair_removal_service`, `hardware_store`, `home_improvement_store`, `insurance_agency`, `karaoke`, `lawyer`, `moving_company`, `pilates_studio`, `real_estate_agency`, `recreation_center`, `sporting_goods_store`, `sports_club`, `storage`, `tattoo_parlor`, `veterinary_care`, `yoga_studio`.
@@ -32,7 +38,7 @@ Tài liệu mapping chính thức cho task `20261216-brz-3rd-payload-dev-to-prod
 
 ---
 
-## 2. Mapping 8 cột cấp bảng ngoài (`brz_init_3rd_crawler_poi_stream` & `poi_raw_event`)
+## 2. Mapping 8 cột cấp bảng ngoài (`brz_init_*_3rd_crawler_poi_stream` & `poi_raw_event`)
 
 Tất cả 8 cột đều có kiểu `STRING` theo đúng thứ tự:
 
@@ -41,7 +47,7 @@ Tất cả 8 cột đều có kiểu `STRING` theo đúng thứ tự:
 | 1 | `event_id` | `src.event_id` | Giữ nguyên |
 | 2 | `source_name` | `'google'` | Chuẩn hóa `'sgm'` -> `'google'` (Q2) |
 | 3 | `source_id` | `src.source_id` | Khóa grain của bảng staging (`1 row / source_id`) |
-| 4 | `crawled_at` | Thời điểm UTC khi hoàn tất xử lý trước bước ghi (`%Y-%m-%dT%H:%M:%S.%fZ`) | Cả `NB_BRZ_INIT` và `NB_BRZ_COPY` gán lại theo thời điểm chạy của từng job để watermark CDC (`crawled_at`) nhận diện đúng batch mới |
+| 4 | `crawled_at` | Thời điểm UTC khi hoàn tất xử lý trước bước ghi (`%Y-%m-%dT%H:%M:%S.%fZ`) | Ở `NB_BRZ_INIT`, `crawled_at`/`ingested_date` được loại khỏi `WHEN MATCHED AND (...)` `diff_pred` để rerun cùng input là 0-update idempotent; khi có dòng mới/đổi hoặc khi `NB_BRZ_COPY` ghi `poi_raw_event`, timestamp UTC mới được gán để watermark CDC nhận diện đúng batch |
 | 5 | `ingested_date` | Ngày UTC tương ứng của lần chạy (`YYYY-MM-DD`) | Khớp ngày UTC với cột `crawled_at` vừa gán |
 | 6 | `normalized_payload` | JSON 33 top-level keys serialize qua `json.dumps(..., ensure_ascii=False, allow_nan=False)` | Không dùng Spark `to_json(struct)` vì làm rụng các key có giá trị `null` |
 | 7 | `raw_payload` | `src.normalized_payload` (byte-for-byte) | Theo chốt Q8: cột ngoài `raw_payload` giữ nguyên payload 62-key của DEV |
@@ -119,7 +125,7 @@ Join `slv_enr_poi_destination` (`dest`) theo `silver_poi_id`:
 | 19 | `address_viet_map` | `coalesce(dest.formatted_address, dest.old_formatted_address)` (Q5) |
 | 20 | `vietmap_status` | `null` (Q5) |
 | 21 | `vietmap_message` | `null` (Q5) |
-| 22 | `destination_extra_infos` | Parse mảng JSON `dest.destination` giữ nguyên thứ tự: `[{"destinationId": id, "kind": kind, "level": level, "name": name, "status": status, "strapiDestinationIds": strapi_document_id}]` (bỏ `slug`). Bỏ key này nếu không có `dest.destination` |
+| 22 | `destination_extra_infos` | Parse mảng JSON `dest.destination` giữ nguyên thứ tự: `[{"destinationId": ..., "kind": kind, "level": level, "name": name, "status": status, "strapiDestinationIds": ...}]` (bỏ `slug`). Bỏ key này nếu không có `dest.destination`. Với `p_target_env = 'dev'` giữ nguyên `id`/`strapi_document_id` DEV; với `'stg'`/`'prd'` **chỉ tra bằng `destinationId` khớp `dev_destination_id`** (không dùng `strapiDestinationIds` làm khóa tra) để lấy cặp `(stg_destination_id, stg_strapi_id)` hoặc `(prd_destination_id, prd_strapi_id)`. Nếu thiếu mapping hoặc cột đích rỗng/null -> báo chi tiết trong `DRY_RUN` (`missing_dest_*`) và **chặn `RUN`** (fail-fast). |
 
 ### 4.2. `poi_contact` (7 keys)
 - `phone` <- `nationalPhoneNumber`, `phone_raw` <- `internationalPhoneNumber`, `website_url` <- `websiteUri`, `google_maps_url` <- `googleMapsUri`, `social_links = null`, `delivery_links = null`, `booking_links = null`.
@@ -141,7 +147,7 @@ Join `slv_enr_poi_destination` (`dest`) theo `silver_poi_id`:
 - `photo_api_uri`: `photos[].name`
 - `original_url`: bằng `photo_api_uri` (Q6)
 - `thumbnail_url`: `null` (Q6)
-- `blob_url`: giữ nguyên URL DEV từ `photos[].blob_url` (Q6)
+- `blob_url`: chỉ áp dụng rewrite Base URL trong `normalized_payload.poi_media[].blob_url` (cột ngoài `raw_payload` giữ nguyên byte-for-byte từ DEV; `media_id` tính theo `raw_blob_url` gốc để bất biến giữa các môi trường). Với `dev` giữ `https://devvisitvnstsg01.blob.core.windows.net`; với `stg` đổi sang `https://stgvisitvnstsg01.blob.core.windows.net`; với `prd` đổi sang `https://prdvisitvnstsg01.blob.core.windows.net` (giữ nguyên toàn bộ path/query/fragment phía sau). URL có host lạ khác DEV/môi trường đích sẽ bị chặn ở preflight.
 - `media_type`: `'photo'`
 - `category`: `'exterior'` trên mọi ảnh (Q6)
 - `is_blessed`: `true` chỉ với `display_order == 1`
@@ -189,26 +195,38 @@ Join `slv_enr_poi_destination` (`dest`) theo `silver_poi_id`:
 
 ## 5. Các điểm khác biệt đã được phê duyệt so với mẫu PROD cũ & Rủi ro vận hành
 
-1. **Q6 (`poi_media`):** `original_url` dùng bare resource path `places/...` (`photo_api_uri`) thay vì URL `places.googleapis.com`; `thumbnail_url = null`; `category = 'exterior'` trên mọi ảnh; `width_px`/`height_px` được điền số nguyên từ DEV; `blob_url` giữ nguyên host storage DEV (`devvisitvnstsg01.blob.core.windows.net`) — hệ thống tiêu thụ PROD phụ thuộc quyền truy cập và chính sách lưu giữ của blob DEV cho tới khi thực hiện rewrite host.
+1. **Q6 (`poi_media`) & Rewrite đa môi trường:** `original_url` dùng bare resource path `places/...` (`photo_api_uri`) thay vì URL `places.googleapis.com`; `thumbnail_url = null`; `category = 'exterior'` trên mọi ảnh; `width_px`/`height_px` được điền số nguyên từ DEV; `normalized_payload.poi_media[].blob_url` được tự động đổi Base URL theo `p_target_env` (`devvisitvnstsg01` / `stgvisitvnstsg01` / `prdvisitvnstsg01`) còn `raw_payload` giữ nguyên nguyên bản DEV. Cả bước pre-write (`NB_BRZ_INIT`) và pre-copy (`NB_BRZ_COPY`) đều chặn mọi bản ghi rò rỉ host blob sai môi trường.
 2. **Nhãn từ điển & ngành mới:** Nhãn `facilities` tuân theo `slv_ref_dictionary_amenities (lang = 'en')` (ví dụ `Credit Card (Visa/Master)` ở `shopping_n_retail`), nên hoa/thường và wording có thể khác một số bản ghi backfill cũ trên PROD; `business_sector = 'public_poi'` (26 POI) đi qua nhóm `facilities.amenities`.
 3. **Lược bỏ dữ liệu cũ không còn dùng:** Không xuất `raw_data` trong `normalized_payload` và không xuất 38 cờ phẳng trong `poi_amenity`.
 4. **Sổ cái migration (`ctrl_mng_migration_history`):** `NB_MIGRATE_RUNNER` hiện chỉ in danh sách migration nên `NB_BRZ_INIT_3RD_CRAWLER_POI_STREAM` tự khởi tạo/seed `ref_poi_exclude_type` khi `p_ensure_ref_exclude = 'true'` và **chưa ghi dòng vào `ctrl_mng_migration_history`** (ghi nhận `"seed_history_recorded": false` trong output JSON). Khi chạy lại `20261217_01_seed_ref_poi_exclude_type` qua `MigrationRunner` về sau, bước `MERGE` sẽ no-op và sổ cái mới được ghi.
 
 ---
 
-## 6. Runbook vận hành trên Fabric
+## 6. Runbook vận hành trên Fabric (Đa môi trường DEV / STG / PRD)
 
-### Giai đoạn 1 — Khởi tạo & kiểm tra trên DEV (`NB_BRZ_INIT_3RD_CRAWLER_POI_STREAM`)
-1. Chạy `python -X utf8 -m tools.vsvn build-fabric` và import `dist/fabric/notebooks/NB_BRZ_INIT_3RD_CRAWLER_POI_STREAM.ipynb` + `NB_BRZ_COPY_INIT_3RD_TO_POI_RAW_EVENT.ipynb` vào workspace `sgr_visitvn_dev`.
-2. **Bắt buộc chạy `p_mode = "DRY_RUN"` trước (mặc định) và thông qua các gate G1–G5:** Kiểm tra output JSON:
-   - **G1 (Loại trừ Q4):** Rà soát `excluded_by_kind`, `excluded_by_sector`, `excluded_by_type`, xác nhận các POI `accommodation` / `f_n_b` / `attraction` bị loại đúng (`gym`, `karaoke`, `storage`) và giữ lại `karaoke_bar` / `video_karaoke`.
-   - **G2 (`best_time` & `operating_status` & `secondary_hours`):** Kiểm tra `domain_err_cnt == 0` (bao gồm kiểm tra các dải tháng tiếng Anh nếu có). Nếu khác 0 -> rà soát `domain_err_samples` và bổ sung parser/mapping trước khi chạy `RUN`.
-   - **G3 (`time_to_spend` / `cost` & thiếu dữ liệu):** Rà soát các bộ đếm `unparsed_time_cnt`, `unparsed_cost_cnt`, `missing_lang_counts` (`vi`, `en`, `ko`), và `media_sha1_fallback_cnt` để phát hiện sớm tỷ lệ null cao bất thường.
-   - **G4/G5 (Tập 30 loại trừ & đối soát số lượng):** Xác nhận `eligible_cnt`, `stale_staging_cnt` và `ref_table_missing`.
-3. **Chạy `p_mode = "RUN"`, `p_ensure_ref_exclude = "true"`:** Chỉ ghi vào 2 bảng allowlist trên `sgr_visitvn_dev`: `lh_vv_silver.dbo.ref_poi_exclude_type` (tạo + seed 30 dòng nếu chưa có) và `lh_vv_bronze.dbo.brz_init_3rd_crawler_poi_stream` (null-safe `MERGE` kèm `WHEN NOT MATCHED BY SOURCE THEN DELETE`, và xóa dòng thừa nếu `eligible_cnt = 0`). Không chạy lại init khi đang chuẩn bị copy sang PROD cho tới khi đã đối soát xong `staging_version_after`. Ghi lại `staging_version_after` để làm pin cho bước copy.
+### Chuẩn bị file mapping destination & blob storage (bắt buộc cho STG và PRD; không cần cho DEV)
+1. **Kiểm tra trước Azure Blob Storage đích:** Notebook chỉ rewrite chuỗi host trong `normalized_payload.poi_media[].blob_url` (không copy file ảnh). Trước khi chạy `RUN` cho STG/PRD, đảm bảo toàn bộ ảnh đã được đồng bộ sang `stgvisitvnstsg01` / `prdvisitvnstsg01` với cùng đường dẫn path.
+2. Upload `catalog/seeds/destination_env_mapping.csv` lên OneLake tại:
+   `sgr_visitvn_dev` -> `lh_vv_bronze` -> `Files/mapping/destination_env_mapping.csv`
+   *(file đường dẫn OneLake bắt buộc có đuôi `.csv`; hoặc nạp thành bảng Delta 4-part trong `sgr_visitvn_dev.lh_vv_bronze` / `lh_vv_silver` và truyền tên bảng vào `p_dest_map_source`).*
+3. **Quy tắc kiểm tra chặt file mapping khi load (`mode=FAILFAST`):** bắt buộc đúng 6 cột chuẩn (không thừa/thiếu/trùng tên cột), không có `dev_destination_id` rỗng hoặc trùng lặp, không có giá trị sentinel (`NULL`, `None`, `N/A`, `#N/A`, `NaN`, `undefined`), không có `target_destination_id` trùng lặp hoặc trùng `dev_destination_id` (và không trùng `stg_destination_id` khi chạy `prd`).
+4. Khi mở chạy **PRD** về sau: chỉ cần điền đầy đủ 2 cột `prd_destination_id` và `prd_strapi_id` vào file CSV mới (tạo file mới hoặc upload thay thế ngoài lúc đang chạy `NB_BRZ_INIT` — tuyệt đối không ghi đè CSV giữa chừng khi job đang chạy). Lưu ý `dest_map_sha256` là hash chuẩn hóa của bộ ba `(dev_destination_id, target_destination_id, target_strapi_id)` theo riêng từng `p_target_env` (không phải file hash, nên sửa cột `prd_*` không làm đổi `dest_map_sha256` của `stg`). Truyền `p_expected_dest_map_sha256` lấy từ kết quả `DRY_RUN` vào bước `RUN` để khóa chặt phiên bản mapping giữa hai lần chạy. Không cần sửa hay build lại notebook.
 
-### Giai đoạn 2 — Chuẩn bị & Copy sang PROD (`NB_BRZ_COPY_INIT_3RD_TO_POI_RAW_EVENT`)
-1. **Kiểm tra lịch sử ghi PROD trước cửa sổ copy (G6):** Chạy lệnh độc lập `DESCRIBE HISTORY sgr_visitvn_prd_batch.lh_vv_bronze.dbo.poi_raw_event LIMIT 20` để xem tần suất ghi và thống nhất cửa sổ tạm dừng luồng ghi Bronze trên PROD (`Eventstream` / crawler). Xác nhận tài khoản chạy có quyền ghi trên `sgr_visitvn_prd_batch.lh_vv_bronze`.
-2. **Chạy `p_mode = "DRY_RUN"`, `p_allow_prod_write = "false"`, `p_pin_src_version = "<staging_version_after>"`:** Lưu lại `pin_src_version`, `trg_version_before`, `would_insert_cnt`, `pairs_sha256` để truyền vào bước `RUN`.
-3. **Trong cửa sổ bảo trì đã tạm dừng luồng ghi PROD, chạy `p_mode = "RUN"`, `p_allow_prod_write = "true"`, `p_pin_src_version = "<staging_version_after>"`, `p_expected_pairs_sha256 = "<pairs_sha256>"` (`p_expected_pairs_sha256` là tham số bắt buộc ở mode `RUN`):** Trước khi ghi PROD, notebook đối chiếu `pairs_sha256` với `p_expected_pairs_sha256` (nếu đã đồng bộ từ lần chạy trước với `would_insert_cnt == 0` và `already_present_cnt > 0` sẽ thoát `NOOP_ALREADY_SYNCED`) và ghi file rollback manifest chứa đầy đủ `(source_id, event_id)` tại `abfss://sgr_visitvn_dev@onelake.dfs.fabric.microsoft.com/lh_vv_bronze.Lakehouse/Files/_manifests/brz_copy_init_3rd/<run_attempt_id>.json`. Sau đó mới thực hiện `MERGE INTO ... WHEN NOT MATCHED THEN INSERT` (insert-only) và kiểm tra `trg_version_after >= trg_version_before + 1`, commit đầu tiên sau `trg_version_before` phải là `operation == 'MERGE'` với `inserted_cnt == would_insert_cnt` (chỉ cho phép `OPTIMIZE` đồng bộ theo sau) cùng toàn vẹn 8 cột.
-4. **Xử lý sự cố:** Không bao giờ chạy `RESTORE TABLE` tự động trên PROD (có thể xóa mất dữ liệu ghi đồng thời hợp lệ). Nếu cần rollback, lấy `attempt_id` và `manifest_uri` từ output/log **`RUN`** (`PRE_MERGE_MANIFEST_WRITTEN` hoặc `POST_MERGE_FAILURE_FORENSICS`) — không dùng `attempt_id` của `DRY_RUN` — để `DELETE` có kiểm soát đúng tập `(source_id, event_id)` đã chèn.
+### Giai đoạn 1 — Khởi tạo & kiểm tra bảng Staging (`NB_BRZ_INIT_3RD_CRAWLER_POI_STREAM`)
+1. Chạy `python -X utf8 -m tools.vsvn build-fabric` và import `dist/fabric/notebooks/NB_BRZ_INIT_3RD_CRAWLER_POI_STREAM.ipynb` + `NB_BRZ_COPY_INIT_3RD_TO_POI_RAW_EVENT.ipynb` vào workspace `sgr_visitvn_dev`. Không chạy song song nhiều phiên `NB_BRZ_INIT` cùng lúc (nhất là trên cùng bảng staging hoặc khi lần đầu khởi tạo `ref_poi_exclude_type`).
+2. **Bắt buộc chạy `p_mode = "DRY_RUN"` trước** với `p_target_env = "stg"` (hoặc `"dev"` / `"prd"`, để trống `p_prod_ws` và `p_trg_tbl` để notebook tự suy diễn và khóa cứng đúng cặp workspace đích + bảng staging):
+   - **G1 (Loại trừ Q4):** Rà soát `excluded_by_kind`, `excluded_by_sector`, `excluded_by_type`, xác nhận loại đúng 30 loại trong `ref_poi_exclude_type` và giữ lại `karaoke_bar` / `video_karaoke`.
+   - **G2 (`best_time`, `operating_status`, `secondary_hours`, `blob_url` & Destination Mapping):** Kiểm tra `domain_err_cnt == 0` và `missing_dest_poi_cnt == 0` (`missing_dest_id_cnt == 0`). Nếu khác 0 -> rà soát `missing_dest_id_samples` (top 50 `dev_destination_id` thiếu hoặc rỗng cột `stg_*`/`prd_*` kèm số POI bị ảnh hưởng) và `domain_err_samples` để bổ sung file mapping trước khi `RUN`.
+   - **G3 (`time_to_spend` / `cost` & thiếu dữ liệu):** Rà soát `unparsed_time_cnt`, `unparsed_cost_cnt`, `missing_lang_counts`, `media_sha1_fallback_cnt`.
+   - **G4/G5 (Tập 30 loại trừ & đối soát số lượng):** Xác nhận `eligible_cnt`, `dest_map_sha256`, `dest_map_total_rows`, `dest_map_ready_rows`, `stale_staging_cnt` và `ref_table_missing`.
+3. **Chạy `p_mode = "RUN"`, `p_target_env = "stg"` (hoặc `"prd"`), `p_ensure_ref_exclude = "true"`:** Notebook chỉ tạo/seed `ref_poi_exclude_type` và ghi bảng staging sau khi mọi gate fail-fast đều đạt. Lưu ý: nếu chạy lại `NB_BRZ_INIT` sau khi đã copy xong toàn bộ sang `poi_raw_event` đích (`eligible_cnt == 0`), chế độ `RUN` sẽ xóa các dòng stale ở bảng staging (`CLEARED_STALE_STAGING`). Các bảng staging theo môi trường trên `sgr_visitvn_dev.lh_vv_bronze.dbo`:
+   - `dev` -> `brz_init_3rd_crawler_poi_stream`
+   - `stg` -> `brz_init_stg_3rd_crawler_poi_stream`
+   - `prd` -> `brz_init_prd_3rd_crawler_poi_stream`
+   Ghi lại `staging_version_after` để pin cho Giai đoạn 2.
+
+### Giai đoạn 2 — Chuẩn bị & Copy sang môi trường đích (`NB_BRZ_COPY_INIT_3RD_TO_POI_RAW_EVENT`)
+1. **Kiểm tra lịch sử ghi đích trước cửa sổ copy (G6):** Chạy `DESCRIBE HISTORY <target_ws>.lh_vv_bronze.dbo.poi_raw_event LIMIT 20` (`sgr_visitvn_stg` cho STG, `sgr_visitvn_prd_batch` cho PRD) và tạm dừng luồng ghi Bronze đích nếu đang chạy đồng thời.
+2. **Chạy `p_mode = "DRY_RUN"`, `p_target_env = "stg"` (hoặc `"prd"`), `p_allow_prod_write = "false"`, `p_pin_src_version = "<staging_version_after>"`** (để trống `p_src_tbl` và `p_trg_ws` để notebook khóa cứng đúng cặp bảng staging -> workspace đích). Lưu lại `pin_src_version`, `trg_version_before`, `would_insert_cnt`, `pairs_sha256`.
+3. **Chạy `p_mode = "RUN"`, `p_target_env = "stg"` (hoặc `"prd"`), `p_allow_prod_write = "true"`, `p_pin_src_version = "<staging_version_after>"`, `p_expected_pairs_sha256 = "<pairs_sha256>"`:** Notebook giới hạn tối đa `MAX_MANIFEST_ROWS = 100,000` bản ghi/lượt copy. Trước khi ghi, notebook kiểm tra lại schema, 33 keys, `poi_id`, host `blob_url` đúng môi trường đích, `destination_extra_infos` đầy đủ, `pairs_sha256` (kể cả khi `would_insert_cnt == 0`), ghi pre-merge manifest (fail-closed `overwrite=False`) tại `abfss://sgr_visitvn_dev@onelake.dfs.fabric.microsoft.com/lh_vv_bronze.Lakehouse/Files/_manifests/brz_copy_init_3rd/<target_env>/<run_attempt_id>.json`, thực hiện `MERGE INTO ... WHEN NOT MATCHED THEN INSERT`, đối soát `DESCRIBE HISTORY LIMIT 100` + 8 cột, và ghi biên nhận kết thúc `.receipt.json` (`APPLIED` hoặc `FAILED`).
+4. **Xử lý sự cố:** Không bao giờ chạy `RESTORE TABLE` tự động trên STG/PRD. Nếu nhận `FAILED` receipt sau bước `MERGE`, trước khi rollback cần đọc lịch sử bảng đích + manifest để đếm số dòng khớp `(source_id, event_id, crawled_at = <applied_crawled_at>)` (nếu đủ `would_insert_cnt` thì ghi đã hoàn tất và lỗi chỉ nằm ở bước hậu kiểm). Khi cần rollback thực sự, lấy `attempt_id`, `manifest_uri`, `receipt_uri` và `applied_crawled_at` từ output/log **`RUN`** (`PRE_MERGE_MANIFEST_WRITTEN` hoặc `POST_MERGE_FAILURE_FORENSICS`) để `DELETE` có kiểm soát theo đúng bộ ba **`(source_id, event_id, crawled_at = <applied_crawled_at>)`** — không xóa theo `(source_id, event_id)` đơn thuần để tránh ảnh hưởng bản ghi của lượt chạy hợp lệ khác.
