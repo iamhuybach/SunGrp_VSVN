@@ -630,7 +630,10 @@ def test_d13_legacy_info_drops_code_column():
     assert 'node_codes = (spark.table(INFO_FQ).where("load_origin IS NULL AND deleted_at IS NULL")' in main
     assert '.join(node_codes.select("poi_id"), "poi_id", "left_anti"))' in main
     spec_source = _cell(_notebook("NB_SETUP_GLD_INIT_DDL.ipynb"), "gidspecs")
-    assert "('business_category_code'" not in spec_source.split("# BEGIN_GLD_INIT_SPECS", 1)[1]
+    init_ns: dict = {}
+    exec(spec_source.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0], init_ns)  # noqa: S102
+    srv_info_cols = [c[0] for c in next(s for s in init_ns["INIT_SPECS"] if s["table"] == "gld_init_srv_poi_info")["cols"]]
+    assert "business_category_code" not in srv_info_cols
 
 
 def test_d13_legacy_schema_guard_hint():
@@ -767,7 +770,7 @@ def test_r2_timing_in_summary():
     body = main[main.index('try:\n    if p_mode == "RUN" and USE_LOCK:'):]
     stages = re.findall(r'(?m)^    stage = "(\w+)"$', body)
     marks = re.findall(r'(?m)^    mark\("(\w+)"\)\n    stage = "(\w+)"$', body)
-    assert len(stages) == 11 and marks == [(name, name) for name in stages]
+    assert len(stages) == 12 and marks == [(name, name) for name in stages]
     assert 'except Exception:\n    mark("end")\n    status = "FAILED"' in body
     writer = _func(main, "write_insert_only")
     merge = writer.index('TIMING["merge_s"][slot]')
@@ -813,3 +816,37 @@ def test_gate001_helpers_never_rebound():
     stored = [node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)]
     assert not set(functions) & set(stored)
     assert stored.count("TIMING") == stored.count("_clock") == 1
+
+
+def test_enr_poi_info_init_invariants_and_pipeline_ownership():
+    """20261221-legacy-init-gld-enr-poi-info: INV-01..INV-11 contract guards for enr.gld_enr_poi_info."""
+    main = _legacy_main()
+    # INV-01 & INV-10 (D-04, D-05): all enr_* work runs inside stage="enr_info" after AMENITY_FQ commits, pure Catalyst (no info_src/hours_udf).
+    stage = _between(main, 'stage = "enr_info"', 'mark("end")')
+    assert 'enr_active_ids = enr_poi_flags.where((F.col("_inactive") == 0) & (F.col("_has_vi") == 1)).select("poi_id")' in stage
+    stage_code = "\n".join(ln for ln in stage.splitlines() if not ln.strip().startswith("#"))
+    assert 'info_src' not in stage_code and 'hours_udf' not in stage_code and 'spark.table(INFO_FQ)' not in stage_code
+    assert main.index('write_insert_only(\n            AMENITY_FQ') < main.index('stage = "enr_info"')
+    assert 'try_cast(review_date AS TIMESTAMP)' in stage and '{"timeZone": "UTC"}' in stage
+    assert 'spark.conf.set("spark.sql.session.timeZone", "UTC")' in stage
+    assert 'def _parse_pin(val, label):' in main
+    # INV-03: NB_ENR_POI_INFO SPEC keeps write_mode="MERGE" and no keep_owner_col so slv_gld_lib protects LEGACY_INIT.
+    enr_node = (ROOT / "lakehouse" / "nodes" / "enrich" / "enr_poi_info.py").read_text(encoding="utf-8")
+    assert 'write_mode="MERGE"' in enr_node
+    assert "keep_owner_col" not in enr_node
+    # INV-04: fail-closed preflight for ENR_INFO_FQ load_origin and silver poi_id before any source read.
+    enr_owner_guard = 'if table_columns(ENR_INFO_FQ).get("load_origin") != "string":'
+    assert enr_owner_guard in main
+    assert main.index(enr_owner_guard) < main.index("DICT = spark.sql(")
+    assert 'for fq in (ENR_ML_FQ, ENR_DEST_FQ):' in main
+    # INV-07 & INV-09: google-only guard, enrich_flag_null guard, and two-way primary_type column-coverage check.
+    assert 'enr_col_mismatch = sorted((enr_unloaded ^ {"primary_type"}) | enr_extra_cols)' in stage
+    assert '"google_cols_not_google"' in stage and '"enrich_flag_null"' in stage
+    assert 'F.lit("vi").alias("language_code")' in stage
+    assert 'write_insert_only(ENR_INFO_FQ, to_target(enr_src, ENR_INFO_FQ, batch_ts), ("poi_id",), "enr_info", "enr_info", True)' in stage
+    # INV-11: dual-lock acquire, refresh, and per-lock reverse release without masking FAILED.
+    tail = main[main.rindex("finally:"):]
+    assert "for pl_name in reversed(locked):" in tail
+    assert 'if status == "SUCCESS":' in tail
+    assert "for pl_name in LOCK_PLS:" in main
+    assert "locked.append(pl_name)" in main

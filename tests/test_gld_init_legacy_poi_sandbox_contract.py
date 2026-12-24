@@ -6,13 +6,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SIX = (
-    "gld_init_poi_legacy_id_map",
-    "gld_init_srv_poi_info",
-    "gld_init_srv_poi_multi_lang",
-    "gld_init_srv_poi_review",
-    "gld_init_srv_poi_amenity",
-    "gld_init_srv_poi_media_gallery",
+SEVEN = (
+    ("lh_vv_gold.dbo", "gld_init_poi_legacy_id_map"),
+    ("lh_vv_gold.dbo", "gld_init_srv_poi_info"),
+    ("lh_vv_gold.dbo", "gld_init_srv_poi_multi_lang"),
+    ("lh_vv_gold.dbo", "gld_init_srv_poi_review"),
+    ("lh_vv_gold.dbo", "gld_init_srv_poi_amenity"),
+    ("lh_vv_gold.dbo", "gld_init_srv_poi_media_gallery"),
+    ("lh_vv_gold.enr", "gld_init_enr_poi_info"),
 )
 FQ_OF = {
     "gld_init_poi_legacy_id_map": "MAP_FQ",
@@ -21,6 +22,7 @@ FQ_OF = {
     "gld_init_srv_poi_review": "REV_FQ",
     "gld_init_srv_poi_amenity": "AMENITY_FQ",
     "gld_init_srv_poi_media_gallery": "MEDIA_FQ",
+    "gld_init_enr_poi_info": "ENR_INFO_FQ",
 }
 MARKER = ("write_insert_only(", "stage = ", 'old("', "single_payload(", "USER_DECISION")
 
@@ -83,12 +85,12 @@ def _marked(source: str) -> list[str]:
     return [line for line in source.splitlines() if any(token in line for token in MARKER)]
 
 
-def test_init_specs_six_gld_init_tables():
+def test_init_specs_seven_gld_init_tables():
     namespace = _specs()
     tables = [spec["table"] for spec in namespace["INIT_SPECS"]]
-    assert tables == list(SIX)
+    assert tables == [name for _schema, name in SEVEN]
     bound = namespace["bind"]("ws")
-    assert [spec["fq"] for spec in bound] == [f"ws.lh_vv_gold.dbo.{name}" for name in SIX]
+    assert [spec["fq"] for spec in bound] == [f"ws.{schema}.{name}" for schema, name in SEVEN]
     for name in ("NB_SETUP_GLD_INIT_DDL.ipynb", "NB_SETUP_LEGACY_GOLD_POI.ipynb"):
         assert "slv_init" not in _code(_notebook(name))
 
@@ -101,8 +103,9 @@ def test_init_serving_cols_match_initial_ddl():
     for spec in _specs()["INIT_SPECS"]:
         if spec["table"] == "gld_init_poi_legacy_id_map":
             continue
-        original = by_fq[f"lh_vv_gold.dbo.{spec['source']}"]
-        # 20261211-d13-label-code-contract D-20: init_tables đã có load_origin cuối ở 5 bảng gld_srv_*.
+        schema = spec.get("schema", "lh_vv_gold.dbo")
+        original = by_fq[f"{schema}.{spec['source']}"]
+        # 20261211-d13-label-code-contract D-20 & 20261221-legacy-init-gld-enr-poi-info D-02: load_origin cuối.
         assert original["cols"][-1] == ("load_origin", "STRING", None)
         assert spec["cols"] == _d22_init_cols(spec["table"], original["cols"])
 
@@ -162,17 +165,21 @@ def _scope_ns(scope: str, target: str) -> dict:
 
 def test_d12_scope_targets_and_sources():
     init = _scope_ns("gld_init", "sgr_visitvn_dev")
-    assert init["TARGETS"] == tuple(f"sgr_visitvn_dev.lh_vv_gold.dbo.{name}" for name in SIX)
+    assert init["TARGETS"] == tuple(f"sgr_visitvn_dev.{schema}.{name}" for schema, name in SEVEN)
     assert init["SOURCES"] == ("sgr_visitvn_dev",)
     assert init["USE_LOCK"] is False
     gld = _scope_ns("gld", "sgr_visitvn_dev")
     assert gld["SOURCES"] == ("sgr_visitvn_prd_batch", "sgr_visitvn_dev")
     assert gld["USE_LOCK"] is True and gld["PL"] == "PL_VV_TRANS_SLV_TO_GLD_30M"
-    assert all(".lh_vv_gold.dbo.gld_" in fq and "gld_init_" not in fq for fq in gld["TARGETS"])
+    assert gld["LOCK_PLS"] == ("PL_VV_TRANS_SLV_TO_ENR_15M", "PL_VV_TRANS_SLV_TO_GLD_30M")
+    assert all(".lh_vv_gold.dbo.gld_" in fq and "gld_init_" not in fq for fq in gld["TARGETS"][:-1])
+    assert gld["TARGETS"][-1] == "sgr_visitvn_dev.lh_vv_gold.enr.gld_enr_poi_info"
     assert gld["TARGETS"][0].endswith(".gld_poi_legacy_id_map")
     prd = _scope_ns("gld", "sgr_visitvn_prd_batch")
     assert prd["SOURCES"] == ("sgr_visitvn_prd_batch",)
     assert gld["DICT_FQ"] == "sgr_visitvn_dev.lh_vv_silver.dbo.slv_ref_dictionary_amenities"
+    assert gld["ENR_ML_FQ"] == "sgr_visitvn_dev.lh_vv_silver.dbo.slv_enr_poi_info_multi_lang"
+    assert gld["ENR_DEST_FQ"] == "sgr_visitvn_dev.lh_vv_silver.dbo.slv_enr_poi_destination"
     for bad in ("", "x", "GLD"):
         try:
             _scope_ns(bad, "sgr_visitvn_dev")
@@ -185,9 +192,9 @@ def test_d12_scope_targets_and_sources():
 def test_d12_write_guard_lock_and_missing_tables():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert "if fq not in TARGETS:" in main
-    assert "if USE_LOCK:\n        refresh_flow_lock(PL, EXEC)" in main
+    assert "if USE_LOCK:\n        for pl_name in LOCK_PLS:\n            refresh_flow_lock(pl_name, EXEC)" in main
     assert 'if p_mode == "RUN" and USE_LOCK:' in main
-    check = "missing = [fq for fq in (*TARGETS, DICT_FQ) if not table_exists(fq)]"
+    check = "missing = [fq for fq in (*TARGETS, DICT_FQ, ENR_ML_FQ, ENR_DEST_FQ) if not table_exists(fq)]"
     assert check in main
     assert main.index(check) < main.index("EXEC = (")
     assert '"gil-" if SCOPE == "gld_init" else "lgp-"' in main
@@ -197,7 +204,7 @@ def test_d12_write_guard_lock_and_missing_tables():
 
 def test_d12_source_priority_and_pins():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
-    assert "PINS[ws] = {t: int(given[t])" in main
+    assert 'PINS[ws] = {t: _parse_pin(given[t],' in main
     assert 'by_legacy = ids.join(higher_legacy, "legacy_poi_id", "left_semi")' in main
     assert 'by_new = ids.where(F.col("_new").isNotNull()).join(higher_new, "_new", "left_semi")' in main
     assert 'own = df.join(WIN[ws], "poi_id", "left_semi")' in main
@@ -226,10 +233,16 @@ def test_d12_rerun_skips_unchanged_and_soft_deletes():
     assert "NOT MATCHED BY SOURCE" not in plain
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert "legacy_upsert_sql(fq, view, df.columns, pk, claim_null, keep_cols, True)" in main
-    for name in ("info", "multi_lang", "review", "media", "amenity"):
+    for name in ("info", "multi_lang", "review", "media", "amenity", "enr_info"):
         assert f'summary["{name}"]["soft_delete_n"] = stale_count(' in main
-    for fq in ("INFO_FQ", "ML_FQ", "REV_FQ", "MEDIA_FQ", "AMENITY_FQ"):
+    for fq in ("INFO_FQ", "ML_FQ", "REV_FQ", "MEDIA_FQ", "AMENITY_FQ", "ENR_INFO_FQ"):
         assert re.search(rf"write_insert_only\(\s*{fq},[\s\S]{{0,400}}True", main)
+    enr_cols = ["poi_id", "poi_name", "is_enriched_multi_lang", "is_enriched_destination",
+                "row_hash", "updated_at", "created_at", "deleted_at", "load_origin"]
+    enr_sql = namespace["legacy_upsert_sql"]("ws.lh_vv_gold.enr.gld_enr_poi_info", "v", enr_cols, ("poi_id",), False, (), True)
+    assert "t.`load_origin` IS NULL" not in enr_sql
+    assert "WHEN MATCHED AND t.`load_origin` = 'LEGACY_INIT'" in enr_sql
+    assert gone in enr_sql
 
 
 def test_d12_map_sync_hard_deletes_lost_rows():
@@ -281,11 +294,16 @@ def test_gate201_claim_skips_pipeline_soft_deleted_rows():
 def test_gate202_run_requires_full_pins_and_pinned_dictionary():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert 'DICT_KEY = "slv_ref_dictionary_amenities"' in main
+    assert 'ENR_ML_KEY = "slv_enr_poi_info_multi_lang"' in main
+    assert 'ENR_DEST_KEY = "slv_enr_poi_destination"' in main
     assert 'if p_mode == "RUN":\n    complete = set(PINS_IN) == PIN_KEYS' in main
     assert "set(PINS_IN[ws]) == set(LEGACY_TABLES)" in main
     assert 'raise RuntimeError(f"RUN cần p_pin_json = pins của PLAN' in main
     assert 'DICT = spark.sql(f"SELECT * FROM {quote_name(DICT_FQ)} VERSION AS OF {PINS[DICT_KEY]}").cache()' in main
     assert "spark.table(DICT_FQ)" not in main
+    assert "spark.table(ENR_ML_FQ)" not in main and "spark.table(ENR_DEST_FQ)" not in main
+    assert "ENR_ML_IDS = _pinned_poi_ids(ENR_ML_FQ, PINS[ENR_ML_KEY]).cache()" in main
+    assert "ENR_DEST_IDS = _pinned_poi_ids(ENR_DEST_FQ, PINS[ENR_DEST_KEY]).cache()" in main
     # 20261211-d13-label-code-contract: thêm lần đọc thứ 4 cho khối nhãn multi_lang, vẫn từ DICT đã ghim.
     assert main.count("DICT.where(") == 4
     assert 'label_relations(DICT.where(F.col("deleted_at").isNull()))' in main
@@ -333,8 +351,8 @@ def test_d13_init_specs_match_init_tables_plus_owner():
 
 
 def test_r2_sql_builders_unchanged_commit_order():
-    """20261211-legacy-gold-init-reconcile: thứ tự sáu commit giữ nguyên; media_preflight chạy trước lần ghi đầu."""
+    """20261211-legacy-gold-init-reconcile & 20261221-legacy-init-gld-enr-poi-info: thứ tự bảy commit giữ nguyên; media_preflight trước ghi đầu."""
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     order = re.findall(r"written = write_insert_only\(\s*(\w+_FQ),", main)
-    assert order == ["MAP_FQ", "INFO_FQ", "ML_FQ", "REV_FQ", "MEDIA_FQ", "AMENITY_FQ"]
+    assert order == ["MAP_FQ", "INFO_FQ", "ML_FQ", "REV_FQ", "MEDIA_FQ", "AMENITY_FQ", "ENR_INFO_FQ"]
     assert main.index('stage = "media_preflight"') < main.index("write_insert_only(MAP_FQ")

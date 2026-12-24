@@ -105,3 +105,6 @@ columns:
 - name: deleted_at
   spark_type: TIMESTAMP
   nullable: true
+- name: load_origin
+  spark_type: STRING
+  nullable: true

@@ -103,7 +103,7 @@ def compile_apply_catalog_notebook(repo_root: Path) -> dict[str, Any]:
         ),
         _code_cell("apply_param", 'p_apply = "false"\n', parameters=True),
         _code_cell("apply_reconciler", reconciler_src),
-        _code_cell("apply_manifest", f"CATALOG_MANIFEST = json.loads({manifest_json!r})\n"),
+        _code_cell("apply_manifest", f"import json\n\nCATALOG_MANIFEST = json.loads({manifest_json!r})\n"),
         _code_cell("apply_exec", apply_driver),
     ]
     return _notebook_doc(cells)

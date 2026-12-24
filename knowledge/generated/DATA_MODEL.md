@@ -46,7 +46,7 @@ Total catalog tables: **32**
 
 | Table FQ | Columns | PostgreSQL Serving | Indexes |
 |---|---:|---|---|
-| `lh_vv_gold.enr.gld_enr_poi_info` | 32 | - | - |
+| `lh_vv_gold.enr.gld_enr_poi_info` | 33 | - | - |
 | `lh_vv_gold.enr.gld_enr_poi_review` | 11 | - | - |
 | `lh_vv_gold.dbo.gld_srv_poi_multi_lang` | 19 | `apps.srv_poi_multi_lang` | - |
 | `lh_vv_gold.dbo.gld_srv_poi_info` | 41 | `apps.srv_poi_info` | - |
