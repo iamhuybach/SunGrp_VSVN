@@ -1201,9 +1201,11 @@ def test_d20_init_tables_load_origin_last():
     for table in D20_OWNER_TABLES:
         cols = tables["lh_vv_gold.dbo." + table]
         assert cols[-1] == OWNER and [name for name, _dtype in cols].count(OWNER[0]) == 1, table
-    # Chỉ 5 bảng gld_srv_* có load_origin; silver, gld_init_*, product_offer không.
+    # Chỉ 5 bảng gld_srv_* và gld_enr_poi_info có load_origin; silver, gld_init_*, product_offer không.
     with_owner = sorted(fq for fq, cols in tables.items() if OWNER[0] in [name for name, _dtype in cols])
-    assert with_owner == sorted("lh_vv_gold.dbo." + table for table in D20_OWNER_TABLES)
+    assert with_owner == sorted(
+        ["lh_vv_gold.dbo." + table for table in D20_OWNER_TABLES] + ["lh_vv_gold.enr.gld_enr_poi_info"]
+    )
     # Cùng tập bảng và kiểu với legacyidpy (cột chủ dòng) và lib transform (OWNER_COL).
     legacy = _cell("NB_CREATE_DDL.ipynb", "legacyidpy")
     assert _assign(legacy, "OWNER") == OWNER

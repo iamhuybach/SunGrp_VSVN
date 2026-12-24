@@ -195,3 +195,16 @@ def test_generated_postgres_ddl_satisfies_inv_003_and_blocks_missing_index(tmp_p
     }
     with pytest.raises(CatalogValidationError, match="lacks a `poi_id`-led index"):
         validate_table_spec(bad_spec, tmp_path / "bad.yaml")
+
+
+def test_compiled_apply_catalog_cells_execute_without_missing_imports() -> None:
+    from tools.build_fabric import compile_apply_catalog_notebook
+
+    nb = compile_apply_catalog_notebook(ROOT)
+    by_id = {c["id"]: "".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"}
+    ns: dict[str, Any] = {}
+    for cid in ("apply_param", "apply_reconciler", "apply_manifest"):
+        exec(compile(by_id[cid], cid, "exec"), ns)
+    assert ns["p_apply"] == "false"
+    assert len(ns["CATALOG_MANIFEST"]["tables"]) >= 30
+    assert callable(ns["plan_catalog_apply"])

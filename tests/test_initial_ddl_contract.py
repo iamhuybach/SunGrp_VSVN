@@ -210,10 +210,11 @@ AMCUT_NAMES = {
 }
 OLD_DICT_RE = re.compile(r"(?<!slv_)ref_dictionary_(amenities|place_type)")
 OWNER_COL = ("load_origin", "STRING")
+ENR_OWNER_FQ = "lh_vv_gold.enr.gld_enr_poi_info"
 # 20261211-d13-label-code-contract D-20: init_tables có load_origin cuối ở 5 bảng gld_srv_* (cột chủ dòng của legacy).
 D20_OWNER_FQS = frozenset(f"lh_vv_gold.dbo.{table}" for table in (
     "gld_srv_poi_info", "gld_srv_poi_multi_lang", "gld_srv_poi_amenity", "gld_srv_poi_review",
-    "gld_srv_poi_media_gallery"))
+    "gld_srv_poi_media_gallery")) | {ENR_OWNER_FQ}
 
 
 def _d20_core(fq: str, cols: list) -> list:
@@ -233,12 +234,16 @@ def _amcut() -> dict:
 
 
 def _cut_init_cols() -> dict:
-    """Cột init_tables mong đợi cho các bảng amcutpy tạo lại (gld_srv_poi_amenity giữ load_origin cuối, D-20)."""
+    """Cột init_tables mong đợi cho các bảng amcutpy tạo lại (gld_srv_poi_amenity và gld_enr_poi_info giữ load_origin cuối)."""
     out = {}
     for fq, cols in _amcut()["TABLE_COLS"].items():
         if fq == "lh_vv_gold.dbo.gld_srv_poi_amenity":
             assert cols[-1] == OWNER_COL
-        out[fq] = [(name, dtype, None) for name, dtype in cols]
+        expected = [(name, dtype, None) for name, dtype in cols]
+        if fq == ENR_OWNER_FQ:
+            assert cols[-1] != OWNER_COL
+            expected.append((*OWNER_COL, None))
+        out[fq] = expected
     return out
 
 
@@ -1623,3 +1628,13 @@ def test_d13_seed_dictionary_edge_multi_lang():
     ml_inputs = set(_node_spec_inputs("NB_GLD_SRV_POI_MULTI_LANG.ipynb", "srvmlbuild").values())
     assert {r[2] for r in rows if r[4] == "gld_srv_poi_multi_lang" and r[5] == 1} == ml_inputs
     assert {r[0] for r in rows if r[4] == "gld_srv_poi_multi_lang"} == {gld}
+
+
+def test_enr_poi_info_has_load_origin_and_amcut_unchanged():
+    """20261221-legacy-init-gld-enr-poi-info: init_tables gld_enr_poi_info ends with load_origin; amcutpy is untouched."""
+    specs, _ns = _specs()
+    by_fq = {spec["fq"]: spec for spec in specs}
+    assert by_fq[ENR_OWNER_FQ]["cols"][-1] == (*OWNER_COL, None)
+    amcut_cols = _amcut()["TABLE_COLS"][ENR_OWNER_FQ]
+    assert amcut_cols[-1] != OWNER_COL
+    assert [(n, t) for n, t, _c in by_fq[ENR_OWNER_FQ]["cols"]] == list(amcut_cols) + [OWNER_COL]
