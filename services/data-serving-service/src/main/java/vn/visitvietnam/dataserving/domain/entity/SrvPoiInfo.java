@@ -47,6 +47,9 @@ public class SrvPoiInfo {
     @Column(name = "destination_id")
     private String destinationId;
 
+    @Column(name = "destination_portal_id")
+    private String destinationPortalId;
+
     @Column(name = "destination_name")
     private String destinationName;
 

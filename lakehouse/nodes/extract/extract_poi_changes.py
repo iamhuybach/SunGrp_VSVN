@@ -78,6 +78,7 @@ ENTITY_FIELD_TYPES = {
         "business_category": "string",
         "subcategory_tags": "string",
         "destination_id": "string",
+        "destination_portal_id": "string",
         "destination_name": "string",
         "full_address": "string",
         "old_address": "string",

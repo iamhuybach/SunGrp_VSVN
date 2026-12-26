@@ -90,7 +90,7 @@ class PoiControllerIntegrationTest {
                 new CompactPoiResponse.BusinessTags("ATTRACTION", "landmark", "Tham quan", "Di tích"),
                 new CompactPoiResponse.Address("Hoàn Kiếm, Hà Nội", "Đinh Tiên Hoàng", null, "Hoàn Kiếm", "Hà Nội", "VN"),
                 new CompactPoiResponse.GeoLocation(21.0285, 105.8542),
-                new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("Hoan Kiem"))
+                new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("portal_01"), List.of("Hoan Kiem"))
         );
 
         when(poiService.getCompactPois(any(), any()))
@@ -123,6 +123,8 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.data[0].geo_location.longitude").value(105.8542))
                 .andExpect(jsonPath("$.data[0].destinations.id").isArray())
                 .andExpect(jsonPath("$.data[0].destinations.id[0]").value("dest_01"))
+                .andExpect(jsonPath("$.data[0].destinations.portal_id").isArray())
+                .andExpect(jsonPath("$.data[0].destinations.portal_id[0]").value("portal_01"))
                 .andExpect(jsonPath("$.data[0].destinations.name[0]").value("Hoan Kiem"))
                 .andExpect(jsonPath("$.meta.pagination").doesNotExist())
                 .andExpect(jsonPath("$.meta.trace_id").isNotEmpty())
@@ -174,7 +176,7 @@ class PoiControllerIntegrationTest {
                 new CompactPoiResponse.BusinessTags("ATTRACTION", "pagoda", "Attraction", "Pagoda"),
                 null,
                 null,
-                new CompactPoiResponse.Destinations(null, null)
+                new CompactPoiResponse.Destinations(null, null, null)
         );
 
         when(poiService.getCompactPois(eq(List.of("poi_02")), eq("en")))
@@ -190,6 +192,7 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.data[0].id").value("poi_02"))
                 .andExpect(jsonPath("$.data[0].name").value("Chùa Một Cột"))
                 .andExpect(jsonPath("$.data[0].destinations.id").value(nullValue()))
+                .andExpect(jsonPath("$.data[0].destinations.portal_id").value(nullValue()))
                 .andExpect(jsonPath("$.data[0].destinations.name").value(nullValue()));
     }
 
@@ -426,7 +429,7 @@ class PoiControllerIntegrationTest {
                 null,
                 null,
                 null,
-                new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("Ha Noi")));
+                new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("portal_01"), List.of("Ha Noi")));
         when(poiService.getPracticalInfo(eq("poi_01"), any())).thenReturn(info);
 
         mockMvc.perform(authorized(get("/api/v1/pois/poi_01/practical_info")))
@@ -436,6 +439,8 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.business_tags.business_sector_label").value("Tham quan"))
                 .andExpect(jsonPath("$.data.business_tags.business_category_label").value("Di tích"))
                 .andExpect(jsonPath("$.data.destinations.id").isArray())
+                .andExpect(jsonPath("$.data.destinations.portal_id").isArray())
+                .andExpect(jsonPath("$.data.destinations.portal_id[0]").value("portal_01"))
                 .andExpect(jsonPath("$.data.destinations.name[0]").value("Ha Noi"));
     }
 
@@ -445,7 +450,7 @@ class PoiControllerIntegrationTest {
         PoiPracticalInfoResponse info = new PoiPracticalInfoResponse(
                 "poi_01", "poi_01", "A", null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null,
-                new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("Ha Noi")));
+                new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("portal_01"), List.of("Ha Noi")));
         when(poiService.searchPracticalInfo(any())).thenReturn(new PoiService.PracticalInfoPage(
                 List.of(PracticalInfoProjection.select(info, EnumSet.of(PracticalInfoQuery.Field.DESTINATIONS))), 1));
         mockMvc.perform(authorized(post("/api/v1/pois/practical_info")
@@ -454,6 +459,8 @@ class PoiControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].destinations.id").isArray())
                 .andExpect(jsonPath("$.data[0].destinations.id[0]").value("dest_01"))
+                .andExpect(jsonPath("$.data[0].destinations.portal_id").isArray())
+                .andExpect(jsonPath("$.data[0].destinations.portal_id[0]").value("portal_01"))
                 .andExpect(jsonPath("$.data[0].destinations.name[0]").value("Ha Noi"));
     }
 

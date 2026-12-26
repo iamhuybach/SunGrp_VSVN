@@ -84,6 +84,12 @@ public record CompactPoiResponse(
                             description = "apps.srv_poi_info.destination_id, mảng JSON chuỗi. Không phải mảng chuỗi JSON thì null."),
                     schema = @Schema(type = "string"))
             List<String> id,
+            @JsonProperty("portal_id")
+            @ArraySchema(
+                    arraySchema = @Schema(types = {"array", "null"},
+                            description = "apps.srv_poi_info.destination_portal_id, mảng JSON chuỗi. Không phải mảng chuỗi JSON thì null."),
+                    schema = @Schema(type = "string"))
+            List<String> portalId,
             @ArraySchema(
                     arraySchema = @Schema(types = {"array", "null"},
                             description = "apps.srv_poi_info.destination_name, mảng JSON chuỗi. Không phải mảng chuỗi JSON thì null."),

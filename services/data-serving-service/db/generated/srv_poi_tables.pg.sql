@@ -28,6 +28,7 @@ CREATE TABLE apps.srv_poi_info (
     business_category text,
     subcategory_tags text,
     destination_id text,
+    destination_portal_id text,
     destination_name text,
     full_address text,
     street text,

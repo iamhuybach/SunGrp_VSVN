@@ -641,6 +641,7 @@ public class PoiService {
     private static CompactPoiResponse.Destinations destinationsOf(SrvPoiInfo poi) {
         return new CompactPoiResponse.Destinations(
                 destinationArray(poi.getPoiId(), "destination_id", poi.getDestinationId()),
+                destinationArray(poi.getPoiId(), "destination_portal_id", poi.getDestinationPortalId()),
                 destinationArray(poi.getPoiId(), "destination_name", poi.getDestinationName()));
     }
 

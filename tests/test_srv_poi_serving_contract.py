@@ -441,11 +441,15 @@ def test_destination_name_and_review_source_across_layers():
     pg = PG_DDL.read_text(encoding="utf-8")
     info = re.search(r"CREATE TABLE apps\.srv_poi_info \((.*?)\n\);", pg, re.S).group(1)
     review = re.search(r"CREATE TABLE apps\.srv_poi_review \((.*?)\n\);", pg, re.S).group(1)
-    assert "    destination_id text,\n    destination_name text,\n" in info
+    assert "    destination_id text,\n    destination_portal_id text,\n    destination_name text,\n" in info
     assert "    author_name text,\n    source_name text,\n" in review
     poi = (ENTITY_DIR / "SrvPoiInfo.java").read_text(encoding="utf-8")
     rev = (ENTITY_DIR / "SrvPoiReview.java").read_text(encoding="utf-8")
-    assert poi.index('@Column(name = "destination_id")') < poi.index('@Column(name = "destination_name")')
+    assert (
+        poi.index('@Column(name = "destination_id")')
+        < poi.index('@Column(name = "destination_portal_id")')
+        < poi.index('@Column(name = "destination_name")')
+    )
     assert rev.index('@Column(name = "author_name")') < rev.index('@Column(name = "source_name")')
 
 
@@ -585,21 +589,36 @@ def test_gold_only_columns_stay_out_of_serving():
             assert GOLD_OWNER[0] not in entities[name]["cols"], name
 
 
-def test_destination_portal_id_silver_only():
+def test_destination_portal_id_across_serving_layers():
     text = (ROOT / "docs" / "context" / "mapping_gld_srv_poi_info.md").read_text(encoding="utf-8")
-    assert "destination_portal_id" not in text
-    for spec in gold_tables().values():
-        assert "destination_portal_id" not in spec["cols"]
-    for spec in pg_tables().values():
-        assert "destination_portal_id" not in spec["cols"]
+    assert "destination_portal_id" in text
+    gold = gold_tables()
+    assert gold["srv_poi_info"]["cols"]["destination_portal_id"] == "STRING"
+    for name, spec in gold.items():
+        if name != "srv_poi_info":
+            assert "destination_portal_id" not in spec["cols"], name
+    pg = pg_tables()
+    assert pg["srv_poi_info"]["cols"]["destination_portal_id"] == "text"
+    for name, spec in pg.items():
+        if name != "srv_poi_info":
+            assert "destination_portal_id" not in spec["cols"], name
     if SERVICE.is_dir():
-        for spec in entity_tables().values():
-            assert "destination_portal_id" not in spec["cols"]
-    setup = json.loads((ROOT / "notebooks" / "NB_SETUP_INITIAL_DDL.ipynb").read_text(encoding="utf-8"))
-    env: dict = {}
-    exec("".join(next(cell["source"] for cell in setup["cells"] if cell.get("id") == "init_tables")), env)  # noqa: S102
-    silver = next(spec["cols"] for spec in env["TABLE_SPECS"] if spec["fq"].endswith("slv_enr_poi_destination"))
-    assert "destination_portal_id" in [col[0] for col in silver]
+        entities = entity_tables()
+        assert entities["srv_poi_info"]["cols"]["destination_portal_id"] == "String"
+        for name, spec in entities.items():
+            if name != "srv_poi_info":
+                assert "destination_portal_id" not in spec["cols"], name
+    node_src = (GOLD_NODES / "gld_srv_poi_info.py").read_text(encoding="utf-8")
+    dest_cols = _literal(node_src, "DEST_COLS")
+    out_cols = _literal(node_src, "OUT_COLS")
+    assert dest_cols[2:5] == ("destination_id", "destination_portal_id", "destination_name")
+    assert out_cols[out_cols.index("destination_id"):out_cols.index("destination_id") + 3] == (
+        "destination_id", "destination_portal_id", "destination_name",
+    )
+    assert "destination_portal_id" not in _literal(node_src, "ENTITY_OUT_COLS")
+    silver_yaml = yaml.safe_load((ROOT / "catalog" / "tables" / "silver" / "slv_enr_poi_destination.yaml").read_text(encoding="utf-8"))
+    silver_portal = next((col for col in silver_yaml["columns"] if col["name"] == "destination_portal_id"), None)
+    assert silver_portal is not None and silver_portal["spark_type"] == "STRING" and silver_portal["nullable"] is True
     assert GOLD_ONLY == {
         "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
         "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},

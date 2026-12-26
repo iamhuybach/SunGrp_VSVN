@@ -50,7 +50,7 @@
 | `holiday_exceptions` | Ngoại lệ ngày lễ, giữ nguyên JSON |
 | `address` | Địa chỉ |
 | `geo_location` | Tọa độ |
-| `destinations` | Điểm đến. `id` và `name` là mảng chuỗi hoặc `null`. Null/rỗng/không phải mảng JSON/phần tử không phải chuỗi → `null`. Không bịa phần tử, không bỏ `\`. |
+| `destinations` | Điểm đến. `id`, `portal_id` và `name` là mảng chuỗi hoặc `null`, parse độc lập (không đảm bảo đồng bộ độ dài/chỉ số; `portal_id` có thể `null` trong khi `id` có dữ liệu với POI `LEGACY_INIT`, D-03). Null/rỗng/không phải mảng JSON/phần tử không phải chuỗi → `null`. Không bịa phần tử, không bỏ `\`. |
 | `phone` | Số điện thoại. Không ghi log |
 | `email` | Email. Không ghi log |
 | `website_url` | Website |
@@ -210,7 +210,7 @@ Task `20261201-practical-info-echo-input-id` thêm `poi_id` bằng đúng giá t
       "phone": null,
       "email": null,
       "website_url": "https://partner-portal.visitvietnam.asia/",
-      "destinations": {"id": null, "name": null}
+      "destinations": {"id": null, "portal_id": null, "name": null}
     }
   ],
   "meta": {
@@ -230,7 +230,7 @@ Task `20261201-practical-info-echo-input-id` thêm `poi_id` bằng đúng giá t
 }
 ```
 
-Ví dụ minh hoạ (không phải bản chụp Dev): `"destinations": {"id": ["dest_01"], "name": ["Hà Nội"]}`.
+Ví dụ minh hoạ (không phải bản chụp Dev): `"destinations": {"id": ["dest_01"], "portal_id": ["portal_01"], "name": ["Hà Nội"]}`.
 
 ## Sample required_fields
 

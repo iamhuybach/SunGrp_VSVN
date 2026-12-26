@@ -46,9 +46,10 @@
 | 16 | data.holiday_exceptions | json | có | apps.srv_poi_info.holiday_exceptions | Đúng một giá trị JSON thì ghi nguyên text cột. JSON hỏng hoặc có token thừa thì null. Không đổi khóa bên trong. |
 | 17 | data.address | object | có | apps.srv_poi_info.full_address; apps.srv_poi_info.city; apps.srv_poi_info.district | |
 | 18 | data.geo_location | object | có | apps.srv_poi_info.lat; apps.srv_poi_info.lng | |
-| 19 | data.destinations | object | có | apps.srv_poi_info.destination_id; apps.srv_poi_info.destination_name | Luôn `{id, name}`. id, name là mảng chuỗi JSON hoặc null (D-1 task 20261126-destinations-json-array). |
+| 19 | data.destinations | object | có | apps.srv_poi_info.destination_id; apps.srv_poi_info.destination_portal_id; apps.srv_poi_info.destination_name | Luôn `{id, portal_id, name}`. Ba mảng được parse độc lập, là mảng chuỗi JSON hoặc null (D-1 task 20261126-destinations-json-array; D-01 task 20261224-add-destination-portal-id-api); API không đảm bảo độ dài hay chỉ số khớp nhau giữa ba mảng. |
 | 19a | data.destinations.id | array<string> | có | apps.srv_poi_info.destination_id | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. |
-| 19b | data.destinations.name | array<string> | có | apps.srv_poi_info.destination_name | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. |
+| 19b | data.destinations.portal_id | array<string> | có | apps.srv_poi_info.destination_portal_id | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. Có thể `null` trong khi `id` có dữ liệu đối với POI `LEGACY_INIT` (D-03). |
+| 19c | data.destinations.name | array<string> | có | apps.srv_poi_info.destination_name | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. |
 | 20 | data.phone | string | có | apps.srv_poi_info.phone | Không ghi log. |
 | 21 | data.email | string | có | apps.srv_poi_info.email | Không ghi log. |
 | 22 | data.website_url | string | có | apps.srv_poi_info.website_url | Không ghi log. |
@@ -197,6 +198,7 @@ Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev v�
     "website_url": "https://partner-portal.visitvietnam.asia/",
     "destinations": {
       "id": null,
+      "portal_id": null,
       "name": null
     }
   },
@@ -208,4 +210,4 @@ Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev v�
 }
 ```
 
-Ví dụ minh hoạ (không phải bản chụp Dev): `"destinations": {"id": ["dest_01"], "name": ["Hà Nội"]}`.
+Ví dụ minh hoạ (không phải bản chụp Dev): `"destinations": {"id": ["dest_01"], "portal_id": ["portal_01"], "name": ["Hà Nội"]}`.

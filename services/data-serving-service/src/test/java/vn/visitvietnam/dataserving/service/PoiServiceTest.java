@@ -132,6 +132,7 @@ class PoiServiceTest {
         SrvPoiInfo poi = SrvPoiInfo.builder()
                 .poiId("poi_01")
                 .destinationId("[\"dest_01\"]")
+                .destinationPortalId("[\"portal_01\"]")
                 .destinationName("[\"Ha Noi\"]")
                 .poiName("Nhà hát Lớn")
                 .sourceName("google_places")
@@ -187,6 +188,7 @@ class PoiServiceTest {
         assertThat(item.businessTags().businessSector()).isEqualTo("ATTRACTION");
         assertThat(item.rating().overall()).isEqualTo(4.80);
         assertThat(item.destinations().id()).containsExactly("dest_01");
+        assertThat(item.destinations().portalId()).containsExactly("portal_01");
         assertThat(item.destinations().name()).containsExactly("Ha Noi");
         try {
             assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(item))
@@ -211,9 +213,10 @@ class PoiServiceTest {
         CompactPoiResponse item = poiService.getCompactPois(List.of("poi_null"), "vi").getFirst();
         assertThat(item.destinations()).isNotNull();
         assertThat(item.destinations().id()).isNull();
+        assertThat(item.destinations().portalId()).isNull();
         assertThat(item.destinations().name()).isNull();
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(item))
-                .contains("\"destinations\":{\"id\":null,\"name\":null}");
+                .contains("\"destinations\":{\"id\":null,\"portal_id\":null,\"name\":null}");
     }
 
     @Test
@@ -630,6 +633,7 @@ class PoiServiceTest {
                 .poiName("A")
                 .businessSector("attraction")
                 .destinationId("[\"dest_01\"]")
+                .destinationPortalId("[\"portal_01\"]")
                 .destinationName("[\"Ha Noi\"]")
                 .build();
         when(legacyIdMapRepository.findPracticalInfoPage(eq(List.of("poi_01")), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
@@ -643,6 +647,8 @@ class PoiServiceTest {
         assertThat(node.has("business_sector")).isFalse();
         assertThat(node.path("business_tags").path("business_sector").asText()).isEqualTo("attraction");
         assertThat(node.path("destinations").path("id").isArray()).isTrue();
+        assertThat(node.path("destinations").path("portal_id").isArray()).isTrue();
+        assertThat(node.path("destinations").path("portal_id").get(0).asText()).isEqualTo("portal_01");
         assertThat(node.path("destinations").path("name").get(0).asText()).isEqualTo("Ha Noi");
     }
 
@@ -714,7 +720,7 @@ class PoiServiceTest {
         assertThat(PoiService.destinationArray("poi_01", "destination_id", "[\"a\\\\b\"]"))
                 .containsExactly("a\\b");
         String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
-                new CompactPoiResponse.Destinations(List.of("a\\b"), null));
+                new CompactPoiResponse.Destinations(List.of("a\\b"), null, null));
         assertThat(json).contains("[\"a\\\\b\"]");
     }
 
@@ -742,13 +748,28 @@ class PoiServiceTest {
                 .poiId("poi_01")
                 .poiName("A")
                 .destinationId("not-json")
+                .destinationPortalId("[\"portal_01\"]")
                 .destinationName("[\"Ha Noi\"]")
                 .build();
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(poi));
         when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of());
         CompactPoiResponse item = poiService.getCompactPois(List.of("poi_01"), "vi").getFirst();
         assertThat(item.destinations().id()).isNull();
+        assertThat(item.destinations().portalId()).containsExactly("portal_01");
         assertThat(item.destinations().name()).containsExactly("Ha Noi");
+
+        SrvPoiInfo badPortal = SrvPoiInfo.builder()
+                .poiId("poi_02")
+                .poiName("B")
+                .destinationId("[\"dest_02\"]")
+                .destinationPortalId("{bad}")
+                .destinationName("[\"Da Nang\"]")
+                .build();
+        when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(badPortal));
+        CompactPoiResponse item2 = poiService.getCompactPois(List.of("poi_02"), "vi").getFirst();
+        assertThat(item2.destinations().id()).containsExactly("dest_02");
+        assertThat(item2.destinations().portalId()).isNull();
+        assertThat(item2.destinations().name()).containsExactly("Da Nang");
     }
 
     @Test
@@ -758,6 +779,7 @@ class PoiServiceTest {
                 .poiId("poi_01")
                 .poiName("A")
                 .destinationId("[\"dest_01\"]")
+                .destinationPortalId("[\"portal_01\",\"portal_02\"]")
                 .destinationName("[\"Ha Noi\"]")
                 .build();
         when(poiInfoRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(poi));
@@ -792,6 +814,8 @@ class PoiServiceTest {
         com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
         assertThat(node.path("destinations").path("id").isArray()).isTrue();
         assertThat(node.path("destinations").path("id").get(0).asText()).isEqualTo("dest_01");
+        assertThat(node.path("destinations").has("portal_id")).isTrue();
+        assertThat(node.path("destinations").path("portal_id").isNull()).isTrue();
     }
 
     @Test

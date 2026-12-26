@@ -407,7 +407,7 @@ def test_info_rating_patch():
 def test_mapping_targets_match_out_cols():
     table = MAPPING.read_text(encoding="utf-8").split("### 1.2. Field Mapping", 1)[1].split("### 1.3", 1)[0]
     rows = [line.split("|")[1:-1] for line in table.splitlines() if line.startswith("|")][2:]
-    out = _assign(_cell("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild"), "OUT_COLS")
+    out = _assign((ROOT / "lakehouse" / "nodes" / "gold" / "gld_srv_poi_info.py").read_text(encoding="utf-8"), "OUT_COLS")
     assert [cells[3].strip() for cells in rows] == list(out) + ["created_at", "updated_at"]
     types = {cells[3].strip(): cells[1].strip() for cells in rows}
     assert types["rating_overall"] == "decimal(4,2)"
@@ -648,10 +648,12 @@ def test_review_source_name_literal():
 
 
 def test_info_destination_name_passthrough():
-    source = _cell("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild")
-    assert _assign(source, "DEST_COLS")[2:4] == ("destination_id", "destination_name")
+    source = (ROOT / "lakehouse" / "nodes" / "gold" / "gld_srv_poi_info.py").read_text(encoding="utf-8")
+    assert _assign(source, "DEST_COLS")[2:5] == ("destination_id", "destination_portal_id", "destination_name")
     out = _assign(source, "OUT_COLS")
-    assert out[out.index("destination_id") + 1] == "destination_name"
+    assert out[out.index("destination_id"):out.index("destination_id") + 3] == (
+        "destination_id", "destination_portal_id", "destination_name",
+    )
     assert "destination_name_filled" in source
 
 
@@ -848,9 +850,10 @@ def test_old_price_story_mapping_rows():
     assert "không fallback" in ml_table
 
 
-def test_info_dest_cols_exclude_portal_id():
-    source = _cell("NB_GLD_SRV_POI_INFO.ipynb", "srvinfobuild")
-    assert "destination_portal_id" not in _assign(source, "DEST_COLS")
+def test_info_dest_cols_include_portal_id():
+    source = (ROOT / "lakehouse" / "nodes" / "gold" / "gld_srv_poi_info.py").read_text(encoding="utf-8")
+    assert "destination_portal_id" in _assign(source, "DEST_COLS")
+    assert "destination_portal_id" in _assign(source, "OUT_COLS")
 
 
 def test_multi_lang_name_review_rule():

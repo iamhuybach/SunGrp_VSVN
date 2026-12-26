@@ -30,6 +30,9 @@ columns:
 - name: destination_id
   spark_type: STRING
   nullable: true
+- name: destination_portal_id
+  spark_type: STRING
+  nullable: true
 - name: destination_name
   spark_type: STRING
   nullable: true
@@ -158,6 +161,9 @@ postgres_serving:
     pg_type: text
     nullable: true
   - name: destination_id
+    pg_type: text
+    nullable: true
+  - name: destination_portal_id
     pg_type: text
     nullable: true
   - name: destination_name
