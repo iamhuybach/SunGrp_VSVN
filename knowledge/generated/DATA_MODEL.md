@@ -49,7 +49,7 @@ Total catalog tables: **32**
 | `lh_vv_gold.enr.gld_enr_poi_info` | 33 | - | - |
 | `lh_vv_gold.enr.gld_enr_poi_review` | 11 | - | - |
 | `lh_vv_gold.dbo.gld_srv_poi_multi_lang` | 19 | `apps.srv_poi_multi_lang` | - |
-| `lh_vv_gold.dbo.gld_srv_poi_info` | 41 | `apps.srv_poi_info` | - |
+| `lh_vv_gold.dbo.gld_srv_poi_info` | 42 | `apps.srv_poi_info` | - |
 | `lh_vv_gold.dbo.gld_srv_poi_media_gallery` | 15 | `apps.srv_poi_media_gallery` | `idx_srv_poi_media_gallery_poi_cover`, `idx_srv_poi_media_gallery_poi_cdn_active` |
 | `lh_vv_gold.dbo.gld_srv_poi_amenity` | 14 | `apps.srv_poi_amenity` | - |
 | `lh_vv_gold.dbo.gld_srv_poi_review` | 15 | `apps.srv_poi_review` | `idx_srv_poi_review_poi_id` |

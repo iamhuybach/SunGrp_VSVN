@@ -65,6 +65,18 @@
 --     COMMIT;
 --   Quy tắc Copy Job bắt buộc (D-05): chạy ở chế độ upsert theo khóa chính, map tường minh theo tên cột, và LOẠI TRỪ toàn bộ 12 cột PG-only trên (đặc biệt loại bỏ width_px, height_px của srv_poi_media_gallery khỏi source mapping vì bảng Delta vật lý trên Fabric vẫn còn 2 cột này). Thứ tự vật lý sau ADD COLUMN khác CREATE TABLE dưới đây.
 --   Đồng bộ two-writer & chống stale CDN (STATE-001/SECRISK-001): trước khi bật Copy Job và uploader trên môi trường chạy, cài trigger BEFORE UPDATE (`trg_srv_poi_info_invalidate_cdn`, `trg_srv_poi_media_gallery_invalidate_cdn`) theo `runtime-runbook.md` để tự xóa 6 cột CDN về NULL khi `cover_blob_url`/`cover_id` hoặc `blob_url` đổi/về NULL, và uploader ghi theo điều kiện CAS (`cover_blob_url IS NOT DISTINCT FROM $expected` / `blob_url IS NOT DISTINCT FROM $expected`).
+-- DB đã có bảng trước 20261224-add-destination-portal-id-api:
+--   Thứ tự triển khai (Copy Job phải giữ dừng cho tới khi hoàn tất cập nhật & kiểm tra mapping ở bước 4):
+--     1. Kiểm tra trigger `trg_srv_poi_info_invalidate_cdn` đã cài đặt trên `apps.srv_poi_info` (lần chạy Gold đầu sẽ đổi `row_hash`/`updated_at` trên các dòng được rebuild có `destination_portal_id` khác NULL và kích hoạt đợt upsert tương ứng).
+--     2. Chạy migration tay trên PostgreSQL trước khi bật Copy Job và trước khi deploy API mới:
+--          BEGIN;
+--          SET LOCAL lock_timeout = '5s';
+--          ALTER TABLE apps.srv_poi_info ADD COLUMN IF NOT EXISTS destination_portal_id text;
+--          COMMIT;
+--     3. Xác nhận `slv_enr_poi_destination.destination_portal_id` đã có dữ liệu hợp lệ (P1: `COUNT(destination_portal_id) > 0`, không lệch `destination_id`), chạy `NB_APPLY_CATALOG` để thêm `destination_portal_id STRING` vào `lh_vv_gold.dbo.gld_srv_poi_info`, cập nhật `NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV`, sau đó chạy `NB_GLD_SRV_POI_INFO` (`DRY_RUN` rồi `RUN`).
+--     4. Cập nhật & kiểm tra Copy Job: map tường minh theo tên cột (thêm `destination_portal_id`, vì `ADD COLUMN` đặt cột ở cuối bảng), upsert theo `poi_id`, tiếp tục loại trừ 6 cột CDN PG-only, `ingestion_ts`, và 5 cột gold-only (`old_address`, `price_level`, `price_min`, `price_max`, `load_origin`). Nếu Copy Job incremental theo `updated_at` lỡ chạy trước khi thêm mapping cột, phải full reload / reset watermark để bù.
+--     5. Chạy 1 chu kỳ Copy Job, đối chiếu parity (`COUNT(destination_portal_id) > 0` và khớp giữa `gld_srv_poi_info` với `apps.srv_poi_info`, đối chiếu với `destination_portal_id_filled` ở bước 3) đạt trước khi deploy API mới (tránh silent NULL 100% hoặc false-green `0 == 0`).
+--   Rollback: deploy lại image API cũ trước (API cũ bỏ qua cột thừa); KHÔNG chạy `DROP COLUMN` khi API mới đang chạy (gây HTTP 500 trên mọi endpoint đọc `srv_poi_info`); giữ nguyên cột nullable trên PG và Delta.
 
 BEGIN;
 
@@ -76,6 +88,7 @@ CREATE TABLE apps.srv_poi_info (
     business_category text,
     subcategory_tags text,
     destination_id text,
+    destination_portal_id text,
     destination_name text,
     full_address text,
     street text,

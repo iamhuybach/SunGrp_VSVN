@@ -108,7 +108,7 @@ def operating_hours(source_name, text):
 ENT_COLS = ("poi_id", "poi_name", "source_name", "business_sector", "business_category_code", "types_json", "phone",
             "email", "website_url", "operating_status", "opening_hours_text", "holiday_exceptions",
             "house_number", "street")
-DEST_COLS = ("poi_id", "updated_at", "destination_id", "destination_name", "full_address", "ward", "district", "city",
+DEST_COLS = ("poi_id", "updated_at", "destination_id", "destination_portal_id", "destination_name", "full_address", "ward", "district", "city",
              "country_code", "postal_code", "lat", "lng", "formatted_address", "ward_with_type", "city_with_type")
 ADDR_ONLY = ("formatted_address", "ward_with_type", "city_with_type")
 ENTITY_OUT_COLS = ("poi_id", "source_name", "source_id", "language_code", "poi_name", "poi_name_normalized",
@@ -123,7 +123,7 @@ PRICE_COLS = ("poi_id", "price_level", "price_min", "price_max")
 PRICE_TYPES = {"price_level": "int", "price_min": "decimal(18,2)", "price_max": "decimal(18,2)"}
 INT_MIN, INT_MAX = -2147483648, 2147483647
 OUT_COLS = ("poi_id", "poi_name", "source_name", "business_sector", "business_category", "subcategory_tags",
-            "destination_id", "destination_name", "full_address", "old_address", "street", "ward", "district", "city",
+            "destination_id", "destination_portal_id", "destination_name", "full_address", "old_address", "street", "ward", "district", "city",
             "country_code", "postal_code", "lat", "lng", "phone", "email", "website_url", "operating_status",
             "is_verified", "is_recommended", "is_bookable", "is_active", "operating_hours", "holiday_exceptions",
             "rating_overall", "rating_count", "review_count", "price_level", "price_min", "price_max",
@@ -198,7 +198,7 @@ def build(ctx):
     md = ctx.input("media")
     pr = ctx.input("price")
     _require(ent, ENT_COLS + FROM_ENTITY, "slv_poi_entity_non_enrich")
-    _require(des, DEST_COLS + ("old_ward", "old_district", "old_city") + OLD_ADDR, "slv_enr_poi_destination", ": chạy enrbrzpy của NB_CREATE_DDL")
+    _require(des, DEST_COLS + ("old_ward", "old_district", "old_city") + OLD_ADDR, "slv_enr_poi_destination", ": chạy NB_APPLY_CATALOG / destportalpy")
     _require(ml, ("poi_id",), "slv_enr_poi_info_multi_lang")
     _require(rt, RATING_COLS, "slv_3p_poi_rating")
     _require(rv, ("poi_id",), "slv_3p_poi_review")
@@ -210,6 +210,9 @@ def build(ctx):
     rating_type = dict(rt.dtypes)["rating_overall"]
     if rating_type != "decimal(4,2)":
         raise ConfigError(f"gld_srv_poi_info: slv_3p_poi_rating.rating_overall là {rating_type}, cần decimal(4,2)")
+    portal_id_type = dict(des.dtypes)["destination_portal_id"]
+    if portal_id_type != "string":
+        raise ConfigError(f"gld_srv_poi_info: slv_enr_poi_destination.destination_portal_id là {portal_id_type}, cần string")
     ent = ent.select(*ENT_COLS, *[F.col(name).alias(f"_e_{name}") for name in FROM_ENTITY])
     des, dup = _destination(des.select(*DEST_COLS, "old_ward", "old_district", "old_city", *OLD_ADDR), ent.select("poi_id"))
     des = des.withColumn("_has_dest", F.lit(True))
@@ -296,6 +299,7 @@ def build(ctx):
                        rating_matched=out.where("_rated IS NOT NULL").count(),
                        review_matched=out.where("review_count IS NOT NULL").count(),
                        cover_matched=out.where("cover_id IS NOT NULL").count(),
+                       destination_portal_id_filled=out.where("destination_portal_id IS NOT NULL").count(),
                        destination_name_filled=out.where("destination_name IS NOT NULL").count())
     extra = out.agg(*[F.sum(F.when(F.col("_old_group") == g, 1).otherwise(0)).alias(f"old_address_{g.lower()}")
                       for g in ("G1", "G2", "G3")],

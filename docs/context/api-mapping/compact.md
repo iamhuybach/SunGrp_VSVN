@@ -55,9 +55,10 @@
 | 14 | data[].business_tags | object | có | apps.srv_poi_info.business_sector/business_category/subcategory_tags; apps.srv_poi_multi_lang.business_sector_label/business_category_label | Null khi cả `business_sector` và `business_category` null. Mã trả nguyên cột; nhãn `business_sector_label`, `business_category_label` lấy theo `lang` rồi `vi`, thiếu thì null. |
 | 15 | data[].address | object | có | apps.srv_poi_info.full_address; apps.srv_poi_info.city; apps.srv_poi_info.district | Null khi cả ba null hoặc rỗng. |
 | 16 | data[].geo_location | object | có | apps.srv_poi_info.lat; apps.srv_poi_info.lng | Null khi thiếu một trong hai. |
-| 17 | data[].destinations | object | có | apps.srv_poi_info.destination_id; apps.srv_poi_info.destination_name | Luôn {id, name}. id, name là mảng chuỗi JSON hoặc null (D-1 task 20261126-destinations-json-array). |
+| 17 | data[].destinations | object | có | apps.srv_poi_info.destination_id; apps.srv_poi_info.destination_portal_id; apps.srv_poi_info.destination_name | Luôn `{id, portal_id, name}`. Ba mảng được parse độc lập, là mảng chuỗi JSON hoặc null (D-1 task 20261126-destinations-json-array; D-01 task 20261224-add-destination-portal-id-api); API không đảm bảo độ dài hay chỉ số khớp nhau giữa ba mảng. |
 | 17a | data[].destinations.id | array<string> | có | apps.srv_poi_info.destination_id | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. |
-| 17b | data[].destinations.name | array<string> | có | apps.srv_poi_info.destination_name | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. |
+| 17b | data[].destinations.portal_id | array<string> | có | apps.srv_poi_info.destination_portal_id | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. Có thể `null` trong khi `id` có dữ liệu đối với POI `LEGACY_INIT` (D-03). |
+| 17c | data[].destinations.name | array<string> | có | apps.srv_poi_info.destination_name | Parse mảng JSON trong text. Null/rỗng/không phải mảng/phần tử không phải chuỗi → null. Không bịa phần tử, không bỏ `\`. |
 | 18 | meta | object | có | envelope | Không có `meta.pagination`. |
 | 19 | meta.timestamp | string | có | envelope | ISO-8601 UTC. |
 | 20 | meta.trace_id | string | có | envelope | |
@@ -89,7 +90,7 @@ X-Request-Id: 22222222-2222-2222-2222-222222222222
 
 ## Sample response
 
-Lấy từ Dev ngày 2026-11-11.
+Lấy từ Dev ngày 2026-11-11. Task `20261224-add-destination-portal-id-api` bổ sung `"portal_id": null` trong `destinations` (không phải bản chụp Dev mới).
 
 ```json
 {
@@ -129,6 +130,7 @@ Lấy từ Dev ngày 2026-11-11.
       "geo_location": null,
       "destinations": {
         "id": null,
+        "portal_id": null,
         "name": null
       }
     }
@@ -141,4 +143,4 @@ Lấy từ Dev ngày 2026-11-11.
 }
 ```
 
-Ví dụ minh hoạ (không phải bản chụp Dev): `"destinations": {"id": ["dest_01"], "name": ["Hà Nội"]}`.
+Ví dụ minh hoạ (không phải bản chụp Dev): `"destinations": {"id": ["dest_01"], "portal_id": ["portal_01"], "name": ["Hà Nội"]}`.
