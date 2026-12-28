@@ -241,12 +241,23 @@ def validate_staging_payload_for_env(
                     return "invalid_destination_extra_item"
                 raw_d = item.get("destinationId")
                 raw_s = item.get("strapiDestinationIds")
-                if not isinstance(raw_d, str) or not isinstance(raw_s, str):
+                if not isinstance(raw_d, str):
                     return "non_string_destination_extra_item"
                 d_id = raw_d.strip()
-                s_id = raw_s.strip()
-                if not d_id or not s_id or d_id.lower() in NULL_SENTINELS or s_id.lower() in NULL_SENTINELS:
+                if not d_id or d_id.lower() in NULL_SENTINELS:
                     return f"incomplete_destination_extra_item:{d_id!r}"
+                if env == "stg":
+                    if not isinstance(raw_s, str):
+                        return "non_string_destination_extra_item"
+                    s_id = raw_s.strip()
+                    if not s_id or s_id.lower() in NULL_SENTINELS:
+                        return f"incomplete_destination_extra_item:{d_id!r}"
+                elif raw_s is not None:
+                    if not isinstance(raw_s, str):
+                        return "non_string_destination_extra_item"
+                    s_id = raw_s.strip()
+                    if not s_id or s_id.lower() in NULL_SENTINELS:
+                        return f"incomplete_destination_extra_item:{d_id!r}"
     return ""
 
 
