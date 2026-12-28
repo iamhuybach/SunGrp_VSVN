@@ -336,6 +336,7 @@ public class PoiService {
                         firstNonBlank(text(target, SrvPoiMultiLang::getBusinessSectorLabel), text(fallback, SrvPoiMultiLang::getBusinessSectorLabel)),
                         firstNonBlank(text(target, SrvPoiMultiLang::getBusinessCategoryLabel), text(fallback, SrvPoiMultiLang::getBusinessCategoryLabel))),
                 new PoiPracticalInfoResponse.Status(poi.getOperatingStatus(), poi.getIsVerified(), poi.getIsRecommended(), poi.getIsBookable()),
+                new PoiPracticalInfoResponse.Booking(poi.getBookingStatus(), poi.getBookingMethod(), poi.getBookingUrl()),
                 hours == null ? null : new PoiPracticalInfoResponse.OperatingHours(hours),
                 holiday,
                 addressOf(poi),

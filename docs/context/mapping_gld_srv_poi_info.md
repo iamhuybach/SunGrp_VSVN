@@ -32,7 +32,7 @@ Lakehouse.schema: `lh_vv_gold.dbo`.
   - Tạo lại hoặc làm rỗng bảng thì mất cờ. Khôi phục theo thứ tự: RUN `NB_SETUP_LEGACY_GOLD_POI` (`gld`), APPLY `actkeeppy`, rồi mới chạy node.
 - Dòng `load_origin = LEGACY_INIT` (`NB_SETUP_LEGACY_GOLD_POI`): `is_active` và `is_recommended` lấy từ gold cũ, xem `mapping_legacy_gold_to_gld_srv.md` §1 dòng 24 và 26. Khi node ghi đè cùng `poi_id` (`load_origin` về NULL): `is_active = false` được giữ; `is_recommended` trở về quy tắc của node.
 - `price_level`, `price_min`, `price_max`: LEFT JOIN 1-1 `slv_3p_poi_price` theo `poi_id`, mọi nguồn, không lọc `source_name`. Không có dòng thì null. Hơn một dòng cùng `poi_id` thì dừng, không chọn dòng. Giữ kiểu nguồn `int` và `decimal(18,2)`, có type guard. Metric `price_matched`. Không thuộc `required_inputs`.
-- `old_address`, `price_level`, `price_min`, `price_max` chỉ ở gold. PostgreSQL và API không có các cột này, cùng `story` và `local_tips` của `gld_srv_poi_multi_lang`. Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống.
+- `old_address`, `price_level`, `price_min`, `price_max`, `source_id` chỉ ở gold (cùng `load_origin`). PostgreSQL và API không có các cột này, cùng `story` và `local_tips` của `gld_srv_poi_multi_lang`. `source_id` lấy 1-1 từ `slv_poi_entity_non_enrich.source_id`. `booking_status`, `booking_method`, `booking_url` lấy 1-1 từ `slv_poi_entity_non_enrich` (partner passthrough từ `slv_pn_business_services`, google/khác là NULL) và đồng bộ lên `apps.srv_poi_info` cho API `practical_info` (lồng trong object `booking`). Lần chạy đầu sau khi thêm cột đổi `row_hash` mọi dòng sống.
 - `business_sector` và `business_category` là mã, không phải nhãn (20261211-d13-label-code-contract, thay ghi chú `business_category_code` của 20261210-amenity-consumer-cutover). Nhãn theo `lang` nằm ở `gld_srv_poi_multi_lang.business_sector_label` / `business_category_label`.
   - Dòng node: `business_sector` = entity `business_sector` (đã là mã từ điển hoặc `other`, D-07). `business_category` = entity `business_category_code` (D-92/D-97: mã place type khớp; không khớp thì bằng mã ngành). `ENT_COLS[4]` = `business_category_code` alias `business_category`; không còn cột `business_category_code` cuối `ENT_COLS`/`OUT_COLS`.
   - Dòng `LEGACY_INIT` (`NB_SETUP_LEGACY_GOLD_POI`): `business_category` = mã tính theo AD-9 option A (D-07 task cutover) rồi bỏ cột mã. `business_sector` = `lower(trim(poi_master.business_sector))` của dòng được chọn, rỗng thì NULL (A-3, D-10), cùng chuẩn hoá tra D-07 dùng, nên `info.business_sector` và `amenity.business_sector` cùng mã từ điển. PLAN báo `summary.info.category_code.sector_normalized_n`.
@@ -57,6 +57,7 @@ Người dùng chốt ngày 2026-11-16. §1.1 và §1.2 theo notebook sau task n
 | slv_poi_entity_non_enrich.poi_id | string | transform 1-1 | poi_id |
 | slv_poi_entity_non_enrich.poi_name | string | transform 1-1 | poi_name |
 | slv_poi_entity_non_enrich.source_name | string | transform 1-1 | source_name |
+| slv_poi_entity_non_enrich.source_id | string | Chỉ gold. transform 1-1 từ slv_poi_entity_non_enrich.source_id | source_id |
 | slv_poi_entity_non_enrich.business_sector | string | transform 1-1 (mã ngành). Legacy: lower(trim(poi_master.business_sector)), rỗng thì null | business_sector |
 | slv_poi_entity_non_enrich.business_category_code | string | transform 1-1 (mã loại, không phải nhãn). Legacy: mã AD-9 option A | business_category |
 | slv_poi_entity_non_enrich.types_json | string | transform 1-1 | subcategory_tags |
@@ -81,6 +82,9 @@ Người dùng chốt ngày 2026-11-16. §1.1 và §1.2 theo notebook sau task n
 | is_recommended | boolean | true khi lower(trim(source_name)) = 'partner'; null hoặc nguồn khác thì false | is_recommended |
 | is_bookable | boolean | null | is_bookable |
 | | boolean | false khi dòng hiện có của gld_srv_poi_info đang false; còn lại true. Không đọc nguồn, không theo deleted_at | is_active |
+| slv_poi_entity_non_enrich.booking_status | string | transform 1-1 (partner từ slv_pn_business_services; google/khác là null) | booking_status |
+| slv_poi_entity_non_enrich.booking_method | string | transform 1-1 (partner từ slv_pn_business_services; google/khác là null) | booking_method |
+| slv_poi_entity_non_enrich.booking_url | string | transform 1-1 (partner từ slv_pn_business_services; google/khác là null) | booking_url |
 | slv_poi_entity_non_enrich.opening_hours_text | string | Google theo mục 1.3; partner theo mục 1.5 | operating_hours |
 | slv_poi_entity_non_enrich.holiday_exceptions | string | transform 1-1 | holiday_exceptions |
 | slv_3p_poi_rating.rating_overall | decimal(4,2) | transform 1-1 | rating_overall |

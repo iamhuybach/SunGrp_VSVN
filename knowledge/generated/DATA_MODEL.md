@@ -34,7 +34,7 @@ Total catalog tables: **32**
 | `lh_vv_silver.dbo.slv_enr_poi_destination` | 32 | - | - |
 | `lh_vv_silver.dbo.slv_enr_poi_review_multi_lang` | 7 | - | - |
 | `lh_vv_silver.dbo.slv_poi_media_info` | 14 | - | - |
-| `lh_vv_silver.dbo.slv_poi_entity_non_enrich` | 28 | - | - |
+| `lh_vv_silver.dbo.slv_poi_entity_non_enrich` | 31 | - | - |
 | `lh_vv_silver.dbo.slv_poi_change_field_override` | 24 | - | - |
 | `lh_vv_silver.dbo.slv_pm_amenity` | 17 | - | - |
 | `lh_vv_silver.dbo.slv_pm_amenity_map_source` | 12 | - | - |
@@ -46,10 +46,10 @@ Total catalog tables: **32**
 
 | Table FQ | Columns | PostgreSQL Serving | Indexes |
 |---|---:|---|---|
-| `lh_vv_gold.enr.gld_enr_poi_info` | 33 | - | - |
+| `lh_vv_gold.enr.gld_enr_poi_info` | 36 | - | - |
 | `lh_vv_gold.enr.gld_enr_poi_review` | 11 | - | - |
 | `lh_vv_gold.dbo.gld_srv_poi_multi_lang` | 19 | `apps.srv_poi_multi_lang` | - |
-| `lh_vv_gold.dbo.gld_srv_poi_info` | 42 | `apps.srv_poi_info` | - |
+| `lh_vv_gold.dbo.gld_srv_poi_info` | 46 | `apps.srv_poi_info` | - |
 | `lh_vv_gold.dbo.gld_srv_poi_media_gallery` | 15 | `apps.srv_poi_media_gallery` | `idx_srv_poi_media_gallery_poi_cover`, `idx_srv_poi_media_gallery_poi_cdn_active` |
 | `lh_vv_gold.dbo.gld_srv_poi_amenity` | 14 | `apps.srv_poi_amenity` | - |
 | `lh_vv_gold.dbo.gld_srv_poi_review` | 15 | `apps.srv_poi_review` | `idx_srv_poi_review_poi_id` |

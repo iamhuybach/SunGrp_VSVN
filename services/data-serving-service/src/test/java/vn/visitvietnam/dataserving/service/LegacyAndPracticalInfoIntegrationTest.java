@@ -623,4 +623,47 @@ class LegacyAndPracticalInfoIntegrationTest {
         assertThat(blankGalleryBody.path("data")).isEmpty();
         assertThat(blankGalleryBody.path("meta").path("pagination").path("total_items").asInt()).isZero();
     }
+
+    @Test
+    @DisplayName("booking fields: GET và POST practical_info (có và không required_fields=booking) trả đúng object booking từ PostgreSQL")
+    void bookingFieldsRoundTripThroughGetAndPostPracticalInfo() throws Exception {
+        String partnerId = "poi-booking-partner";
+        String googleId = "poi-booking-google";
+        jdbc.update(
+                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, is_bookable, booking_status, booking_method, booking_url) VALUES (?,?,?,?,?,?,?)",
+                partnerId, "Festival Event", "partner", null, "UNBOOKABLE", "REDIRECT", "https://example.com/booking");
+        jdbc.update(
+                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name) VALUES (?,?,?)",
+                googleId, "Google Place", "google");
+
+        JsonNode getPartner = okData("GET", "/api/v1/pois/" + partnerId + "/practical_info", null);
+        assertThat(getPartner.path("status").get("is_bookable").isNull()).isTrue();
+        assertThat(getPartner.path("booking").path("booking_status").asText()).isEqualTo("UNBOOKABLE");
+        assertThat(getPartner.path("booking").path("booking_method").asText()).isEqualTo("REDIRECT");
+        assertThat(getPartner.path("booking").path("booking_url").asText()).isEqualTo("https://example.com/booking");
+        assertThat(getPartner.has("source_id")).isFalse();
+
+        JsonNode getGoogle = okData("GET", "/api/v1/pois/" + googleId + "/practical_info", null);
+        assertThat(getGoogle.path("booking").isObject()).isTrue();
+        assertThat(getGoogle.path("booking").get("booking_status").isNull()).isTrue();
+        assertThat(getGoogle.path("booking").get("booking_method").isNull()).isTrue();
+        assertThat(getGoogle.path("booking").get("booking_url").isNull()).isTrue();
+
+        CountingStatementInspector.reset();
+        JsonNode postProjected = okData("POST", "/api/v1/pois/practical_info?required_fields=id,booking",
+                "{\"ids\":[\"" + partnerId + "\",\"" + googleId + "\"]}");
+        assertThat(CountingStatementInspector.COUNT.get()).isEqualTo(1);
+        assertThat(postProjected).hasSize(2);
+        java.util.Map<String, JsonNode> byId = new java.util.HashMap<>();
+        for (JsonNode n : postProjected) {
+            byId.put(n.get("id").asText(), n);
+        }
+        assertThat(byId.get(partnerId).fieldNames()).toIterable().containsExactly("id", "booking");
+        assertThat(byId.get(partnerId).path("booking").path("booking_status").asText()).isEqualTo("UNBOOKABLE");
+        assertThat(byId.get(partnerId).path("booking").path("booking_method").asText()).isEqualTo("REDIRECT");
+        assertThat(byId.get(partnerId).path("booking").path("booking_url").asText()).isEqualTo("https://example.com/booking");
+        assertThat(byId.get(googleId).path("booking").get("booking_status").isNull()).isTrue();
+        assertThat(byId.get(googleId).path("booking").get("booking_method").isNull()).isTrue();
+        assertThat(byId.get(googleId).path("booking").get("booking_url").isNull()).isTrue();
+    }
 }

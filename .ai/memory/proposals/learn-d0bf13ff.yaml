@@ -1,0 +1,10 @@
+id: learn-d0bf13ff
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-add-booking-fields-poi-practical-info
+  (98x)'
+content: Unhandled TypeError in sorted() on mixed None and non-null registry tuple
+  values crashes migration diagnostics instead of returning blocking -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:13.110417+00:00'

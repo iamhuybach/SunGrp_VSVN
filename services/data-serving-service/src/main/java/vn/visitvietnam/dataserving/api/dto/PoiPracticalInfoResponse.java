@@ -21,6 +21,7 @@ public record PoiPracticalInfoResponse(
         Ratings ratings,
         @JsonProperty("business_tags") BusinessTags businessTags,
         Status status,
+        Booking booking,
         @JsonProperty("operating_hours") OperatingHours operatingHours,
         @JsonRawValue
         @JsonProperty("holiday_exceptions")
@@ -81,6 +82,19 @@ public record PoiPracticalInfoResponse(
             @JsonProperty("is_verified") Boolean isVerified,
             @JsonProperty("is_recommended") Boolean isRecommended,
             @JsonProperty("is_bookable") Boolean isBookable
+    ) {}
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Booking(
+            @JsonProperty("booking_status")
+            @Schema(description = "Trạng thái đặt chỗ passthrough nguyên văn từ apps.srv_poi_info.booking_status.")
+            String bookingStatus,
+            @JsonProperty("booking_method")
+            @Schema(description = "Phương thức đặt chỗ passthrough nguyên văn từ apps.srv_poi_info.booking_method.")
+            String bookingMethod,
+            @JsonProperty("booking_url")
+            @Schema(description = "URL đặt chỗ passthrough nguyên văn (chưa kiểm duyệt scheme) từ apps.srv_poi_info.booking_url; client/UI bắt buộc kiểm tra scheme http/https trước khi render hoặc điều hướng.")
+            String bookingUrl
     ) {}
 
     public record OperatingHours(List<PoiFeatureResponse.OperatingHour> value) {}

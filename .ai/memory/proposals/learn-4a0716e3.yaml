@@ -1,0 +1,10 @@
+id: learn-4a0716e3
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261228-add-booking-fields-poi-practical-info
+  (46x)'
+content: Unvalidated booking_url passthrough (stored XSS / phishing sink) without
+  OpenAPI contract warning. Per I-01, booking_url flows verbatim from -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:49:30.127736+00:00'

@@ -107,14 +107,15 @@ def operating_hours(source_name, text):
 # %% cell id=srvinfobuild
 ENT_COLS = ("poi_id", "poi_name", "source_name", "business_sector", "business_category_code", "types_json", "phone",
             "email", "website_url", "operating_status", "opening_hours_text", "holiday_exceptions",
-            "house_number", "street")
+            "house_number", "street", "source_id", "booking_status", "booking_method", "booking_url")
 DEST_COLS = ("poi_id", "updated_at", "destination_id", "destination_portal_id", "destination_name", "full_address", "ward", "district", "city",
              "country_code", "postal_code", "lat", "lng", "formatted_address", "ward_with_type", "city_with_type")
 ADDR_ONLY = ("formatted_address", "ward_with_type", "city_with_type")
 ENTITY_OUT_COLS = ("poi_id", "source_name", "source_id", "language_code", "poi_name", "poi_name_normalized",
                    "types_json", "operating_status", "primary_type", "website_url", "house_number", "street",
                    "ward", "city", "full_address", "lat", "lng", "business_sector", "business_category",
-                   "business_category_code", "opening_hours_text", "phone", "email", "holiday_exceptions")
+                   "business_category_code", "opening_hours_text", "phone", "email", "holiday_exceptions",
+                   "booking_status", "booking_method", "booking_url")
 FROM_ENTITY = tuple(name for name in DEST_COLS[2:] if name in ENTITY_OUT_COLS)
 RATING_COLS = ("poi_id", "rating_overall", "rating_count")
 COVER_COLS = ("poi_id", "media_id", "blob_url", "is_cover")
@@ -122,10 +123,12 @@ OLD_ADDR = ("old_formatted_address", "old_ward_with_type", "old_city_with_type")
 PRICE_COLS = ("poi_id", "price_level", "price_min", "price_max")
 PRICE_TYPES = {"price_level": "int", "price_min": "decimal(18,2)", "price_max": "decimal(18,2)"}
 INT_MIN, INT_MAX = -2147483648, 2147483647
-OUT_COLS = ("poi_id", "poi_name", "source_name", "business_sector", "business_category", "subcategory_tags",
+OUT_COLS = ("poi_id", "poi_name", "source_name", "source_id", "business_sector", "business_category", "subcategory_tags",
             "destination_id", "destination_portal_id", "destination_name", "full_address", "old_address", "street", "ward", "district", "city",
             "country_code", "postal_code", "lat", "lng", "phone", "email", "website_url", "operating_status",
-            "is_verified", "is_recommended", "is_bookable", "is_active", "operating_hours", "holiday_exceptions",
+            "is_verified", "is_recommended", "is_bookable", "is_active",
+            "booking_status", "booking_method", "booking_url",
+            "operating_hours", "holiday_exceptions",
             "rating_overall", "rating_count", "review_count", "price_level", "price_min", "price_max",
             "cover_id", "cover_blob_url")
 OLD_SCHEMA_COL = "business_category_code"
@@ -213,6 +216,14 @@ def build(ctx):
     portal_id_type = dict(des.dtypes)["destination_portal_id"]
     if portal_id_type != "string":
         raise ConfigError(f"gld_srv_poi_info: slv_enr_poi_destination.destination_portal_id là {portal_id_type}, cần string")
+    ent_dtypes = dict(ent.dtypes)
+    bad_ent_str = {
+        c: ent_dtypes.get(c)
+        for c in ("source_id", "booking_status", "booking_method", "booking_url")
+        if ent_dtypes.get(c) != "string"
+    }
+    if bad_ent_str:
+        raise ConfigError(f"gld_srv_poi_info: slv_poi_entity_non_enrich kiểu {bad_ent_str}, cần string")
     ent = ent.select(*ENT_COLS, *[F.col(name).alias(f"_e_{name}") for name in FROM_ENTITY])
     des, dup = _destination(des.select(*DEST_COLS, "old_ward", "old_district", "old_city", *OLD_ADDR), ent.select("poi_id"))
     des = des.withColumn("_has_dest", F.lit(True))
@@ -266,7 +277,7 @@ def build(ctx):
             value = F.coalesce(_text_or_null(name), _text_or_null(f"old_{name}"))
         from_dest.append(F.when(partner_without_dest, filled.cast(dest_type[name])).otherwise(value).alias(name))
     out = rows.select(
-        *ENT_COLS[:4], F.col("business_category_code").alias("business_category"),
+        *ENT_COLS[:4], "source_id", F.col("business_category_code").alias("business_category"),
         F.col("types_json").alias("subcategory_tags"), *from_dest,
         full_address.alias("full_address"), old_address.alias("old_address"), F.col("street").alias("street"),
         addr_group.alias("_addr_group"), old_group.alias("_old_group"),
@@ -275,6 +286,7 @@ def build(ctx):
         is_partner.alias("is_recommended"),
         F.lit(None).cast("boolean").alias("is_bookable"),
         F.when(F.col("_was_inactive").isNotNull(), F.lit(False)).otherwise(F.lit(True)).alias("is_active"),
+        "booking_status", "booking_method", "booking_url",
         F.col("_h.value").alias("operating_hours"),
         "holiday_exceptions", F.when(is_google, F.col("rating_overall")).alias("rating_overall"),
         F.when(is_google, F.col("rating_count")).cast("int").alias("rating_count"),
@@ -305,7 +317,10 @@ def build(ctx):
                       for g in ("G1", "G2", "G3")],
                     F.sum(F.when(F.col("old_address").isNull(), 1).otherwise(0)).alias("old_address_null"),
                     F.sum(F.when(F.col("_priced").isNotNull(), 1).otherwise(0)).alias("price_matched"),
-                    F.sum(F.when(~F.col("is_active"), 1).otherwise(0)).alias("is_active_false_kept")).first().asDict()
+                    F.sum(F.when(~F.col("is_active"), 1).otherwise(0)).alias("is_active_false_kept"),
+                    F.sum(F.when(F.col("booking_status").isNotNull(), 1).otherwise(0)).alias("booking_status_filled"),
+                    F.sum(F.when(F.col("booking_method").isNotNull(), 1).otherwise(0)).alias("booking_method_filled"),
+                    F.sum(F.when(F.col("booking_url").isNotNull(), 1).otherwise(0)).alias("booking_url_filled")).first().asDict()
     ctx.metrics.update({name: int(value or 0) for name, value in extra.items()})
     out = out.drop("_err", "_addr_group", "_old_group", "_priced").select(*OUT_COLS)
     return apply_field_overrides(

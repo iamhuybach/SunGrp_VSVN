@@ -77,6 +77,22 @@
 --     4. Cập nhật & kiểm tra Copy Job: map tường minh theo tên cột (thêm `destination_portal_id`, vì `ADD COLUMN` đặt cột ở cuối bảng), upsert theo `poi_id`, tiếp tục loại trừ 6 cột CDN PG-only, `ingestion_ts`, và 5 cột gold-only (`old_address`, `price_level`, `price_min`, `price_max`, `load_origin`). Nếu Copy Job incremental theo `updated_at` lỡ chạy trước khi thêm mapping cột, phải full reload / reset watermark để bù.
 --     5. Chạy 1 chu kỳ Copy Job, đối chiếu parity (`COUNT(destination_portal_id) > 0` và khớp giữa `gld_srv_poi_info` với `apps.srv_poi_info`, đối chiếu với `destination_portal_id_filled` ở bước 3) đạt trước khi deploy API mới (tránh silent NULL 100% hoặc false-green `0 == 0`).
 --   Rollback: deploy lại image API cũ trước (API cũ bỏ qua cột thừa); KHÔNG chạy `DROP COLUMN` khi API mới đang chạy (gây HTTP 500 trên mọi endpoint đọc `srv_poi_info`); giữ nguyên cột nullable trên PG và Delta.
+-- DB đã có bảng trước 20261228-add-booking-fields-poi-practical-info:
+--   Thứ tự triển khai (tạm dừng Copy Job và kiểm tra không có lịch chạy đè Bronze-to-Silver / Silver-to-Gold trong cửa sổ rollout):
+--     1. Xác nhận migration `20261223_01_update_destination_strapi_id` đã hoàn tất (0 dòng còn 4 `strapi_document_id` cũ trên `slv_enr_poi_destination`/`gld_srv_poi_info`, và `APPLIED` trên `ctrl_mng_migration_history` nếu chạy qua runner) trước khi chạy `NB_GLD_SRV_POI_INFO` (vì `source_id` đổi `row_hash` toàn bảng), kiểm tra không có sự kiện `brz_poi_changes_events_ver2` chứa `source_id`, và kiểm tra trigger `trg_srv_poi_info_invalidate_cdn` đã cài đặt trên `apps.srv_poi_info`.
+--     2. Chạy migration tay trên PostgreSQL trước khi bật Copy Job và trước khi deploy API mới (an toàn khi API cũ đang chạy):
+--          BEGIN;
+--          SET LOCAL lock_timeout = '5s';
+--          ALTER TABLE apps.srv_poi_info
+--            ADD COLUMN IF NOT EXISTS booking_status text,
+--            ADD COLUMN IF NOT EXISTS booking_method text,
+--            ADD COLUMN IF NOT EXISTS booking_url text;
+--          COMMIT;
+--     3. Triển khai bản mới `NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV` trước khi nguồn `brz_poi_changes_events_ver2` phát sự kiện chứa `booking_*`/`source_id` (nếu đã có sự kiện bị đưa vào `ignored_non_gold_fields` trước rollout, cần chạy `full_reload = True` trên extractor để bù). Đẩy bản mới `NB_MIGRATE_RUNNER` (từ `dist/fabric/notebooks/`) và chạy `p_migration_id = '20261228_01_add_partner_booking_schema_registry'` (`p_apply = 'false'` rồi `'true'`), hậu kiểm cứng đúng 3 dòng `is_active = true` trên `lh_vv_ctrl.dbo.ctrl_cfg_schema_registry` cho `slv_pn_business_services` (`booking_url` có `is_toast = true`), sau đó chạy `NB_EXTRACT_PARTNER_CDC_BRZ_TO_SLV` (`dry_run = True`, rồi `full_reload = True`, `table_filter = 'slv_pn_business_services'`) và kiểm tra 0 dòng chứa sentinel `__debezium_unavailable_value` trong `slv_pn_business_services`.
+--     4. Chạy `NB_APPLY_CATALOG` (`p_apply = 'false'` rồi `'true'`) để thêm cột nullable vào `slv_poi_entity_non_enrich`, `gld_enr_poi_info`, `gld_srv_poi_info` (gồm `source_id` chỉ ở Gold và 3 cột `booking_*`), sau đó chạy lần lượt `NB_SLV_POI_ENTITY_NON_ENRICH`, `NB_ENR_POI_INFO`, `NB_GLD_SRV_POI_INFO` (`DRY_RUN` rồi `RUN`).
+--     5. Cập nhật & kiểm tra Copy Job: map tường minh theo tên cột (thêm `booking_status`, `booking_method`, `booking_url`, vì `ADD COLUMN` đặt cột ở cuối bảng), upsert theo `poi_id`, tiếp tục loại trừ 6 cột CDN PG-only, `ingestion_ts`, và 6 cột gold-only (`source_id`, `old_address`, `price_level`, `price_min`, `price_max`, `load_origin`). Nếu Copy Job incremental theo `updated_at` lỡ chạy trước khi thêm mapping cột, phải full reload / reset watermark để bù.
+--     6. Chạy 1 chu kỳ Copy Job, đối chiếu parity cho CẢ 3 cột (`booking_status`, `booking_method`, `booking_url`): số dòng khác NULL/khác rỗng trên `gld_srv_poi_info` và `apps.srv_poi_info` phải `> 0` (khớp với `slv_pn_business_services` / metric `booking_*_filled`, bác bỏ false-green `0 == 0`) và khớp mức dòng trước khi deploy API mới.
+--   Rollback: deploy lại image API cũ trước (API cũ bỏ qua cột thừa); KHÔNG chạy `DROP COLUMN` khi API mới đang chạy (gây HTTP 500 trên mọi endpoint đọc `srv_poi_info`); giữ nguyên cột nullable trên PG và Delta; nếu tắt 3 dòng registry bằng `is_active = false`, phải rollback API trước để tránh giá trị cũ bị đóng băng và khi bật lại cần `UPDATE ... SET is_active = true` trước khi chạy lại migration.
 
 BEGIN;
 
@@ -107,6 +123,9 @@ CREATE TABLE apps.srv_poi_info (
     is_recommended boolean,
     is_bookable boolean,
     is_active boolean,
+    booking_status text,
+    booking_method text,
+    booking_url text,
     operating_hours text,
     holiday_exceptions text,
     rating_overall numeric(4, 2),

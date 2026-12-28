@@ -34,6 +34,9 @@ columns:
 - last_in_activated_by
 - website_urls
 - last_verify_at
+- booking_status
+- booking_method
+- booking_url
 toast_columns:
 - address
 - direction_note
@@ -45,3 +48,4 @@ toast_columns:
 - amentities
 - metadata
 - website_urls
+- booking_url
