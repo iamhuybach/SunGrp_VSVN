@@ -1,0 +1,10 @@
+id: learn-ab678c57
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (70x)'
+content: Pre-MERGE Delta OPTIMIZE/AUTO COMPACT race breaks the step after commit.
+  _execute_merge_with_view hard-codes target_ver = v_pre + 1 and only -> Allow OPTIMIZE/AUTO
+  COMPACT both before and after MERGE in (v_pre, latest] and require exactly 1 MER
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:58:59.697516+00:00'

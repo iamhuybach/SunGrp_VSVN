@@ -1,0 +1,11 @@
+id: learn-edf1e4d2
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (58x)'
+content: 'Lines 649-657 & 926-950: `_evaluate_bronze_staging` appends `(str(sid),
+  raw, new_val)` without deduplicating on `(source_id, old_text)`. Dup -> Deduplicated
+  bronze staging via GROUP BY source_id, normalized_payload with unique value_map
+  keys'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:26.874846+00:00'

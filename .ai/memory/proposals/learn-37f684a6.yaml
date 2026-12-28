@@ -1,0 +1,10 @@
+id: learn-37f684a6
+kind: project_memory
+title: '[P1][null_or_blank_semantics] Guard from 20261223-update-destination-strapi-id
+  (53x)'
+content: 'Lines 425-443 (build_slv_dest_new_id_agg_sql): coalesce(from_json(`destination`,
+  ''array<struct<strapi_document_id:string>>''), array()) mixes -> Replaced coalesce(from_json(...),
+  array()) with CASE WHEN from_json(...) IS NULL THEN 0 ELSE ... END'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:23.750244+00:00'

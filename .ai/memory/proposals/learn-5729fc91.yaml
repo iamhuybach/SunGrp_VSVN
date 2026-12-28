@@ -1,0 +1,10 @@
+id: learn-5729fc91
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261223-update-destination-strapi-id
+  (93x)'
+content: Line 829 blocks only `if aligned_before and not aligned_after:`. Pre-existing
+  misaligned slv_enr_poi_destination rows containing an old ID ( -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:21.226943+00:00'

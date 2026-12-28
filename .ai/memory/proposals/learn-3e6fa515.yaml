@@ -1,0 +1,10 @@
+id: learn-3e6fa515
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (83x)'
+content: 'Lines 277-415, 494-557: `_FakeDF`/`_FakeSpark` mask the real PySpark/Delta
+  failures: rows are plain `dict`s instead of `Row`-like objects (m -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:13.541973+00:00'

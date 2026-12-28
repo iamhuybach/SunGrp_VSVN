@@ -1,0 +1,11 @@
+id: learn-2c12fc6f
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (54x)'
+content: 'Non-unique `MERGE` source and silently swallowed exception (false-green)
+  in bronze staging: `_evaluate_bronze_staging` (lines 931-955) selec -> Deduplicated
+  bronze staging via GROUP BY source_id, normalized_payload with unique value_map
+  keys an'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:22.792855+00:00'

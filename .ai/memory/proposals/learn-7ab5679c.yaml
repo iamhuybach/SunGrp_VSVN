@@ -1,0 +1,9 @@
+id: learn-7ab5679c
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261223-update-destination-strapi-id
+  (45x)'
+content: 'Lines 32, 649, 919, 926: `BRZ_INIT_3P_STAGING_FQ = "sgr_visitvn_dev.lh_vv_bronze.dbo.brz_init_3rd_crawler_poi_stream"`
+  hardcodes a dev works -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:12.941135+00:00'

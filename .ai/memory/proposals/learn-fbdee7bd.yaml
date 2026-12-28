@@ -1,0 +1,9 @@
+id: learn-fbdee7bd
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (63x)'
+content: 'Lines 1215-1310, 1388-1430, 1517-1660: apply_fn calls evaluate_all_tables(include_bronze=False)
+  at line 1389 (3 scans per Silver table, 4 pe -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:30.417476+00:00'

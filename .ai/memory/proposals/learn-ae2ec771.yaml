@@ -1,0 +1,10 @@
+id: learn-ae2ec771
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (59x)'
+content: 'Lines 14, 1066-1071, 1075-1155, 1200-1220: (1) `_execute_merge_with_view`
+  queries `DESCRIBE HISTORY {fq} LIMIT 1` without validating `operat -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:28.077511+00:00'

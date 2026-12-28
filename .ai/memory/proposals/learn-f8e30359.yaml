@@ -1,0 +1,10 @@
+id: learn-f8e30359
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261223-update-destination-strapi-id
+  (96x)'
+content: 'Lines 45-95 and 310-350: tmp_dest_8id_scan materializes every row matching
+  any of the 4 OLD_IDS OR 4 NEW_IDS — including old_text, parsed js -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:29.762510+00:00'

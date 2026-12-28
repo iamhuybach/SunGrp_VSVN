@@ -1,0 +1,10 @@
+id: learn-3a9c55cb
+kind: project_memory
+title: '[P1][lock_concurrency_or_retry] Guard from 20261223-update-destination-strapi-id
+  (24x)'
+content: 'Broken retry convergence after partial/uncertain commit: mutated_uncertain
+  is cleared prematurely. When a step fails after advancing the Del -> Retain mutated_uncertain=True
+  when prev_uncertain is True on retry so verify_fn validates durable co'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:20.728257+00:00'

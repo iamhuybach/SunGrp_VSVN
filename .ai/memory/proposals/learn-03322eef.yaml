@@ -1,0 +1,9 @@
+id: learn-03322eef
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261223-update-destination-strapi-id
+  (33x)'
+content: Silent truncation of `new_rows` at `MAX_DISTINCT_VALUES` (20,000) in `_evaluate_slv_dest`
+  (lines 748-760) and `_evaluate_array_table` (lines -> Enforce via Level 3 check/test
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:24.204550+00:00'

@@ -1,0 +1,10 @@
+id: learn-f9ecec33
+kind: project_memory
+title: '[P2][encoding_or_platform_env] Guard from 20261223-update-destination-strapi-id
+  (6x)'
+content: 'Lines 728-740, 778-790, 835, and 1041-1077 (_create_temp_view, _evaluate_slv_dest,
+  _evaluate_bronze_staging): driver collect() calls cap dis -> Enforce via Level 3
+  check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:34.396899+00:00'
