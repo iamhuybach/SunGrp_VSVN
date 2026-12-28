@@ -1,0 +1,10 @@
+id: learn-a0d7c0da
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (58x)'
+content: 'Pre-existing NULL PK gap in stage="review" (lines 257, 580, 1270-1301):
+  poi_review.review_id is never filtered or guarded for IS NOT NULL. w -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:31.039218+00:00'

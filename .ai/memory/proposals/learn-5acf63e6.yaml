@@ -1,0 +1,10 @@
+id: learn-5acf63e6
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (54x)'
+content: 'Contract tests leave key state invariants unguarded: (a) no test checks
+  _pinned_poi_ids implementation (VERSION AS OF, conditional row_hash+ -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:22.917853+00:00'

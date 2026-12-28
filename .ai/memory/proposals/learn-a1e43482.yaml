@@ -1,0 +1,10 @@
+id: learn-a1e43482
+kind: project_memory
+title: '[P1][lock_concurrency_or_retry] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (26x)'
+content: enr_rev_json (consumed only by ENR_INFO_FQ at line 1487) is built and eagerly
+  evaluated (enr_rev_unparsed_n count at line 1327, keep() at li -> Moved enr_rev_json
+  build & count into stage=enr_info after AMENITY_FQ commits and used ANSI-safe try
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:21.127185+00:00'

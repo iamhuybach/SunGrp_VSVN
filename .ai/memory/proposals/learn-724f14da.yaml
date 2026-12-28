@@ -1,0 +1,9 @@
+id: learn-724f14da
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (51x)'
+content: 'Cell lgpmain (lines 752-756, 1616-1627): in the dual-lock loop for LOCK_PLS=(ENR_PL,
+  PL), locked.append(pl_name) runs only after acquire_flo -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:58.264498+00:00'

@@ -1,0 +1,10 @@
+id: learn-4a198b89
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (58x)'
+content: 'Timezone & implicit-parse hazard on review_json (Type & Timezone Safety
+  / INV-08): rev_src casts rv.review_date to STRING (L1300), then enr_ -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:27.768730+00:00'

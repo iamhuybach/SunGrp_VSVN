@@ -1,0 +1,10 @@
+id: learn-a47c7c3a
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (25x)'
+content: 'Cell lgpmain (lines 1449, 1451-1456, 1473): try_to_timestamp(review_date)
+  has no explicit UTC timezone pinning (it depends on spark.sql.sess -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:57.111553+00:00'

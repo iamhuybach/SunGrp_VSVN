@@ -1,0 +1,10 @@
+id: learn-c99c720d
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (97x)'
+content: 'INV-10 fault isolation gap: although ENR_INFO_FQ is the 7th and last write
+  (L1582), new enr_info transformations and eager Spark actions run -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:56.718273+00:00'

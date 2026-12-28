@@ -1,0 +1,10 @@
+id: learn-6b5f09a6
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (49x)'
+content: enr_rev_json parses review_date via F.to_timestamp(F.col("review_date"))
+  (line 1326) and serializes published_at via F.to_json(...) (lines 1 -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:53.947884+00:00'

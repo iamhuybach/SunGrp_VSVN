@@ -1,0 +1,10 @@
+id: learn-d9cae5fb
+kind: project_memory
+title: '[P2][encoding_or_platform_env] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (8x)'
+content: 'Timezone & cross-session determinism risk in enr_info review_json (lines
+  1281, 1449, 1473): stage="review" casts rv.review_date to STRING (f -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:58.460487+00:00'

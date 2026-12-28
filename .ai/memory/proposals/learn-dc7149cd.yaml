@@ -1,0 +1,9 @@
+id: learn-dc7149cd
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (55x)'
+content: No zero-row or mass-soft-delete circuit breaker guards write_insert_only(ENR_INFO_FQ,
+  ..., upsert=True) at :1596. If p_pin_json pins an empt -> Enforce via Level 3 check/test
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:23.778379+00:00'

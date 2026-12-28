@@ -1,0 +1,10 @@
+id: learn-8136bda3
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (34x)'
+content: enr_joined sets lang='en' (:1503) before with_labels(...) (:1504), then emits
+  language_code='vi' (:1514) and business_category_label AS busi -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:23.358702+00:00'

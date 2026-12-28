@@ -1,0 +1,10 @@
+id: learn-47c19c89
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (53x)'
+content: Pin validation checks str(PINS_IN.get(k, "")).strip() != "" and then calls
+  int(...). In JSON, boolean true/false pass the blank check and si -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:21.541406+00:00'

@@ -1,0 +1,10 @@
+id: learn-7a27752e
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (53x)'
+content: enr_legacy_cat = keep(enr_legacy_cat) is lazy and has zero Spark actions
+  before write_insert_only(INFO_FQ, ...) commits at line 1156; its fi -> Aliased info_pinned
+  before spark.table(INFO_FQ) and built enr_base + _legacy_cat strictly from pure
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:21.260248+00:00'

@@ -1,0 +1,10 @@
+id: learn-641936d4
+kind: project_memory
+title: '[P2][encoding_or_platform_env] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (6x)'
+content: try_to_timestamp(review_date) at :1449 parses timezone-naive strings using
+  the implicit spark.sql.session.timeZone, while to_json(..., {"tim -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:54.136974+00:00'
