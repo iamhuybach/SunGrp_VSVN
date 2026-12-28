@@ -1,0 +1,10 @@
+id: learn-7c6e80f9
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (59x)'
+content: 'Pin validation coercion bug (INV-05): PINS_IN validation (L661-676) uses
+  str(v).strip() != '''' followed by int(v). JSON booleans true/false p -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:28.171570+00:00'

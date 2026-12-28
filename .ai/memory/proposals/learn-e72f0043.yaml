@@ -1,0 +1,9 @@
+id: learn-e72f0043
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (54x)'
+content: enr_existing = spark.table(ENR_INFO_FQ).select("poi_id", "load_origin").dropDuplicates(["poi_id"])
+  selects an arbitrary row if ENR_INFO_FQ e -> Enforce via Level 3 check/test
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:21.835955+00:00'

@@ -1,0 +1,10 @@
+id: learn-66db1324
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (52x)'
+content: 'Weak JSON type validation for PINS_IN (lines 659-676): RUN checks str(val).strip()
+  != "" and coerces via int(val). JSON booleans (true/false -> Enforce via Level 3
+  check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:59.129256+00:00'

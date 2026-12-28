@@ -1,0 +1,10 @@
+id: learn-f6db6f25
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (93x)'
+content: DICT, ENR_ML_IDS, and ENR_DEST_IDS are .cache()'d at lines 678/685/686 (and
+  LOSE/WIN/ALL_MASTER at 703/705/712) before CACHED = [] (line 748 -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:52.558726+00:00'

@@ -1,0 +1,10 @@
+id: learn-d6a11ea1
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (102x)'
+content: 'Parameter cell gidparams (lines 16-30) is missing metadata "tags": ["parameters"]
+  (unlike NB_SETUP_INITIAL_DDL.ipynb init_param:28-30). Pipe -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:26.529105+00:00'

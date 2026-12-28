@@ -1,0 +1,10 @@
+id: learn-5602fadb
+kind: project_memory
+title: '[P1][general_review_finding] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (92x)'
+content: enr_base construction, keep(enr_base), and three eager actions (enr_excluded_inactive_n
+  at 1137, enr_excluded_no_vi_n at 1139, enr_base_n at -> Moved all enr_base construction
+  and eager actions out of stage=info into stage=enr_info after all 6
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-21T09:45:52.384391+00:00'

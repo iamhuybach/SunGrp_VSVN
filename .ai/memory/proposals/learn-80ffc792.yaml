@@ -1,0 +1,10 @@
+id: learn-80ffc792
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261221-legacy-init-gld-enr-poi-info
+  (100x)'
+content: 'Cache retention pressure on Fabric F16 entering stage="enr_info": ~22 persisted
+  DataFrames remain registered in CACHED simultaneously (pm:76 -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261221-legacy-init-gld-enr-poi-info
+status: pending
+created_at: '2026-12-24T00:05:25.134111+00:00'
