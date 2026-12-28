@@ -1,0 +1,10 @@
+id: learn-40a64153
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-add-cdn-url-media-gallery (26x)'
+content: 'Line 64 (and services/data-serving-service/db/generated/srv_poi_tables.pg.sql:1-156):
+  The BEFORE UPDATE CDN invalidation triggers (trg_srv_p -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T06:21:20.901779+00:00'
+consolidated_into: L03
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

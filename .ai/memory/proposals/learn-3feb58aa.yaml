@@ -1,0 +1,11 @@
+id: learn-3feb58aa
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261216-add-cdn-url-media-gallery
+  (25x)'
+content: The lossless check at lines 159-165 reads bak.file_id, which exists only
+  if the table had file_id before the migration, as DEV does. Where t -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T09:40:22.474932+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

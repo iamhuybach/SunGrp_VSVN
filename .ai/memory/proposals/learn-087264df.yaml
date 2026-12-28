@@ -1,0 +1,11 @@
+id: learn-087264df
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-add-cdn-url-media-gallery (25x)'
+content: The BEFORE UPDATE stale-CDN invalidation triggers (trg_srv_poi_info_invalidate_cdn
+  and trg_srv_poi_media_gallery_invalidate_cdn) are defined -> In-repo PG DDL omits
+  triggers/secondary indexes by existing convention; triggers are mandatory in ru
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T06:21:19.642982+00:00'
+consolidated_into: L03
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

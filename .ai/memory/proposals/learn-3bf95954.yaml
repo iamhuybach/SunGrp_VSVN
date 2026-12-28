@@ -1,0 +1,12 @@
+id: learn-3bf95954
+kind: project_memory
+title: '[P1][missing_index_or_pk_order] Guard from 20261216-add-cdn-url-media-gallery
+  (20x)'
+content: Partial index predicate mismatch renders idx_srv_poi_media_gallery_poi_cdn_active
+  unreachable by PostgreSQL planner. catalog/tables/gold/gld -> Removed btrim() from
+  idx_srv_poi_media_gallery_poi_cdn_active predicate (now WHERE deleted_at IS NUL
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T07:20:23.650418+00:00'
+consolidated_into: L01
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

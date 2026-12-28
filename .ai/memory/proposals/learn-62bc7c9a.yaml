@@ -1,0 +1,11 @@
+id: learn-62bc7c9a
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (41x)'
+content: Rollback guidance at line 213 restores the 12 PG-only columns from *_bak_cdn_20261216
+  only where cdn_url/cover_cdn_url IS NULL, which would  -> Enforce via Level 3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T07:20:26.090530+00:00'
+consolidated_into: L03
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

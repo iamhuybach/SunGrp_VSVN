@@ -1,0 +1,10 @@
+id: learn-c5f4d516
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-add-cdn-url-media-gallery (29x)'
+content: PostStep5 can pass without proving an explicit mapping for each table. Lines
+  82-84 count an empty mappings array as explicit, and lines 127- -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T06:21:25.804815+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

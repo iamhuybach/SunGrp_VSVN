@@ -1,0 +1,12 @@
+id: learn-9b03a2e9
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (33x)'
+content: P-PG-2 and P-PG-4 gate SQL queries (lines 155-167, 177) mix 1-arg btrim(coalesce(cdn_url,
+  '')) <> '' (strips ASCII space 0x20 only) with cdn -> Updated P-PG-2 and P-PG-4
+  in runtime-runbook.md to use btrim(..., E' \t\n\r\u00A0').
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T06:21:22.918936+00:00'
+consolidated_into: L02
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

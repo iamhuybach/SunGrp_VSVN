@@ -1,0 +1,12 @@
+id: learn-9684c7c8
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (35x)'
+content: Mismatch between SQL trim() and Java String.isBlank() allows non-space whitespace
+  cdn_url (\t, \n, \r, NBSP) to leak through GET /gallery. S -> Updated HAS_CDN in
+  SrvPoiMediaGalleryRepository to btrim ASCII space, tab, LF, CR, and NBSP and veri
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T07:20:21.081901+00:00'
+consolidated_into: L02
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

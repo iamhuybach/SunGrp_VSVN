@@ -1,0 +1,11 @@
+id: learn-b1031ffd
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (44x)'
+content: The restore is only safe while the uploader has stayed paused since the step
+  8a snapshot. Lines 45-83 restore every differing row wholesale  -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T09:40:19.905846+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,11 @@
+id: learn-7a0198ee
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-add-cdn-url-media-gallery (34x)'
+content: 'Stale-CDN invalidation triggers (`trg_srv_poi_info_invalidate_cdn`, `trg_srv_poi_media_gallery_invalidate_cdn`)
+  exist only in `.ai/tasks/202 -> Same as STATE-002: trigger DDL and pg_trigger verification
+  are enforced as mandatory Step 4b gate in'
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T09:40:14.080647+00:00'
+consolidated_into: L03
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'
