@@ -1,0 +1,10 @@
+id: learn-7afd64ab
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261222-add-booking-fields-poi-master
+  (47x)'
+content: '[Pre-existing malformed-upsert handling] _entity_id_expr() computes coalesce(after,
+  before), so a malformed op IN (''c'',''r'',''u'') event with a -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T11:29:46.285978+00:00'

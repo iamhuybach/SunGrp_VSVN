@@ -1,0 +1,10 @@
+id: learn-52f54368
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261222-add-booking-fields-poi-master
+  (62x)'
+content: 'Pre-existing orchestrator exit contract & watermark small-file gap: Cell
+  5 terminates empty batches with raise SystemExit("NO_NEW_DATA"), wh -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T11:29:47.696913+00:00'

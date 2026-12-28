@@ -1,0 +1,11 @@
+id: learn-86540a56
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261222-add-booking-fields-poi-master
+  (49x)'
+content: '[Deploy-order silent NULL-wipe hazard; code matches I6 verbatim] Cell 5
+  reads BRZ_SERVICES without explicitly selecting booking_status, book -> Code matches
+  I6/I7 verbatim under D-02; mitigated operationally by mandatory P02 check and strict
+  Br'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T07:10:56.160378+00:00'
