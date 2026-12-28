@@ -1,0 +1,11 @@
+id: learn-49b93405
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261223-brz-3rd-crawler-env-migration
+  (47x)'
+content: 'Lines 634-635 and 662: stage_before_merge is set to False before spark.sql(MERGE)
+  runs. If the MERGE statement itself throws without committ -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261223-brz-3rd-crawler-env-migration
+status: rejected
+created_at: '2026-12-23T10:11:25.080104+00:00'
+rejected_at: '2026-12-23T10:50:37.766277+00:00'

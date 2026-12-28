@@ -1,0 +1,11 @@
+id: learn-b28618c5
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261223-brz-3rd-crawler-env-migration
+  (44x)'
+content: Runbook section 6, phase 2 step 1 (line 229) still says to pause the target
+  writer only 'if running concurrently'. It does not name the STG  -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261223-brz-3rd-crawler-env-migration
+status: rejected
+created_at: '2026-12-23T10:11:24.952991+00:00'
+rejected_at: '2026-12-23T10:51:01.142450+00:00'
