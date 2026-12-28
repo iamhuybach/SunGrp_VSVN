@@ -243,7 +243,7 @@ INFO_SOURCES = ("slv_poi_entity_non_enrich", "slv_enr_poi_destination", "slv_enr
                 "slv_3p_poi_rating", "slv_3p_poi_review")
 COVER_EDGE = (1, "slv_poi_media_info", "lh_vv_gold.dbo", "gld_srv_poi_info", "RECOMPUTE", "NB_GLD_SRV_POI_INFO", 1)
 GOLD_ONLY = {
-    "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
+    "srv_poi_info": {"source_id", "old_address", "price_level", "price_min", "price_max"},
     "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
 }
 
@@ -620,9 +620,69 @@ def test_destination_portal_id_across_serving_layers():
     silver_portal = next((col for col in silver_yaml["columns"] if col["name"] == "destination_portal_id"), None)
     assert silver_portal is not None and silver_portal["spark_type"] == "STRING" and silver_portal["nullable"] is True
     assert GOLD_ONLY == {
-        "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
+        "srv_poi_info": {"source_id", "old_address", "price_level", "price_min", "price_max"},
         "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
     }
+
+
+def test_booking_fields_and_source_id_across_layers():
+    booking = ("booking_status", "booking_method", "booking_url")
+    reg = yaml.safe_load((ROOT / "catalog" / "registry" / "partner" / "slv_pn_business_services.yaml").read_text(encoding="utf-8"))
+    assert tuple(reg["columns"][-3:]) == booking
+    assert "booking_url" in reg["toast_columns"]
+
+    ent_yaml = yaml.safe_load((ROOT / "catalog" / "tables" / "silver" / "slv_poi_entity_non_enrich.yaml").read_text(encoding="utf-8"))
+    ent_names = [c["name"] for c in ent_yaml["columns"]]
+    assert tuple(ent_names[ent_names.index("holiday_exceptions") + 1:ent_names.index("row_hash")]) == booking
+
+    ent_src = (ROOT / "lakehouse" / "nodes" / "silver" / "slv_poi_entity_non_enrich.py").read_text(encoding="utf-8")
+    assert _literal(ent_src, "BOOKING_COLS") == booking
+    assert "booking_other_source" in ent_src
+    assert "booking_toast_sentinel" in ent_src
+
+    enr_yaml = yaml.safe_load((ROOT / "catalog" / "tables" / "gold" / "gld_enr_poi_info.yaml").read_text(encoding="utf-8"))
+    assert "postgres_serving" not in enr_yaml
+    enr_names = [c["name"] for c in enr_yaml["columns"]]
+    assert tuple(enr_names[enr_names.index("is_enriched_destination") + 1:enr_names.index("created_at")]) == booking
+
+    enr_src = (ROOT / "lakehouse" / "nodes" / "enrich" / "enr_poi_info.py").read_text(encoding="utf-8")
+    assert all(c in _literal(enr_src, "REQUIRED_COLS")["entity"] for c in booking)
+    assert "booking_not_partner" in enr_src
+
+    gold = gold_tables()
+    assert gold["srv_poi_info"]["cols"]["source_id"] == "STRING"
+    for col in booking:
+        assert gold["srv_poi_info"]["cols"][col] == "STRING"
+
+    pg = pg_tables()
+    assert "source_id" not in pg["srv_poi_info"]["cols"]
+    pg_cols = list(pg["srv_poi_info"]["cols"])
+    active_at = pg_cols.index("is_active")
+    assert tuple(pg_cols[active_at + 1:active_at + 4]) == booking
+    for col in booking:
+        assert pg["srv_poi_info"]["cols"][col] == "text"
+
+    node_src = (GOLD_NODES / "gld_srv_poi_info.py").read_text(encoding="utf-8")
+    assert _literal(node_src, "ENT_COLS")[:4] == ("poi_id", "poi_name", "source_name", "business_sector")
+    assert _literal(node_src, "ENT_COLS")[-4:] == ("source_id", *booking)
+    out_cols = _literal(node_src, "OUT_COLS")
+    assert out_cols[out_cols.index("source_name") + 1] == "source_id"
+    assert out_cols[out_cols.index("is_active") + 1:out_cols.index("is_active") + 4] == booking
+    assert 'F.lit(None).cast("boolean").alias("is_bookable")' in node_src
+    assert "booking_status_filled" in node_src
+
+    if SERVICE.is_dir():
+        entities = entity_tables()
+        assert "source_id" not in entities["srv_poi_info"]["cols"]
+        ent_java_cols = list(entities["srv_poi_info"]["cols"])
+        java_active_at = ent_java_cols.index("is_active")
+        assert tuple(ent_java_cols[java_active_at + 1:java_active_at + 4]) == booking
+        for col in booking:
+            assert entities["srv_poi_info"]["cols"][col] == "String"
+        java_main = SERVICE / "src" / "main" / "java" / "vn" / "visitvietnam" / "dataserving"
+        for folder in ("api", "service"):
+            for path in (java_main / folder).rglob("*.java"):
+                assert "source_id" not in path.read_text(encoding="utf-8"), path
 
 
 

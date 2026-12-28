@@ -21,7 +21,7 @@
 
 | Stt | Field | Type | Required | Description |
 |---|---|---|---|---|
-| 1 | required_fields | string | không | id, poi_id, name, description, time_to_spend, cost, best_time, cover, ratings, business_tags, status, operating_hours, holiday_exceptions, address, geo_location, destinations, phone, email, website_url |
+| 1 | required_fields | string | không | id, poi_id, name, description, time_to_spend, cost, best_time, cover, ratings, business_tags, status, booking, operating_hours, holiday_exceptions, address, geo_location, destinations, phone, email, website_url |
 | 2 | source | string | không | `partner`, `google`. Rỗng thì không lọc. So `lower(trim(apps.srv_poi_info.source_name))`. |
 | 3 | lang | string | không | `vi`, `en`, `ko`. Query ưu tiên hơn `Accept-Language`. Thiếu cả hai thì `vi`. `en-US` lấy `en`. Id nhập là legacy thì sáu field `apps.srv_poi_multi_lang` dùng `apps.srv_poi_legacy_id_map.lang`. |
 | 4 | page | integer | không | query. Mặc định `0`. `@Min(0)`. |
@@ -46,6 +46,7 @@
 | `ratings` | Nguồn điểm, số lượt, điểm trung bình |
 | `business_tags` | `business_sector`, `business_category`, `business_sector_label`, `business_category_label` (nhãn từ `srv_poi_multi_lang` theo ngôn ngữ hiệu lực rồi `vi`) |
 | `status` | Trạng thái vận hành và các cờ |
+| `booking` | Thông tin đặt chỗ `{booking_status, booking_method, booking_url}` từ `apps.srv_poi_info` |
 | `operating_hours` | Giờ mở cửa |
 | `holiday_exceptions` | Ngoại lệ ngày lễ, giữ nguyên JSON |
 | `address` | Địa chỉ |
@@ -178,6 +179,11 @@ Task `20261201-practical-info-echo-input-id` thêm `poi_id` bằng đúng giá t
         "is_verified": null,
         "is_recommended": true,
         "is_bookable": null
+      },
+      "booking": {
+        "booking_status": null,
+        "booking_method": null,
+        "booking_url": null
       },
       "operating_hours": {
         "value": [

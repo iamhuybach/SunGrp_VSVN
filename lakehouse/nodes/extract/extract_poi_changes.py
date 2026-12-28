@@ -74,6 +74,7 @@ ENTITY_FIELD_TYPES = {
     "srv_poi_info": {
         "poi_name": "string",
         "source_name": "string",
+        "source_id": "string",
         "business_sector": "string",
         "business_category": "string",
         "subcategory_tags": "string",
@@ -98,6 +99,9 @@ ENTITY_FIELD_TYPES = {
         "is_recommended": "boolean",
         "is_bookable": "boolean",
         "is_active": "boolean",
+        "booking_status": "string",
+        "booking_method": "string",
+        "booking_url": "string",
         "operating_hours": "string",
         "holiday_exceptions": "string",
         "rating_overall": "decimal(4,2)",

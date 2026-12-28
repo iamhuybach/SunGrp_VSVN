@@ -80,10 +80,49 @@ def test_module_imports_without_pyspark_and_constants_match_d01_and_nodes() -> N
     for val in list(mod.ID_MAP.keys()) + list(mod.ID_MAP.values()):
         assert re.fullmatch(r"^[a-z0-9]{24}$", val), f"Bad ID format: {val}"
 
-    poi_out_cols = _parse_assign_literal(POI_INFO_NODE_PATH, "OUT_COLS")
-    assert mod.POI_INFO_HASH_COLS == poi_out_cols
+    frozen_poi_hash_cols = (
+        "poi_id",
+        "poi_name",
+        "source_name",
+        "business_sector",
+        "business_category",
+        "subcategory_tags",
+        "destination_id",
+        "destination_name",
+        "full_address",
+        "old_address",
+        "street",
+        "ward",
+        "district",
+        "city",
+        "country_code",
+        "postal_code",
+        "lat",
+        "lng",
+        "phone",
+        "email",
+        "website_url",
+        "operating_status",
+        "is_verified",
+        "is_recommended",
+        "is_bookable",
+        "is_active",
+        "operating_hours",
+        "holiday_exceptions",
+        "rating_overall",
+        "rating_count",
+        "review_count",
+        "price_level",
+        "price_min",
+        "price_max",
+        "cover_id",
+        "cover_blob_url",
+    )
+    assert mod.POI_INFO_HASH_COLS == frozen_poi_hash_cols
     assert len(mod.POI_INFO_HASH_COLS) == 36
     assert "is_active" in mod.POI_INFO_HASH_COLS
+    poi_out_cols = _parse_assign_literal(POI_INFO_NODE_PATH, "OUT_COLS")
+    assert set(mod.POI_INFO_HASH_COLS) <= set(poi_out_cols)
 
     offer_out_types = _parse_assign_literal(PRODUCT_OFFER_NODE_PATH, "OUT_TYPES")
     expected_offer_cols = tuple(k for k in offer_out_types.keys() if k != "is_active")

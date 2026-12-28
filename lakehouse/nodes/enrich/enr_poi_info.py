@@ -16,7 +16,8 @@ p_history_limit = "1000"
 GOOGLE, PARTNER = "google", "partner"
 REQUIRED_COLS = {
     "entity": ("poi_id", "source_name", "source_id", "language_code", "website_url", "ward", "city",
-               "business_category_code", "opening_hours_text"),
+               "business_category_code", "opening_hours_text",
+               "booking_status", "booking_method", "booking_url"),
     "price": ("poi_id", "price_level", "price_min", "price_max"),
     "i18n": ("business_service_id", "locale"),
     "multi_lang": ("poi_id",),
@@ -51,6 +52,14 @@ def _require(ctx):
         missing = [c for c in cols if c not in have]
         if missing:
             raise ConfigError(f"gld_enr_poi_info: {ctx.spec.inputs[role]} thiếu cột {missing}")
+    ent_dtypes = {c.lower(): t for c, t in ctx.input("entity").dtypes}
+    bad_booking = {
+        c: ent_dtypes.get(c)
+        for c in ("booking_status", "booking_method", "booking_url")
+        if ent_dtypes.get(c) != "string"
+    }
+    if bad_booking:
+        raise ConfigError(f"gld_enr_poi_info: slv_poi_entity_non_enrich kiểu {bad_booking}, cần string")
 
 def build(ctx: NodeContext) -> DataFrame:
     _require(ctx)
@@ -104,6 +113,9 @@ def build(ctx: NodeContext) -> DataFrame:
         cost.alias("cost"),
         F.col("ml.poi_id").isNotNull().alias("is_enriched_multi_lang"),
         F.col("dest.poi_id").isNotNull().alias("is_enriched_destination"),
+        F.col("e.booking_status").alias("booking_status"),
+        F.col("e.booking_method").alias("booking_method"),
+        F.col("e.booking_url").alias("booking_url"),
     )
     out = out.persist(StorageLevel.MEMORY_AND_DISK)
     ctx.cached.append(out)
@@ -130,6 +142,8 @@ SPEC = NodeSpec(
         ("google_cols_not_google", "coalesce(lower(trim(source_name)), '') <> 'google' AND (rating IS NOT NULL "
                                    "OR user_rating_count IS NOT NULL OR price_level IS NOT NULL OR review_json IS NOT NULL)"),
         ("enrich_flag_null", "is_enriched_multi_lang IS NULL OR is_enriched_destination IS NULL"),
+        ("booking_not_partner", "coalesce(lower(trim(source_name)), '') <> 'partner' "
+                                "AND coalesce(booking_status, booking_method, booking_url) IS NOT NULL"),
     ),
     warn_checks=(
         ("cost_null", "cost IS NULL"),

@@ -1,0 +1,10 @@
+id: learn-60f0bdf4
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-add-booking-fields-poi-practical-info
+  (99x)'
+content: Rollout and rollback runbook gaps risk stale booking values, false-green
+  parity checks, and stalled pipeline recovery. (1) Line 95 recommend -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:18.106850+00:00'

@@ -159,7 +159,7 @@
 | `partner` | `slv_pn_product_posts` | `i, d` | 19 |
 | `partner` | `slv_pn_product_post_translations` | `i, d` | 15 |
 | `partner` | `slv_pn_partners` | `i, d` | 30 |
-| `partner` | `slv_pn_business_services` | `i, d` | 28 |
+| `partner` | `slv_pn_business_services` | `i, d` | 31 |
 | `partner` | `slv_pn_business_locations` | `i, d` | 12 |
 | `partner` | `slv_pn_hotel_room_types` | `i, d` | 25 |
 | `partner` | `slv_pn_hotel_rate_plans` | `i, d` | 19 |

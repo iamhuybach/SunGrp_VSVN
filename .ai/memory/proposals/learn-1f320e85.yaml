@@ -1,0 +1,10 @@
+id: learn-1f320e85
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261228-add-booking-fields-poi-practical-info
+  (30x)'
+content: Check-then-act column_order race window between _fetch_target_rows (line
+  295) and spark.sql(sql) (line 320, also executed without with_retry -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:49:24.939180+00:00'

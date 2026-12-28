@@ -1,0 +1,10 @@
+id: learn-7c1b9796
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261228-add-booking-fields-poi-practical-info
+  (112x)'
+content: '[Pre-existing; not introduced by booking fields] Row-at-a-time Python UDFs
+  `website_url_of` (line 144) and `place_type_of` (line 145) run on -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:23.443480+00:00'

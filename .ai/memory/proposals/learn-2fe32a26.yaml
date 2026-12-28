@@ -1,0 +1,9 @@
+id: learn-2fe32a26
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-add-booking-fields-poi-practical-info
+  (92x)'
+content: 'Rollout watermark-skip hazard: if brz_poi_changes_events_ver2 emits booking_status/booking_method/booking_url
+  before the updated NB_EXTRACT_ -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:49:07.260884+00:00'

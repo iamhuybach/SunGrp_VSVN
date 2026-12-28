@@ -1,0 +1,10 @@
+id: learn-0f47e87a
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261228-add-booking-fields-poi-practical-info
+  (50x)'
+content: 'Carried over: booking_url reaches the public API verbatim from partner data
+  and from poi_changes overrides, including javascript: or data: s -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:46.170188+00:00'

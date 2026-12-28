@@ -1,0 +1,10 @@
+id: learn-5d41c3ea
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261228-add-booking-fields-poi-practical-info
+  (78x)'
+content: 'Carried over, documented: adding the always-non-null source_id to OUT_COLS
+  rewrites row_hash and updated_at on every row at the first RUN, s -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:50.403681+00:00'

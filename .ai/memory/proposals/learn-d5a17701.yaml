@@ -1,0 +1,10 @@
+id: learn-d5a17701
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261228-add-booking-fields-poi-practical-info
+  (76x)'
+content: Step 6 rollout parity check asserts non-zero count only for booking_status
+  (COUNT(booking_status) > 0) alongside Gold-vs-PG equality across  -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:50:52.304937+00:00'

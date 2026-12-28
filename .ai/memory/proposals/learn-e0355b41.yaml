@@ -1,0 +1,10 @@
+id: learn-e0355b41
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-add-booking-fields-poi-practical-info
+  (96x)'
+content: The generated NB_MIGRATE_RUNNER lock SQL (acquire/refresh/release UPDATEs
+  on ctrl_mng_watermark, lines 191-212) has no retry. A Delta concur -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:50:26.217035+00:00'

@@ -1,0 +1,10 @@
+id: learn-65dd3d40
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261228-add-booking-fields-poi-practical-info
+  (100x)'
+content: The registry migration 20261228_01 has no executable path in Fabric. compile_migrate_runner_notebook
+  (lines 112-144) emits a NB_MIGRATE_RUNN -> Wired real MigrationRunner execution
+  in tools/build_fabric.py compile_migrate_runner_notebook (embed
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:34.445313+00:00'

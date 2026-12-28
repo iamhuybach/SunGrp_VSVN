@@ -36,6 +36,7 @@ public final class PracticalInfoProjection {
             case RATINGS -> dto.ratings();
             case BUSINESS_TAGS -> dto.businessTags();
             case STATUS -> dto.status();
+            case BOOKING -> dto.booking();
             case OPERATING_HOURS -> dto.operatingHours();
             case HOLIDAY_EXCEPTIONS -> dto.holidayExceptions() == null ? null : new RawJson(dto.holidayExceptions());
             case ADDRESS -> dto.address();
