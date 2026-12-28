@@ -478,7 +478,13 @@ def parse_dest_env_mapping_rows(
 ) -> tuple[dict[str, tuple[str | None, str | None]], dict[str, Any]]:
     env = validate_target_env(target_env)
     if env == "dev":
-        return {}, {"total_rows": 0, "ready_rows": 0, "sha256": None}
+        return {}, {
+            "total_rows": 0,
+            "ready_rows": 0,
+            "strapi_ready_rows": 0,
+            "empty_dest_rows": 0,
+            "sha256": None,
+        }
     if not rows:
         raise ValueError("Destination environment mapping source is empty")
     env_cfg = ENV_CONFIG[env]
@@ -488,6 +494,8 @@ def parse_dest_env_mapping_rows(
     mapping: dict[str, tuple[str | None, str | None]] = {}
     seen_target_dest_ids: set[str] = set()
     ready_rows = 0
+    strapi_ready_rows = 0
+    empty_dest_rows = 0
     for idx, raw_row in enumerate(rows):
         row_num = idx + 1
         norm_row: dict[str, Any] = {}
@@ -511,6 +519,10 @@ def parse_dest_env_mapping_rows(
             raise ValueError(f"Duplicate dev_destination_id in destination mapping: {dev_id!r}")
         trg_dest = _clean_mapping_value(norm_row.get(dest_col), dest_col, row_num)
         trg_strapi = _clean_mapping_value(norm_row.get(strapi_col), strapi_col, row_num)
+        if trg_dest is None and trg_strapi is not None:
+            raise ValueError(
+                f"Malformed destination mapping at row {row_num}: {strapi_col} set while {dest_col} is empty"
+            )
         if trg_dest is not None:
             trg_key = trg_dest.lower()
             if trg_key == key:
@@ -524,14 +536,26 @@ def parse_dest_env_mapping_rows(
             if trg_key in seen_target_dest_ids:
                 raise ValueError(f"Duplicate {dest_col} in destination mapping: {trg_dest!r}")
             seen_target_dest_ids.add(trg_key)
+        else:
+            empty_dest_rows += 1
         mapping[key] = (trg_dest, trg_strapi)
         if trg_dest is not None and trg_strapi is not None:
+            strapi_ready_rows += 1
+        if (env == "stg" and trg_dest is not None and trg_strapi is not None) or (
+            env == "prd" and trg_dest is not None
+        ):
             ready_rows += 1
     digest_payload = "\n".join(
         f"{k}\t{mapping[k][0] or ''}\t{mapping[k][1] or ''}" for k in sorted(mapping.keys())
     ).encode("utf-8")
     digest_sha256 = hashlib.sha256(digest_payload).hexdigest()
-    return mapping, {"total_rows": len(mapping), "ready_rows": ready_rows, "sha256": digest_sha256}
+    return mapping, {
+        "total_rows": len(mapping),
+        "ready_rows": ready_rows,
+        "strapi_ready_rows": strapi_ready_rows,
+        "empty_dest_rows": empty_dest_rows,
+        "sha256": digest_sha256,
+    }
 
 
 def rewrite_blob_url(blob_url: str | None, target_env: str = "dev") -> str | None:
@@ -751,6 +775,22 @@ def _join_nonblank(parts: list[str | None]) -> str | None:
     return ", ".join(clean) if clean else None
 
 
+def _parse_dest_items(dest_row: dict[str, Any] | None) -> list[Any] | None:
+    if not dest_row:
+        return None
+    raw = dest_row.get("destination")
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if not raw:
+            return None
+        parsed = json.loads(raw)
+    else:
+        parsed = raw
+    if not parsed or not isinstance(parsed, list):
+        return None
+    return parsed
+
+
 def inspect_destination_mapping_issues(
     dest_row: dict[str, Any] | None,
     target_env: str = "dev",
@@ -775,6 +815,7 @@ def inspect_destination_mapping_issues(
     issues: list[tuple[str, str]] = []
     seen: set[tuple[str, str]] = set()
     lookup = dest_env_map or {}
+    has_any_prd_dest = env == "prd" and any(_nonblank_str(d) is not None for d, _ in lookup.values())
     for item in parsed:
         if not isinstance(item, dict):
             continue
@@ -787,14 +828,51 @@ def inspect_destination_mapping_issues(
                 pair = (dev_id, "not_in_map")
             else:
                 mapped_dest, mapped_strapi = entry
-                if _nonblank_str(mapped_dest) is None or _nonblank_str(mapped_strapi) is None:
-                    pair = (dev_id, "empty_target_cols")
+                if env == "stg":
+                    if _nonblank_str(mapped_dest) is None or _nonblank_str(mapped_strapi) is None:
+                        pair = (dev_id, "empty_target_cols")
+                    else:
+                        continue
                 else:
-                    continue
+                    if not has_any_prd_dest:
+                        pair = (dev_id, "empty_target_cols")
+                    elif _nonblank_str(mapped_dest) is None and _nonblank_str(mapped_strapi) is not None:
+                        pair = (dev_id, "empty_target_cols")
+                    else:
+                        continue
         if pair not in seen:
             seen.add(pair)
             issues.append(pair)
     return issues
+
+
+def has_prd_missing_destination(
+    dest_row: dict[str, Any] | None,
+    target_env: str = "dev",
+    dest_env_map: dict[str, tuple[str | None, str | None]] | None = None,
+) -> bool:
+    env = validate_target_env(target_env)
+    if env != "prd":
+        return False
+    try:
+        parsed = _parse_dest_items(dest_row)
+    except Exception:
+        return False
+    if not parsed:
+        return False
+    lookup = dest_env_map or {}
+    if not any(_nonblank_str(d) is not None for d, _ in lookup.values()):
+        return False
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+        dev_dest_id = _nonblank_str(item.get("id"))
+        if dev_dest_id is None:
+            continue
+        entry = lookup.get(dev_dest_id.lower())
+        if entry is not None and _nonblank_str(entry[0]) is None:
+            return True
+    return False
 
 
 def build_destination_extra_infos(
@@ -803,20 +881,12 @@ def build_destination_extra_infos(
     dest_env_map: dict[str, tuple[str | None, str | None]] | None = None,
 ) -> list[dict[str, Any]] | None:
     env = validate_target_env(target_env)
-    if not dest_row:
-        return None
-    raw = dest_row.get("destination")
-    if isinstance(raw, str):
-        raw = raw.strip()
-        if not raw:
-            return None
-        parsed = json.loads(raw)
-    else:
-        parsed = raw
-    if not parsed or not isinstance(parsed, list):
+    parsed = _parse_dest_items(dest_row)
+    if not parsed:
         return None
     out: list[dict[str, Any]] = []
     lookup = dest_env_map or {}
+    has_any_prd_dest = env == "prd" and any(_nonblank_str(d) is not None for d, _ in lookup.values())
     for item in parsed:
         if not isinstance(item, dict):
             continue
@@ -824,7 +894,7 @@ def build_destination_extra_infos(
         if env == "dev":
             dest_id = dev_dest_id
             strapi_id = _nonblank_str(item.get("strapi_document_id"))
-        else:
+        elif env == "stg":
             if dev_dest_id is None:
                 raise ValueError(f"Missing dev destinationId for target_env={env}")
             entry = lookup.get(dev_dest_id.lower())
@@ -834,6 +904,20 @@ def build_destination_extra_infos(
             strapi_id = _nonblank_str(entry[1])
             if dest_id is None or strapi_id is None:
                 raise ValueError(f"Incomplete destination mapping for target_env={env}: {dev_dest_id!r}")
+        else:
+            if not has_any_prd_dest:
+                raise ValueError("Incomplete destination mapping for target_env=prd: no prd_destination_id populated")
+            if dev_dest_id is None:
+                raise ValueError("Missing dev destinationId for target_env=prd")
+            entry = lookup.get(dev_dest_id.lower())
+            if entry is None:
+                raise ValueError(f"Unmapped dev destinationId for target_env=prd: {dev_dest_id!r}")
+            dest_id = _nonblank_str(entry[0])
+            strapi_id = _nonblank_str(entry[1])
+            if dest_id is None:
+                if strapi_id is not None:
+                    raise ValueError(f"Incomplete destination mapping for target_env=prd: {dev_dest_id!r}")
+                return None
         out.append(
             {
                 "destinationId": dest_id,
@@ -947,6 +1031,8 @@ def build_poi_address(
     }
     if dest_extra is not None:
         out["destination_extra_infos"] = dest_extra
+    elif has_prd_missing_destination(dest_row, target_env=target_env, dest_env_map=dest_env_map):
+        out["destination_extra_infos"] = None
     return out
 
 
@@ -1897,7 +1983,13 @@ if "spark" in globals():
     }
 
     dest_env_map: dict[str, tuple[str | None, str | None]] = {}
-    dest_map_stats: dict[str, Any] = {"total_rows": 0, "ready_rows": 0, "sha256": None}
+    dest_map_stats: dict[str, Any] = {
+        "total_rows": 0,
+        "ready_rows": 0,
+        "strapi_ready_rows": 0,
+        "empty_dest_rows": 0,
+        "sha256": None,
+    }
     if target_env in {"stg", "prd"}:
         map_kind = cfg["dest_map_kind"]
         map_src = cfg["dest_map_source"]
@@ -1925,10 +2017,10 @@ if "spark" in globals():
             raise RuntimeError(
                 f"dest_map_sha256 mismatch: {dest_map_stats['sha256']} != expected {cfg['expected_dest_map_sha256']}"
             )
-    valid_target_dest_pairs: frozenset[tuple[str, str]] = frozenset(
+    valid_target_dest_pairs: frozenset[tuple[str, str | None]] = frozenset(
         (trg_dest, trg_strapi)
         for trg_dest, trg_strapi in dest_env_map.values()
-        if trg_dest is not None and trg_strapi is not None
+        if trg_dest is not None and (target_env == "prd" or trg_strapi is not None)
     )
 
     src_df = spark.sql(f"SELECT * FROM {src_fq} VERSION AS OF {input_versions['src']}")
@@ -2255,6 +2347,7 @@ if "spark" in globals():
                 StructField("missing_ko", IntegerType(), False),
                 StructField("media_sha1_fallback_cnt", IntegerType(), False),
                 StructField("missing_dest_entries", ArrayType(StringType()), False),
+                StructField("prd_nulled_dest", IntegerType(), False),
             ]
         )
 
@@ -2262,7 +2355,7 @@ if "spark" in globals():
             src_json: str,
             dest_row: Any,
             info_map: Any,
-        ) -> tuple[str, int, int, int, int, int, int, list[str]]:
+        ) -> tuple[str, int, int, int, int, int, int, list[str], int]:
             errs: list[str] = []
             d_dict = dest_row.asDict(recursive=True) if dest_row is not None else None
             i_dict: dict[str, dict[str, Any]] | None = None
@@ -2271,7 +2364,7 @@ if "spark" in globals():
             try:
                 src = json.loads(src_json)
             except Exception as exc:
-                return (f"src_json:{exc}", 0, 0, 1, 1, 1, 0, [])
+                return (f"src_json:{exc}", 0, 0, 1, 1, 1, 0, [], 0)
             bs = str(src.get("businessStatus") or "").strip().upper()
             if bs not in OPERATING_STATUS_MAP:
                 errs.append(f"businessStatus:{src.get('businessStatus')!r}")
@@ -2296,6 +2389,7 @@ if "spark" in globals():
             missing_dest_entries = sorted({f"{reason}:{dev_id.lower()}" for dev_id, reason in dest_issues})
             if missing_dest_entries:
                 errs.append(f"dest_map:{','.join(missing_dest_entries[:5])}")
+            prd_nulled_dest = 1 if has_prd_missing_destination(d_dict, target_env, bc_dest_map.value) else 0
             if i_dict is not None:
                 for lg, row in i_dict.items():
                     try:
@@ -2312,6 +2406,7 @@ if "spark" in globals():
                 counts["missing_ko"],
                 counts["media_sha1_fallback_cnt"],
                 missing_dest_entries,
+                prd_nulled_dest,
             )
 
         preflight_udf = F.udf(_preflight_check, preflight_schema)
@@ -2329,6 +2424,7 @@ if "spark" in globals():
             F.sum(F.col("_preflight.missing_en")).alias("missing_en"),
             F.sum(F.col("_preflight.missing_ko")).alias("missing_ko"),
             F.sum(F.col("_preflight.media_sha1_fallback_cnt")).alias("media_sha1_fallback_cnt"),
+            F.sum(F.col("_preflight.prd_nulled_dest")).alias("prd_nulled_dest_poi_cnt"),
         ).first()
         unparsed_time_cnt = int(agg_row["unparsed_time_cnt"] or 0) if agg_row is not None else 0
         unparsed_cost_cnt = int(agg_row["unparsed_cost_cnt"] or 0) if agg_row is not None else 0
@@ -2338,6 +2434,7 @@ if "spark" in globals():
             "ko": int(agg_row["missing_ko"] or 0) if agg_row is not None else 0,
         }
         media_sha1_fallback_cnt = int(agg_row["media_sha1_fallback_cnt"] or 0) if agg_row is not None else 0
+        prd_nulled_dest_poi_cnt = int(agg_row["prd_nulled_dest_poi_cnt"] or 0) if agg_row is not None else 0
 
         missing_dest_rows = checked.where(F.size(F.col("_preflight.missing_dest_entries")) > 0)
         missing_dest_poi_cnt = missing_dest_rows.count()
@@ -2482,9 +2579,19 @@ if "spark" in globals():
                         raw_d = d_item.get("destinationId")
                         raw_s = d_item.get("strapiDestinationIds")
                         d_id = raw_d.strip() if isinstance(raw_d, str) else ""
-                        s_id = raw_s.strip() if isinstance(raw_s, str) else ""
-                        if not d_id or not s_id or (d_id, s_id) not in valid_pairs:
-                            return f"dest_extra_env_mismatch:{d_id!r}"
+                        if target_env == "stg":
+                            s_id: str | None = raw_s.strip() if isinstance(raw_s, str) else ""
+                            if not d_id or not s_id or (d_id, s_id) not in valid_pairs:
+                                return f"dest_extra_env_mismatch:{d_id!r}"
+                        else:
+                            if raw_s is None:
+                                s_id = None
+                            elif isinstance(raw_s, str) and raw_s.strip():
+                                s_id = raw_s.strip()
+                            else:
+                                return f"dest_extra_env_mismatch:{d_id!r}"
+                            if not d_id or (d_id, s_id) not in valid_pairs:
+                                return f"dest_extra_env_mismatch:{d_id!r}"
             return ""
 
         val_udf = F.udf(_validate_row_json, StringType())
@@ -2503,6 +2610,8 @@ if "spark" in globals():
                 "dest_map_sha256": dest_map_stats["sha256"],
                 "dest_map_total_rows": dest_map_stats["total_rows"],
                 "dest_map_ready_rows": dest_map_stats["ready_rows"],
+                "dest_map_strapi_ready_rows": dest_map_stats["strapi_ready_rows"],
+                "dest_map_empty_dest_rows": dest_map_stats["empty_dest_rows"],
                 "status": "DRY_RUN_PLAN",
                 "ref_table_missing": not ref_table_exists,
                 "seed_history_recorded": False,
@@ -2518,6 +2627,7 @@ if "spark" in globals():
                 "missing_dest_poi_cnt": 0,
                 "missing_dest_id_cnt": 0,
                 "missing_dest_id_samples": [],
+                "prd_nulled_dest_poi_cnt": prd_nulled_dest_poi_cnt,
                 "unparsed_time_cnt": unparsed_time_cnt,
                 "unparsed_cost_cnt": unparsed_cost_cnt,
                 "missing_lang_counts": missing_lang_counts,
@@ -2567,6 +2677,8 @@ if "spark" in globals():
             "dest_map_sha256": dest_map_stats["sha256"],
             "dest_map_total_rows": dest_map_stats["total_rows"],
             "dest_map_ready_rows": dest_map_stats["ready_rows"],
+            "dest_map_strapi_ready_rows": dest_map_stats["strapi_ready_rows"],
+            "dest_map_empty_dest_rows": dest_map_stats["empty_dest_rows"],
             "status": "APPLIED",
             "ref_table_missing": False,
             "seed_history_recorded": False,
@@ -2586,6 +2698,7 @@ if "spark" in globals():
             "missing_dest_poi_cnt": 0,
             "missing_dest_id_cnt": 0,
             "missing_dest_id_samples": [],
+            "prd_nulled_dest_poi_cnt": prd_nulled_dest_poi_cnt,
             "unparsed_time_cnt": unparsed_time_cnt,
             "unparsed_cost_cnt": unparsed_cost_cnt,
             "missing_lang_counts": missing_lang_counts,

@@ -1167,14 +1167,21 @@ def test_destination_env_mapping_seed_and_fail_fast_remapping() -> None:
     stg_map, stg_stats = brz_init.parse_dest_env_mapping_rows(csv_rows, "stg")
     assert stg_stats["total_rows"] == 3361
     assert stg_stats["ready_rows"] == 3361
+    assert stg_stats["strapi_ready_rows"] == 3361
+    assert stg_stats["empty_dest_rows"] == 0
     prd_map, prd_stats = brz_init.parse_dest_env_mapping_rows(csv_rows, "prd")
     assert prd_stats["total_rows"] == 3361
-    assert prd_stats["ready_rows"] == 0
+    assert prd_stats["ready_rows"] == 3355
+    assert prd_stats["strapi_ready_rows"] == 19
+    assert prd_stats["empty_dest_rows"] == 6
 
     first = csv_rows[0]
     dev_id = first["dev_destination_id"]
     expected_stg_dest = first["stg_destination_id"]
     expected_stg_strapi = first["stg_strapi_id"]
+    prd_with_strapi_row = next(r for r in csv_rows if r["prd_destination_id"] and r["prd_strapi_id"])
+    prd_null_strapi_row = next(r for r in csv_rows if r["prd_destination_id"] and not r["prd_strapi_id"])
+    prd_missing_dest_row = next(r for r in csv_rows if not r["prd_destination_id"])
 
     dest_row = {
         "destination": json.dumps(
@@ -1203,11 +1210,76 @@ def test_destination_env_mapping_seed_and_fail_fast_remapping() -> None:
         }
     ]
 
-    assert brz_init.inspect_destination_mapping_issues(dest_row, "prd", prd_map) == [
+    empty_prd_rows = [dict(first, prd_destination_id="", prd_strapi_id="")]
+    empty_prd_map, empty_prd_stats = brz_init.parse_dest_env_mapping_rows(empty_prd_rows, "prd")
+    assert empty_prd_stats["ready_rows"] == 0
+    assert brz_init.inspect_destination_mapping_issues(dest_row, "prd", empty_prd_map) == [
         (dev_id.upper(), "empty_target_cols")
     ]
     with pytest.raises(ValueError, match="Incomplete destination mapping"):
-        brz_init.build_destination_extra_infos(dest_row, target_env="prd", dest_env_map=prd_map)
+        brz_init.build_destination_extra_infos(dest_row, target_env="prd", dest_env_map=empty_prd_map)
+
+    prd_null_strapi_dest_row = {
+        "destination": json.dumps(
+            [
+                {
+                    "id": prd_null_strapi_row["dev_destination_id"].upper(),
+                    "kind": "ward",
+                    "level": "3",
+                    "name": "Ward Without PRD Strapi",
+                    "status": "active",
+                    "strapi_document_id": "dev_strapi_ignored",
+                }
+            ]
+        )
+    }
+    assert brz_init.inspect_destination_mapping_issues(prd_null_strapi_dest_row, "prd", prd_map) == []
+    assert brz_init.has_prd_missing_destination(prd_null_strapi_dest_row, "prd", prd_map) is False
+    prd_null_strapi_out = brz_init.build_destination_extra_infos(
+        prd_null_strapi_dest_row, target_env="prd", dest_env_map=prd_map
+    )
+    assert prd_null_strapi_out == [
+        {
+            "destinationId": prd_null_strapi_row["prd_destination_id"],
+            "kind": "ward",
+            "level": "3",
+            "name": "Ward Without PRD Strapi",
+            "status": "active",
+            "strapiDestinationIds": None,
+        }
+    ]
+
+    prd_missing_dest_input = {
+        "destination": json.dumps(
+            [
+                {
+                    "id": prd_with_strapi_row["dev_destination_id"],
+                    "kind": "city",
+                    "level": "1",
+                    "name": "Mapped City",
+                    "status": "active",
+                    "strapi_document_id": "dev_city_strapi",
+                },
+                {
+                    "id": prd_missing_dest_row["dev_destination_id"],
+                    "kind": "ward",
+                    "level": "3",
+                    "name": "Absent On PRD",
+                    "status": "active",
+                    "strapi_document_id": "dev_ward_strapi",
+                },
+            ]
+        )
+    }
+    assert brz_init.inspect_destination_mapping_issues(prd_missing_dest_input, "prd", prd_map) == []
+    assert brz_init.has_prd_missing_destination(prd_missing_dest_input, "prd", prd_map) is True
+    assert brz_init.build_destination_extra_infos(prd_missing_dest_input, target_env="prd", dest_env_map=prd_map) is None
+    prd_missing_addr = brz_init.build_poi_address(_sample_raw_payload(), prd_missing_dest_input, target_env="prd", dest_env_map=prd_map)
+    assert "destination_extra_infos" in prd_missing_addr
+    assert prd_missing_addr["destination_extra_infos"] is None
+
+    with pytest.raises(ValueError, match="Malformed destination mapping"):
+        brz_init.parse_dest_env_mapping_rows([dict(first, prd_destination_id="", prd_strapi_id="orphan_strapi")], "prd")
 
     unmapped_row = {
         "destination": json.dumps(
@@ -1346,6 +1418,44 @@ def test_destination_env_mapping_seed_and_fail_fast_remapping() -> None:
     assert brz_copy.validate_staging_payload_for_env(stg_payload_str, "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "stg") == ""
     assert "blob_url_host_mismatch" in brz_copy.validate_staging_payload_for_env(
         stg_payload_str, "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "prd"
+    )
+    prd_null_strapi_payload_str = brz_init.build_prod_normalized_payload(
+        raw_json,
+        "ChIJEYKTCNondTERAbSWd7LtfQc",
+        "2026-12-12T10:00:00Z",
+        "vi",
+        "f_n_b",
+        "vietnamese",
+        prd_null_strapi_dest_row,
+        None,
+        _sample_dict_rules(),
+        target_env="prd",
+        dest_env_map=prd_map,
+    )
+    assert brz_copy.validate_staging_payload_for_env(
+        prd_null_strapi_payload_str, "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "prd"
+    ) == ""
+    prd_nulled_dest_payload_str = brz_init.build_prod_normalized_payload(
+        raw_json,
+        "ChIJEYKTCNondTERAbSWd7LtfQc",
+        "2026-12-12T10:00:00Z",
+        "vi",
+        "f_n_b",
+        "vietnamese",
+        prd_missing_dest_input,
+        None,
+        _sample_dict_rules(),
+        target_env="prd",
+        dest_env_map=prd_map,
+    )
+    assert json.loads(prd_nulled_dest_payload_str)["poi_address"]["destination_extra_infos"] is None
+    assert brz_copy.validate_staging_payload_for_env(
+        prd_nulled_dest_payload_str, "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "prd"
+    ) == ""
+    broken_prd_empty_strapi = json.loads(prd_null_strapi_payload_str)
+    broken_prd_empty_strapi["poi_address"]["destination_extra_infos"][0]["strapiDestinationIds"] = ""
+    assert "incomplete_destination_extra_item" in brz_copy.validate_staging_payload_for_env(
+        json.dumps(broken_prd_empty_strapi), "ChIJEYKTCNondTERAbSWd7LtfQc", "google", "prd"
     )
     broken_dest_doc = json.loads(stg_payload_str)
     broken_dest_doc["poi_address"]["destination_extra_infos"][0]["strapiDestinationIds"] = ""
