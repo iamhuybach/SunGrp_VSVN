@@ -1,0 +1,10 @@
+id: learn-4f402087
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261222-add-booking-fields-poi-master
+  (52x)'
+content: 'Deploy-order silent NULL-overwrite hazard (I6/I7/I9 interaction): active
+  Cell 6 build_row_base reads booking_status, booking_method, and boo -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T07:10:58.011965+00:00'

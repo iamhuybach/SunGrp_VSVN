@@ -1,0 +1,10 @@
+id: learn-35c5577a
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261222-add-booking-fields-poi-master
+  (57x)'
+content: '[Pre-existing, impacts business_services.booking_*] No run lock or monotonic
+  guard in NB1. Overlapping Run A (upper_watermark=W1, older stat -> Pre-existing
+  legacy NB1 concurrency behavior untouched per D-02; mitigated operationally by single-c'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T11:29:44.755200+00:00'

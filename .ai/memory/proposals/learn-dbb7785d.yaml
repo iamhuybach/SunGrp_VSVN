@@ -1,0 +1,11 @@
+id: learn-dbb7785d
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261222-add-booking-fields-poi-master
+  (56x)'
+content: '[Pre-existing, impacts new direct-overwrite booking_* cols] No run lock
+  or monotonic source-timestamp guard in NB2.1. If overlapping Run A ( -> Pre-existing
+  legacy NB2.1 concurrency behavior untouched per D-02; mitigated operationally by
+  single'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T11:29:44.637399+00:00'

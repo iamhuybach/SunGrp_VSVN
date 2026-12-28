@@ -1,0 +1,10 @@
+id: learn-2b274acc
+kind: project_memory
+title: '[P1][schema_or_ddl_drift] Guard from 20261222-add-booking-fields-poi-master
+  (36x)'
+content: '[Pre-existing cross-notebook partial-commit race] NB1 merges tables independently
+  via ThreadPoolExecutor(max_workers=4) in Cell 11 and does  -> Pre-existing legacy
+  NB1 parallel-table vs NB2.1 partial-commit behavior untouched per D-02; mitigate'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T11:29:44.874458+00:00'

@@ -1,0 +1,10 @@
+id: learn-7730dbe9
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261222-add-booking-fields-poi-master
+  (51x)'
+content: '[Pre-existing wall-clock upper watermark] With RAW_SEQUENCE_COLUMN=None
+  (HAS_RAW_SEQUENCE=False), Cell 5 sets upper_watermark = max(last_wat -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T07:10:56.332531+00:00'

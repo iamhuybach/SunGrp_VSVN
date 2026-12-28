@@ -1,0 +1,10 @@
+id: learn-ca6140ba
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261222-add-booking-fields-poi-master
+  (92x)'
+content: 'Pre-existing unbounded driver collect(): Cell 7 runs rows = final_df.collect()
+  with no limit, batching, or toLocalIterator(), pulling all jo -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261222-add-booking-fields-poi-master
+status: pending
+created_at: '2026-12-22T07:10:58.168965+00:00'
