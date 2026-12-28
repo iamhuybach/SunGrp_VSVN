@@ -1,0 +1,9 @@
+id: learn-d98f3280
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (44x)'
+content: 'Observability and guard-test gaps: (1) gld_srv_poi_info.py:298 emits destination_name_filled
+  but no destination_portal_id_filled metric to d -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:25.478779+00:00'

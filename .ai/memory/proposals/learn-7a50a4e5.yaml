@@ -1,0 +1,10 @@
+id: learn-7a50a4e5
+kind: project_memory
+title: '[P1][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (45x)'
+content: 'Migration note for `20261224-add-destination-portal-id-api` lacks post-deploy
+  parity verification, CDN trigger verification ahead of the 100 -> Fixed in sql/postgres/gld_srv_serve.pg.sql
+  and runtime-runbook.md: added deploy ordering, verified C'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:25.572317+00:00'

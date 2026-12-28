@@ -1,0 +1,10 @@
+id: learn-d01134d4
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (50x)'
+content: Step 5 parity check compares post-override table COUNT(destination_portal_id)
+  against destination_portal_id_filled, which is computed at lak -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:28.789618+00:00'

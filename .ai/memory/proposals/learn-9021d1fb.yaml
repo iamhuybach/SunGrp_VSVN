@@ -1,0 +1,10 @@
+id: learn-9021d1fb
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261224-add-destination-portal-id-api
+  (20x)'
+content: 'Pre-existing (not introduced by destination_portal_id; INV-5 explicitly
+  forbids indexing destination_portal_id): apps.srv_poi_info (lines 23 -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:27.483308+00:00'

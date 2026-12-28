@@ -1,0 +1,10 @@
+id: learn-a9a15eac
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (52x)'
+content: 'Cross-system contract mismatch vs docs/context/mapping_gld_srv_poi_info.md:21:
+  the mapping doc specifies destination_portal_id preserves nul -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:31.027664+00:00'
