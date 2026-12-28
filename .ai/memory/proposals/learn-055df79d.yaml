@@ -1,0 +1,12 @@
+id: learn-055df79d
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (37x)'
+content: The 100% coverage gate checks only cdn_url. DEV already has 351,222 gallery
+  rows with cdn_url, loaded before the invalidation triggers exist -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T06:21:26.384967+00:00'
+consolidated_into: L03
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,11 @@
+id: learn-59f80347
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261216-add-cdn-url-media-gallery
+  (9x)'
+content: 'Suboptimal partial index coverage for SrvPoiMediaGalleryRepository.findActiveCoversByPoiIdIn.
+  In gld_srv_poi_media_gallery.yaml (lines 128-1 -> Follow-up optimization: narrowing
+  idx_srv_poi_media_gallery_poi_cover to live active cover rows with'
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T02:57:27.739429+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,11 @@
+id: learn-742be119
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (29x)'
+content: 'Lines 164-204 & 265-269: DEV already has 292 srv_poi_info.cover_cdn_url
+  rows and 351,222 srv_poi_media_gallery.cdn_url rows (with 1,613 miss -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T06:21:19.867122+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

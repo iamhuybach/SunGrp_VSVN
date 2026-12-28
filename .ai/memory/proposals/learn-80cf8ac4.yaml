@@ -1,0 +1,11 @@
+id: learn-80cf8ac4
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261216-add-cdn-url-media-gallery
+  (84x)'
+content: findActiveCoversByPoiIdIn (lines 29-33) uses JPQL m.poiId IN :poiIds, selects
+  all 21 entity columns of SrvPoiMediaGallery, and returns all m -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T09:40:09.184429+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,12 @@
+id: learn-ea91fdd6
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (31x)'
+content: 'NBSP (\u00A0) and whitespace guard divergence across layers: SrvPoiMediaGalleryRepository.java:22
+  explicitly treats ''\u00A0'' as blank (teste -> Updated PoiService.isNonBlank()
+  to reject NBSP (\u00A0, \u2007, \u202F) matching HAS_CDN and aligned'
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T06:21:21.738725+00:00'
+consolidated_into: L02
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

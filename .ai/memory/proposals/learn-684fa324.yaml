@@ -1,0 +1,13 @@
+id: learn-684fa324
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261216-add-cdn-url-media-gallery
+  (36x)'
+content: The step 8b check and the restore script both miss the overwrite D-05 is
+  meant to prevent. Physical width_px/height_px stay in gold Delta an -> Fixed scripts
+  04 & 05 and runbook Steps 8a/8b/Section 4 (pause uploader between 8a & 8b, check
+  all 1
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T06:31:55.644443+00:00'
+consolidated_into: L03
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,11 @@
+id: learn-e7d1d7d2
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (44x)'
+content: D-10 changes file_id from bigint to text, but the recorded uploader confirmations
+  (D-06, D-08, step 4c) cover only NULL semantics and compar -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T07:20:27.988711+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

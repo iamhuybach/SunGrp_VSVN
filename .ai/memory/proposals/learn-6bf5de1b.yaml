@@ -1,0 +1,11 @@
+id: learn-6bf5de1b
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261216-add-cdn-url-media-gallery
+  (18x)'
+content: P-PG-3 queries pg_indexes (lines 25-27), which lists INVALID indexes, and
+  uses CREATE INDEX CONCURRENTLY IF NOT EXISTS (lines 32-38). If a c -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T06:21:24.484897+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

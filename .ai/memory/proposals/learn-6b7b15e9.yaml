@@ -1,0 +1,12 @@
+id: learn-6b7b15e9
+kind: project_memory
+title: '[P1][missing_index_or_pk_order] Guard from 20261216-add-cdn-url-media-gallery
+  (13x)'
+content: Partial index idx_srv_poi_media_gallery_poi_cdn_active (gld_srv_poi_media_gallery.yaml:136-141,
+  srv_poi_tables.pg.sql:98-99, runtime-runbook -> Aligned partial index predicate
+  in gld_srv_poi_media_gallery.yaml, srv_poi_tables.pg.sql, and runtim
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T02:57:31.540225+00:00'
+consolidated_into: L01
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

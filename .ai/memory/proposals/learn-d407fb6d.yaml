@@ -1,0 +1,13 @@
+id: learn-d407fb6d
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261216-add-cdn-url-media-gallery
+  (10x)'
+content: 'Canonical DDL sql/postgres/gld_srv_serve.pg.sql omits all secondary indexes
+  (line 16 header note) while db/generated/srv_poi_tables.pg.sql d -> Pre-existing
+  repo convention: gld_srv_serve.pg.sql omits secondary CREATE INDEX statements (which
+  li'
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T02:57:29.346445+00:00'
+consolidated_into: L03
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,10 @@
+id: learn-c135525e
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-add-cdn-url-media-gallery (38x)'
+content: Step 8b requires touched_rows >= 1 on both srv_poi_info and srv_poi_media_gallery
+  in 1 Copy Job cycle, while Step 6 pauses PL_VV_TRANS_SLV_T -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T09:40:21.005748+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,10 @@
+id: learn-186b2a0f
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-add-cdn-url-media-gallery (29x)'
+content: Pre-deploy gates (Section 2, lines 10-63) and the Step 4c uploader contract
+  (lines 150-154) confirm CAS WHERE predicates (D-08) but do not v -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T07:20:21.287431+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

@@ -1,0 +1,11 @@
+id: learn-a99374fe
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (38x)'
+content: 'Missing automated contract assertions for INV-A and INV-H: tests/test_srv_poi_serving_contract.py:480-499
+  (test_new_columns_stay_out_of_api) -> Added INV-A banned-token assertions and INV-H
+  ordered column check for srv_poi_media_gallery in test'
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T09:40:11.549674+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

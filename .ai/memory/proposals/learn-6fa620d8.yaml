@@ -1,0 +1,11 @@
+id: learn-6fa620d8
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-add-cdn-url-media-gallery
+  (39x)'
+content: P-PG-2 gate (line 181) requires with_cdn / with_blob = 100% (missing_cdn
+  = 0), but the SQL snippet (lines 167-179) only selects live, with_b -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T06:31:55.146677+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

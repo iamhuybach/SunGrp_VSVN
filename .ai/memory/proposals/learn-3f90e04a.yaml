@@ -1,0 +1,10 @@
+id: learn-3f90e04a
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-add-cdn-url-media-gallery (35x)'
+content: Gate ordering contradiction for P-CJ-1. Lines 60-62 and 68 require the Copy
+  Job mapping to already exclude all 12 PG-only columns at step 1, -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-add-cdn-url-media-gallery
+status: rejected
+created_at: '2026-12-17T09:40:15.084367+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'
