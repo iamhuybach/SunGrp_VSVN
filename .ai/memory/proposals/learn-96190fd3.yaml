@@ -1,0 +1,10 @@
+id: learn-96190fd3
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261218-poi-changes-field-lock
+  (53x)'
+content: 'Shared unpartitioned override table fans out dirty-edge recomputes across
+  all 5 Gold nodes: any data-changing MERGE into slv_poi_change_fiel -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:35.161760+00:00'

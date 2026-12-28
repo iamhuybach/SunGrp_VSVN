@@ -1,0 +1,13 @@
+id: learn-12244691
+kind: project_memory
+title: '[P1][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (30x)'
+content: 'extract_text (lines 367-376) does not parse JSON-encoded object strings
+  like ''{"text":"...","label":"..."}'' stored in slv_enr_poi_info_multi -> Fixed
+  in brz_init: extract_text JSON-decodes JSON object strings and extracts text cleanly
+  without l'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T17:17:49.468689+00:00'
+consolidated_into: L06
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

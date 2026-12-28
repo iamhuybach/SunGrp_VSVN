@@ -1,0 +1,9 @@
+id: learn-9557c291
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261218-poi-changes-field-lock (93x)'
+content: An override on an unrelated field (e.g. display_order) of a LEGACY_INIT cover
+  pulls that row into the frame as an unlocked Case B row, where -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:36.224253+00:00'

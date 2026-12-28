@@ -1,0 +1,11 @@
+id: learn-a5d414d1
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (46x)'
+content: 'Lines 1937-1947: in DRY_RUN, only notebookutils.notebook.exit prevents the
+  staging DDL and MERGE from running. The copy notebook has an expl -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T17:17:45.990590+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

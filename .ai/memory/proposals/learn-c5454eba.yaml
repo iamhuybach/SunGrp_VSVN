@@ -1,0 +1,11 @@
+id: learn-c5454eba
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (91x)'
+content: 'Lines 1350 and 1686-1692: RUN deletes stale staging rows and clears staging
+  when the eligible set is empty. The runbook now documents this,  -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T17:17:52.695429+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

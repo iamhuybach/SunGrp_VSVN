@@ -1,0 +1,12 @@
+id: learn-441c55e0
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (39x)'
+content: 'Idempotent re-run and snapshot consistency hazard on PROD copy (lines 263-302):
+  (1) When p_mode=''RUN'' and would_insert_cnt == 0, lines 289-3 -> Fixed in brz_copy:
+  pinned trg_version_before, clean NOOP_ALREADY_SYNCED on would_insert_cnt=0, exact'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T09:27:19.788307+00:00'
+consolidated_into: L04
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

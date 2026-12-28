@@ -1,0 +1,9 @@
+id: learn-80fdaf8f
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261218-poi-changes-field-lock (53x)'
+content: Delete path is dormant and unverified against the producer. A delete event
+  synthesises a permanent deleted_at lock (lines 441-458) that only -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:35.792329+00:00'

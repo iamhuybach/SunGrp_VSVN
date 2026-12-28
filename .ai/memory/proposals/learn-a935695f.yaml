@@ -1,0 +1,10 @@
+id: learn-a935695f
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261221-poi-changes-ver2-cutover
+  (93x)'
+content: Post-apply verification checks tightened and JSON snapshot printed before
+  raising (resolved). -> Fixed post-apply verification checks and printed JSON snapshot
+  before raising.
+trigger: task_harvest_20261221-poi-changes-ver2-cutover
+status: pending
+created_at: '2026-12-21T09:24:25.378153+00:00'

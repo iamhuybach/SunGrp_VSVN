@@ -1,0 +1,9 @@
+id: learn-f44ab01b
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261218-poi-changes-field-lock (52x)'
+content: '`cast_override_value` (lines 1976-1989) repeats `OVERRIDE_ISO_INSTANT_RE`
+  for `TimestampType`, but for `DoubleType` delegates directly to `t -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:35.577150+00:00'

@@ -1,0 +1,11 @@
+id: learn-cd7e11cc
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (25x)'
+content: 'Lines 1059-1093: the time and cost parsers can still return wrong non-null
+  values. ''1,5 giờ'' gives 300, ''30 phút - 1 giờ'' gives 90, ''20 USD'' -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T09:27:25.705345+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

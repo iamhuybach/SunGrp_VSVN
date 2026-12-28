@@ -1,0 +1,9 @@
+id: learn-57a939ed
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261218-poi-changes-field-lock
+  (25x)'
+content: 'Redundant multi-scans when overrides are non-empty: overlaid from apply_field_overrides
+  (line 99) is unpersisted and evaluated twice in arbi -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-19T10:12:10.050717+00:00'

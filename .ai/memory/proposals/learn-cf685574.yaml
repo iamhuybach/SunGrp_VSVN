@@ -1,0 +1,11 @@
+id: learn-cf685574
+kind: project_memory
+title: '[P1][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (24x)'
+content: 'Lines 714-722 and 1264: poi_content is emitted as [{locale, content_type,
+  text}] whenever editorialSummary has text. spec.md:39 lists poi_co -> Aligned poi_content
+  to null per spec.md:39 and Q9 (56314/56314 PROD null), updated mapping row 20, a'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T09:27:24.748433+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

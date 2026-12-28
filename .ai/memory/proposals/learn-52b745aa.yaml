@@ -1,0 +1,10 @@
+id: learn-52b745aa
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (22x)'
+content: Runbook-code mismatch on rollback manifest export in lakehouse/nodes/bronze/brz_copy_init_3rd_to_poi_raw_event.py:268-287,321-337
+  and docs/c -> Enforce via Level 3 check/test
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T09:27:18.099603+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

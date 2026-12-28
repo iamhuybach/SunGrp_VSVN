@@ -1,0 +1,9 @@
+id: learn-ddc7fde1
+kind: project_memory
+title: '[P2][api_contract_or_pagination] Guard from 20261218-poi-changes-field-lock
+  (9x)'
+content: _map_val_ci extracts case-insensitive PK fallback values via F.element_at(F.map_values(F.map_filter(parsed_map,
+  ...)), 1) without sorting. I -> Enforce via Level 3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-19T10:12:08.517939+00:00'

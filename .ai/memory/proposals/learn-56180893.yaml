@@ -1,0 +1,12 @@
+id: learn-56180893
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (54x)'
+content: 'Missing STRING column-type enforcement in I1 schema drift checks (lines
+  1383-1387, 1712-1714): Unlike brz_copy (lines 228-233), brz_init che -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T17:17:49.267420+00:00'
+consolidated_into: L05
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

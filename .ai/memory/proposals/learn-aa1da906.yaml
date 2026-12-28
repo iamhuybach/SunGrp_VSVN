@@ -1,0 +1,10 @@
+id: learn-aa1da906
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (42x)'
+content: 'Non-total tie-breaker in w_dedup ROW_NUMBER() window (line 1391): Window.partitionBy(''source_id'').orderBy(F.to_timestamp(''crawled_at'').desc(
+  -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T09:27:21.280132+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

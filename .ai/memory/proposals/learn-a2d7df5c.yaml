@@ -1,0 +1,9 @@
+id: learn-a2d7df5c
+kind: project_memory
+title: '[P2][security_auth_or_config] Guard from 20261218-poi-changes-field-lock (4x)'
+content: 'Line 1: inside the new Wave_POI_CHANGES, NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV
+  reads workspaceId from @pipeline().parameters.workspace_id, where -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:34.550999+00:00'

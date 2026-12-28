@@ -1,0 +1,11 @@
+id: learn-ef7b302f
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (22x)'
+content: 'Lines 1603-1625: there is no check that the amenity dictionary query returned
+  rows. If the filter matches nothing, dictionary-driven facilit -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T09:27:23.574091+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

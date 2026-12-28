@@ -1,0 +1,11 @@
+id: learn-2fddba1e
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (36x)'
+content: 'Lines 203-207: the runbook renumbers the spec gates and weakens G3. Spec
+  G3 groups the distinct time_to_spend and cost texts, while the runb -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T17:17:53.659768+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

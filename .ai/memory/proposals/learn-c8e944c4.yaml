@@ -1,0 +1,10 @@
+id: learn-c8e944c4
+kind: skill
+title: Synthesize skill `fix-agent-kit-verify` (observed 2x)
+content: Recurring fix workflow for `agent_kit-verify`.
+trigger: recurring_pattern_2x
+status: rejected
+created_at: '2026-12-17T09:28:27.212922+00:00'
+skill_name: fix-agent-kit-verify
+staged_path: .ai/memory/staged_skills/fix-agent-kit-verify/SKILL.md
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

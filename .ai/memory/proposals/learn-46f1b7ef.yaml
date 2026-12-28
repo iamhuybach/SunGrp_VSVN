@@ -1,0 +1,10 @@
+id: learn-46f1b7ef
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261218-poi-changes-field-lock
+  (48x)'
+content: apply_fn executes CREATE TABLE IF NOT EXISTS (line 192) and verify_fn only
+  checks tableExists and after_count >= pre_row_count['count'] (lin -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-19T10:12:08.991526+00:00'

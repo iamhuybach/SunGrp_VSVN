@@ -1,0 +1,12 @@
+id: learn-b2b119e6
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (93x)'
+content: 'Unpersisted intermediate caches held simultaneously: brz_init persists 7
+  sequential DataFrames (sliced L1470, net_new L1490, with_excl L1612 -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T17:17:53.268229+00:00'
+consolidated_into: L07
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

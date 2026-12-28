@@ -1,0 +1,11 @@
+id: learn-1c71d626
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (89x)'
+content: Line 122 uses `str(pin_src_version or "").strip()`, which coerces integer
+  `0` to `""`. If an orchestrator passes `p_pin_src_version=0` as an -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T17:17:50.801246+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

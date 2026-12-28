@@ -1,0 +1,10 @@
+id: learn-fe76f99e
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261218-poi-changes-field-lock
+  (51x)'
+content: No lock-ownership check or lease refresh before merge_overrides (line 709),
+  merge_rejects (lines 830, 868), or ctrl_log_table_run append (li -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:33.587671+00:00'

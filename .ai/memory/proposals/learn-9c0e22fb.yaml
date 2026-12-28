@@ -1,0 +1,11 @@
+id: learn-9c0e22fb
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (86x)'
+content: 'Lines 390-395: in RUN, when nothing is left to insert and some rows are
+  already in PROD, a mismatch with p_expected_pairs_sha256 is ignored  -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T17:17:46.418410+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

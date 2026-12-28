@@ -1,0 +1,8 @@
+id: learn-a54ebf7e
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261218-poi-changes-field-lock (51x)'
+content: build_override_merge_sql (lines 320-327) uses unsafe `>` and `=` in `strictly_newer`
+  on `occurred_at_ts`, `occurred_at_ns_rem`, `ingest_time -> Enforce via Level 3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:35.373063+00:00'

@@ -1,0 +1,12 @@
+id: learn-f8ce121d
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (36x)'
+content: 'lines 1437-1443 vs 1473-1815: When p_mode=''RUN'' and p_ensure_ref_exclude=''true'',
+  DDL and MERGE into lh_vv_silver.dbo.ref_poi_exclude_type ex -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T09:27:17.989189+00:00'
+consolidated_into: L05
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

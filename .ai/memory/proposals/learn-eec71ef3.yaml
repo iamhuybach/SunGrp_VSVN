@@ -1,0 +1,11 @@
+id: learn-eec71ef3
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (92x)'
+content: 'Lines 296-302: the copy accepts any non-empty active exclude set without
+  generic types, while the spec requires a hard failure when it diffe -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T17:17:53.056098+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

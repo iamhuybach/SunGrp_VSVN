@@ -1,0 +1,12 @@
+id: learn-c75378c1
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (23x)'
+content: '`w_dedup` (line 1468) anticipates `normalized_payload IS NULL`, and `sliced`
+  (lines 1471-1482) does not filter out null/blank `normalized_pa -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T09:27:24.559917+00:00'
+consolidated_into: L06
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

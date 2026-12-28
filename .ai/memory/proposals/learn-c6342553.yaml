@@ -1,0 +1,11 @@
+id: learn-c6342553
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (56x)'
+content: 'Lines 364-423: in DRY_RUN, the only barrier before the manifest write and
+  PROD MERGE is notebookutils.notebook.exit raising. There is no mod -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T17:17:52.899044+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

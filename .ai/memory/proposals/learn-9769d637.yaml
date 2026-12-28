@@ -1,0 +1,11 @@
+id: learn-9769d637
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (22x)'
+content: lakehouse/nodes/bronze/brz_copy_init_3rd_to_poi_raw_event.py:311-314 (and
+  tests/test_brz_3rd_payload_migration_contract.py:317-325) — `is_ex -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: rejected
+created_at: '2026-12-17T09:27:23.216711+00:00'
+rejected_at: '2026-12-18T07:45:22.751710+00:00'

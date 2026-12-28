@@ -1,0 +1,10 @@
+id: learn-1860a0be
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261218-poi-changes-field-lock
+  (24x)'
+content: ADR-0010:20 only provides the orphan cleanup query for gld_srv_poi_media_gallery,
+  even though slv_gld_lib.py:1106-1108,2140 tags Case B rows -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-19T10:12:08.752078+00:00'

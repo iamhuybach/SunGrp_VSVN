@@ -1,0 +1,8 @@
+id: learn-343903e4
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261218-poi-changes-field-lock (45x)'
+content: Lines 402-403 silently coalesce top-level poiId/lang over changes.poi_id/changes.lang
+  without verifying equality when both are non-null. If  -> Enforce via Level 3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-19T10:12:09.727768+00:00'

@@ -1,0 +1,12 @@
+id: learn-c961552e
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (35x)'
+content: 'Redundant row-at-a-time Python UDF JSON parsing passes: domain_udf (L1727),
+  transform_udf (L1707), and val_udf (L1811) each serialize rows t -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T17:17:53.484839+00:00'
+consolidated_into: L07
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

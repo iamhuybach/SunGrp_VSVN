@@ -1,0 +1,9 @@
+id: learn-8393371b
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261218-poi-changes-field-lock (49x)'
+content: build_override_merge_sql strictly_newer (lines 320-327) uses non-null-safe
+  '>' and '=' on occurred_at_ts, occurred_at_ns_rem, ingest_timesta -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261218-poi-changes-field-lock
+status: pending
+created_at: '2026-12-20T18:08:33.781894+00:00'

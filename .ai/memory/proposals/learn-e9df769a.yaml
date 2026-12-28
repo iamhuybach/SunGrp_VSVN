@@ -1,0 +1,10 @@
+id: learn-e9df769a
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261221-poi-changes-ver2-cutover
+  (26x)'
+content: Standalone operator apply script runs outside MigrationRunner lock/history
+  table; keep FL_00 and 20261218_01 paused during apply. -> Documented in operator
+  runbook (pause FL_00 trigger during apply).
+trigger: task_harvest_20261221-poi-changes-ver2-cutover
+status: pending
+created_at: '2026-12-21T09:24:25.728283+00:00'

@@ -1,0 +1,11 @@
+id: learn-841fb70d
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (19x)'
+content: Incomplete I1 column-type check and false-green `DRY_RUN` in `brz_init_3rd_crawler_poi_stream.py:1382-1387,1637-1715`.
+  Unlike `brz_copy` (li -> Enforce via Level 3 check/test
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T09:27:18.324497+00:00'
+consolidated_into: L05
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'

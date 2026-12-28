@@ -1,0 +1,12 @@
+id: learn-7c51d4c1
+kind: project_memory
+title: '[P2][encoding_or_platform_env] Guard from 20261216-brz-3rd-payload-dev-to-prod-migration
+  (5x)'
+content: 'PySpark UDF TimestampType OS-timezone trap & non-UTC offset handling for
+  enrichedAt (lines 1062-1080, 1470, 1576-1600): translated_at is pac -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261216-brz-3rd-payload-dev-to-prod-migration
+status: consolidated_to_scoped_memory
+created_at: '2026-12-17T09:27:21.117010+00:00'
+consolidated_into: L06
+consolidated_at: '2026-12-18T07:45:22.751710+00:00'
