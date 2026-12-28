@@ -1,0 +1,11 @@
+id: learn-d45638f3
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (68x)'
+content: 'Lines 1160-1211 (_execute_merge_with_view): hard-codes target_ver = v_pre
+  + 1 (line 1179) and allows OPTIMIZE / AUTO COMPACT only AFTER targ -> Inspect all
+  Delta history commits with version > v_pre, allowing OPTIMIZE/AUTO COMPACT both
+  before a'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:33.507951+00:00'

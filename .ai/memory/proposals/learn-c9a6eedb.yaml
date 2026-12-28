@@ -1,0 +1,10 @@
+id: learn-c9a6eedb
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (53x)'
+content: Hardcoded dev workspace/catalog identifier `BRZ_INIT_3P_STAGING_FQ = "sgr_visitvn_dev.lh_vv_bronze.dbo.brz_init_3rd_crawler_poi_stream"`
+  (li -> Removed hardcoded sgr_visitvn_dev prefix from BRZ_INIT_3P_STAGING_FQ; now
+  workspace-relative lh_vv_b
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:22.642116+00:00'

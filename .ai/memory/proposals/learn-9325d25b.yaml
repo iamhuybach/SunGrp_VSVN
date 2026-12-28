@@ -1,0 +1,9 @@
+id: learn-9325d25b
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261223-update-destination-strapi-id
+  (20x)'
+content: 'Lines 45-68, 83, 304, 310-324: Executes up to 4 full-table scans on apps.srv_poi_info
+  (2 scans even on a 0-row idempotent rerun) while holdi -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:29.496752+00:00'

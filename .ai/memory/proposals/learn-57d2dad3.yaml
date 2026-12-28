@@ -1,0 +1,9 @@
+id: learn-57d2dad3
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261223-update-destination-strapi-id
+  (50x)'
+content: 'PySpark schema-inference crash on all-`None` nullable column in `slv_enr_poi_destination`:
+  `build_slv_dest_merge_sql` uses `<=>` (INV-08) to -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:04.773712+00:00'

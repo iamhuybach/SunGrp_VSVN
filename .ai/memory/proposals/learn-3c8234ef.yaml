@@ -1,0 +1,10 @@
+id: learn-3c8234ef
+kind: project_memory
+title: '[P0][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (80x)'
+content: 'Lines 664 & 1068: `"operationMetrics" in row` on a PySpark `Row` inherits
+  `tuple.__contains__`, which checks column VALUES rather than field -> Fixed _latest_history_entry
+  PySpark Row.__contains__ bug via _row_as_dict/asDict() and tuple-backed'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:08.898072+00:00'

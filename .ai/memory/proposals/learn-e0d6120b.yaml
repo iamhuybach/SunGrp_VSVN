@@ -1,0 +1,10 @@
+id: learn-e0d6120b
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261223-update-destination-strapi-id
+  (34x)'
+content: '`verify_fn` silently degrades to partial verification when called standalone
+  (lines 1254-1348): `pre_tables` and `applied_tables` come solel -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-23T10:39:25.189236+00:00'

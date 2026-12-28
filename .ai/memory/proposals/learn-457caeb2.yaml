@@ -1,0 +1,9 @@
+id: learn-457caeb2
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (87x)'
+content: 'Silent partial-failure / false-green risk on optional bronze staging (brz_init_3rd_crawler_poi_stream):
+  _evaluate_bronze_staging excludes ro -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:20.421744+00:00'

@@ -1,0 +1,10 @@
+id: learn-8e74bc8b
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (92x)'
+content: 'Lines 1178 and 1214-1309 (_execute_merge_with_view and _apply_*_step): outer
+  _with_delta_retry(_attempt) wraps evaluate_table, spark.sql(MER -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:25.398271+00:00'

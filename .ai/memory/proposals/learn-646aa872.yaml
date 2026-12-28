@@ -1,0 +1,9 @@
+id: learn-646aa872
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261223-update-destination-strapi-id
+  (79x)'
+content: 'TOCTOU race across `evaluate_table`, `MERGE INTO` (HEAD), and `_latest_history_entry`
+  (lines 1062-1069): `_latest_history_entry` reads `DESC -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:05.627241+00:00'

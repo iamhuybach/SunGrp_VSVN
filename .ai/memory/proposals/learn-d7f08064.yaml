@@ -1,0 +1,10 @@
+id: learn-d7f08064
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261223-update-destination-strapi-id
+  (97x)'
+content: In-memory run_state loses pre-migration baseline and gold hash proof across
+  process restarts. If execution crashes after committing some or  -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261223-update-destination-strapi-id
+status: pending
+created_at: '2026-12-24T02:59:00.665553+00:00'
