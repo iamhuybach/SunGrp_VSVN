@@ -1,0 +1,10 @@
+id: learn-542d1bcc
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (54x)'
+content: 'Incomplete non-API rollback / forward-recovery path: line 79 properly documents
+  API-only rollback (deploy old API image, do not DROP COLUMN, -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:32.630696+00:00'

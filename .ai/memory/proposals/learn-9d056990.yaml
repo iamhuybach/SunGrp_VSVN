@@ -1,0 +1,10 @@
+id: learn-9d056990
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261224-add-destination-portal-id-api
+  (51x)'
+content: 'Pre-existing (not introduced by this diff): merge_overrides() retrieves
+  metrics via DESCRIBE HISTORY ... LIMIT 10 picking the first MERGE wi -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:30.565145+00:00'

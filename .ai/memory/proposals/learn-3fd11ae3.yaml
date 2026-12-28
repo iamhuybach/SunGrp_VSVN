@@ -1,0 +1,10 @@
+id: learn-3fd11ae3
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (53x)'
+content: 'False-green rollout metrics and pre-override parity blind spot (paired with
+  sql/postgres/gld_srv_serve.pg.sql:76,78): (a) gld_srv_poi_info.p -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:31.589153+00:00'

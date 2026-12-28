@@ -1,0 +1,10 @@
+id: learn-644ded82
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (51x)'
+content: INV-8 (zero hash/updated_at churn on rebuilt rows where destination_portal_id
+  IS NULL) depends on Spark default spark.sql.jsonGenerator.igno -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:29.804459+00:00'

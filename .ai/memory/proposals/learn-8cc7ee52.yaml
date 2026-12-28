@@ -1,0 +1,10 @@
+id: learn-8cc7ee52
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261224-add-destination-portal-id-api
+  (48x)'
+content: 'Regression-test blind spots: (1) `test_partner_without_destination_branch`
+  reads legacy `NB_GLD_SRV_POI_INFO.ipynb` instead of `lakehouse/no -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:26.994892+00:00'

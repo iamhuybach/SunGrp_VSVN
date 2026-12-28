@@ -1,0 +1,10 @@
+id: learn-71b1e6ab
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261224-add-destination-portal-id-api
+  (47x)'
+content: INV-8 (first run rewrites row_hash and updated_at for every rebuilt row once,
+  even when destination_portal_id IS NULL; second run produces 0 -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:25.195792+00:00'

@@ -1,0 +1,10 @@
+id: learn-afc5d844
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261224-add-destination-portal-id-api
+  (52x)'
+content: 'Unpinned Spark configuration assumption (INV-8): zero row_hash/updated_at
+  churn on rebuilt rows with NULL destination_portal_id relies entir -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261224-add-destination-portal-id-api
+status: pending
+created_at: '2026-12-25T08:52:32.121727+00:00'
