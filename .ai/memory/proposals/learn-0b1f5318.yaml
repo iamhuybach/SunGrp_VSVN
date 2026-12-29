@@ -1,0 +1,10 @@
+id: learn-0b1f5318
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (98x)'
+content: All migration tests run against _FakeSpark using Python json.dumps SHA-256
+  and str.strip() rather than real Spark SQL sha2(to_json(named_str -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:14:54.909751+00:00'

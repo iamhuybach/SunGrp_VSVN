@@ -1,0 +1,10 @@
+id: learn-c12b3e8b
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (79x)'
+content: In build_classified_candidates_sql (lines 238-242, 254-258), slv_src_ok and
+  lmap_src_ok accept g.source_name IS NULL when g.load_origin <=>  -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-29T04:47:57.502297+00:00'
