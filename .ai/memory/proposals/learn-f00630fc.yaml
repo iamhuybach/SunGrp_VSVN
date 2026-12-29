@@ -1,0 +1,10 @@
+id: learn-f00630fc
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (77x)'
+content: 'Lines 339-355, 371-373: Two interactions with apply_field_overrides case_b
+  (cur target rows absent from out, e.g. ORPHAN_OWNER_KEPT LEGACY_I -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:15:17.355820+00:00'

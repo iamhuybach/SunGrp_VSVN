@@ -1,0 +1,10 @@
+id: learn-367b5988
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (103x)'
+content: 'Lines 204-539, 540-632: _FakeSpark reimplements hashing (_compute_row_hash
+  via Python json.dumps), classification, MERGE, and EXCEPT ALL in  -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:15:21.089788+00:00'

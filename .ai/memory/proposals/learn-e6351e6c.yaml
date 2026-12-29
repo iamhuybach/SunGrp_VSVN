@@ -1,0 +1,10 @@
+id: learn-e6351e6c
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (114x)'
+content: Cell lgpmain validates table_columns(INFO_FQ) types for load_origin, old_address,
+  price_level, price_min, and price_max, but lacks a preflig -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-29T04:47:53.801027+00:00'

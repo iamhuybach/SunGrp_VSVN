@@ -1,0 +1,10 @@
+id: learn-44cd0eb9
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (100x)'
+content: 'Missing negative/boundary tests for crash/retry and precedence rules: (a)
+  MAX_RETRIES=3 exhaustion re-raising, (b) retry converging to NOOP  -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:15:01.621573+00:00'

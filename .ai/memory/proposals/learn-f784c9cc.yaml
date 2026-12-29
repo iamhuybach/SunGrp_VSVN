@@ -1,0 +1,10 @@
+id: learn-f784c9cc
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (97x)'
+content: In apply_fn, fillable_df.persist() (line 757) is not materialized before
+  spark.sql(merge_sql) (line 761), and try...finally begins at line 7 -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:14:50.474909+00:00'

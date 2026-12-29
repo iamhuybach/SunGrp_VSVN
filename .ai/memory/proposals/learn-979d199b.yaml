@@ -1,0 +1,10 @@
+id: learn-979d199b
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (99x)'
+content: _verify_post_merge_history verifies len(merge_entries) == 1, foreign_entries
+  == [], numTargetRowsUpdated == expected_updated, inserted == 0, -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:14:58.172138+00:00'

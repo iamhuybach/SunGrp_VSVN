@@ -670,6 +670,19 @@ def test_booking_fields_and_source_id_across_layers():
     assert out_cols[out_cols.index("is_active") + 1:out_cols.index("is_active") + 4] == booking
     assert 'F.lit(None).cast("boolean").alias("is_bookable")' in node_src
     assert "booking_status_filled" in node_src
+    assert "source_id_filled" in node_src
+    assert "source_id_null" in node_src
+    assert 'override_source_id_ignored' in node_src
+    assert 'F.lower(F.trim(F.col("entity"))) == F.lit("srv_poi_info")' in node_src
+    assert 'F.lower(F.trim(F.col("field_name"))) == F.lit("source_id")' in node_src
+    assert 'source_id bị đổi sau override' in node_src
+    assert node_src.index('if ctx.metrics["source_id_null"] > 0:') < node_src.index('out = out.drop("_err"')
+    assert '("source_id_null", "source_id IS NULL OR trim(source_id) = \'\'")' in node_src
+    assert "google_source_id_null" in ent_src
+    assert "partner_source_id_null" in ent_src
+    assert 'slv_3p_poi.source_id kiểu' in ent_src
+    assert 'slv_pn_business_services.id kiểu' in ent_src
+    assert '("source_id_null", "coalesce(lower(trim(source_name)), \'\') IN (\'google\', \'partner\') "' in ent_src
 
     if SERVICE.is_dir():
         entities = entity_tables()

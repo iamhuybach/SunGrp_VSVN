@@ -1,0 +1,9 @@
+id: learn-036829f2
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (112x)'
+content: In cell lgpmain, the fail-closed preflight checks load_origin, business_category_code,
+  business_category_label, amenity, poi_name, old_addre -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-29T03:35:32.067958+00:00'

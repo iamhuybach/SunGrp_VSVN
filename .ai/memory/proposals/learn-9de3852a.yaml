@@ -1,0 +1,10 @@
+id: learn-9de3852a
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (106x)'
+content: _verify_post_merge_history fetches at most HISTORY_LIMIT = 200 entries (:112,
+  :682) and filters e['version'] > v_pre without asserting the w -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-29T04:47:36.344464+00:00'

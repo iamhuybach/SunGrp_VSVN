@@ -320,12 +320,25 @@ def build(ctx):
                     F.sum(F.when(~F.col("is_active"), 1).otherwise(0)).alias("is_active_false_kept"),
                     F.sum(F.when(F.col("booking_status").isNotNull(), 1).otherwise(0)).alias("booking_status_filled"),
                     F.sum(F.when(F.col("booking_method").isNotNull(), 1).otherwise(0)).alias("booking_method_filled"),
-                    F.sum(F.when(F.col("booking_url").isNotNull(), 1).otherwise(0)).alias("booking_url_filled")).first().asDict()
+                    F.sum(F.when(F.col("booking_url").isNotNull(), 1).otherwise(0)).alias("booking_url_filled"),
+                    F.sum(F.when(F.col("source_id").isNotNull() & (F.trim(F.col("source_id")) != ""), 1).otherwise(0)).alias("source_id_filled"),
+                    F.sum(F.when(F.col("source_id").isNull() | (F.trim(F.col("source_id")) == ""), 1).otherwise(0)).alias("source_id_null")).first().asDict()
     ctx.metrics.update({name: int(value or 0) for name, value in extra.items()})
+    if ctx.metrics["source_id_null"] > 0:
+        raise QualityGateError(f"gld_srv_poi_info: source_id NULL/rỗng {ctx.metrics['source_id_null']}")
     out = out.drop("_err", "_addr_group", "_old_group", "_priced").select(*OUT_COLS)
-    return apply_field_overrides(
+    overrides_df = ctx.input("overrides")
+    _require(overrides_df, ("entity", "field_name"), "slv_poi_change_field_override")
+    ov_source_id_mask = F.coalesce(
+        (F.lower(F.trim(F.col("entity"))) == F.lit("srv_poi_info"))
+        & (F.lower(F.trim(F.col("field_name"))) == F.lit("source_id")),
+        F.lit(False),
+    )
+    ignored_source_id_overrides = int(overrides_df.where(ov_source_id_mask).count())
+    ctx.warn("override_source_id_ignored", ignored_source_id_overrides)
+    res_df = apply_field_overrides(
         out,
-        ctx.input("overrides"),
+        overrides_df.where(~ov_source_id_mask),
         "srv_poi_info",
         ("poi_id",),
         OUT_COLS,
@@ -333,7 +346,17 @@ def build(ctx):
         allow_insert=False,
         deleted_at_col=OVERRIDE_DELETED_AT_COL,
         keep_owner_col=OVERRIDE_KEEP_OWNER_COL,
+    ).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(res_df)
+    mutated_source_id = (
+        res_df.select("poi_id", "source_id")
+        .join(out.select("poi_id", F.col("source_id").alias("_pre_source_id")), "poi_id", "inner")
+        .where(~F.col("source_id").eqNullSafe(F.col("_pre_source_id")))
+        .count()
     )
+    if mutated_source_id > 0:
+        raise QualityGateError(f"gld_srv_poi_info: source_id bị đổi sau override ({mutated_source_id})")
+    return res_df
 
 SPEC = NodeSpec(
     trg_tbl="gld_srv_poi_info",
@@ -346,6 +369,9 @@ SPEC = NodeSpec(
     pk=("poi_id",),
     build=build,
     required_inputs=("entity",),
+    block_checks=(
+        ("source_id_null", "source_id IS NULL OR trim(source_id) = ''"),
+    ),
     write_mode="MERGE",
     reads_self=True,
     deleted_at_col="_ov_deleted_at",

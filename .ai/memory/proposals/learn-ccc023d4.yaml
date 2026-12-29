@@ -1,0 +1,10 @@
+id: learn-ccc023d4
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (49x)'
+content: 'Lines 238-244, 290, 309, 325-327: build() validates slv_pn_business_services.id
+  dtype == ''string'', but partner source_id comes from the LEFT -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:15:13.728517+00:00'

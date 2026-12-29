@@ -850,3 +850,17 @@ def test_enr_poi_info_init_invariants_and_pipeline_ownership():
     assert 'if status == "SUCCESS":' in tail
     assert "for pl_name in LOCK_PLS:" in main
     assert "locked.append(pl_name)" in main
+
+
+def test_legacy_info_populates_and_guards_source_id():
+    """20261229-fix-gld-srv-poi-info-null-source-id: stage info populates source_id from mp and guards non-null."""
+    main = _legacy_main()
+    info = _between(main, 'stage = "info"', 'stage = "multi_lang"')
+    assert 'mp["poi_id"], mp["legacy_poi_id"], mp["source_name"], mp["source_id"]' in info
+    assert 'F.struct("source_name", "source_id", *CMP)' in info
+    assert '.select("poi_id", "source_name", "source_id", *CMP,' in info
+    assert '"source_id_null_n": info_src.where("source_id IS NULL OR trim(source_id) = \'\'").count()' in info
+    guard = 'if p_mode == "RUN" and summary["info"]["source_id_null_n"]:'
+    assert guard in info
+    assert info.index(guard) < info.index('info_out = to_target(info_src.drop("_inactive"), INFO_FQ, batch_ts)')
+
