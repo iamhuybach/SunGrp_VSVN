@@ -1,0 +1,9 @@
+id: learn-a3da73ab
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261228-refactor-amenity-business-category
+  (74x)'
+content: Preflight I-11 (also generated at scripts/portal_master_seed/gen_portal_master_seed.py:1372-1389)
+  checks bc.labels ?& ARRAY['vi', 'en', 'ko' -> Enforce via Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:17:36.681154+00:00'

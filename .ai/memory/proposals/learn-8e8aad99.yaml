@@ -1,0 +1,10 @@
+id: learn-8e8aad99
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261228-refactor-amenity-business-category
+  (119x)'
+content: Old entity notebook reading a dictionary already rewritten by the new node
+  silently falls back to sector-level category for every partner PO -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:47:59.310061+00:00'

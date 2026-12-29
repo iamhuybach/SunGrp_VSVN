@@ -431,7 +431,7 @@
           },
           "p_tables": {
             "type": "string",
-            "defaultValue": "amenity,amenity_map_source,policy"
+            "defaultValue": "amenity,amenity_map_source,policy,business_sector,business_category"
           },
           "workspace_id": {
             "type": "string"
@@ -825,6 +825,184 @@
                       },
                       "sink": {
                         "name": "policy_hash"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "is_active"
+                      },
+                      "sink": {
+                        "name": "is_active"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "created_at"
+                      },
+                      "sink": {
+                        "name": "created_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "updated_at"
+                      },
+                      "sink": {
+                        "name": "updated_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_loaded_at"
+                      },
+                      "sink": {
+                        "name": "_loaded_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_pipeline_run_id"
+                      },
+                      "sink": {
+                        "name": "_pipeline_run_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_watermark_from"
+                      },
+                      "sink": {
+                        "name": "_watermark_from"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "business_sector",
+                "cols": "id::text AS id,code,labels::text AS labels,is_active,created_at,updated_at",
+                "translator": {
+                  "type": "TabularTranslator",
+                  "mappings": [
+                    {
+                      "source": {
+                        "name": "id"
+                      },
+                      "sink": {
+                        "name": "id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "code"
+                      },
+                      "sink": {
+                        "name": "code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "labels"
+                      },
+                      "sink": {
+                        "name": "labels"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "is_active"
+                      },
+                      "sink": {
+                        "name": "is_active"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "created_at"
+                      },
+                      "sink": {
+                        "name": "created_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "updated_at"
+                      },
+                      "sink": {
+                        "name": "updated_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_loaded_at"
+                      },
+                      "sink": {
+                        "name": "_loaded_at"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_pipeline_run_id"
+                      },
+                      "sink": {
+                        "name": "_pipeline_run_id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "_watermark_from"
+                      },
+                      "sink": {
+                        "name": "_watermark_from"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "business_category",
+                "cols": "id::text AS id,business_sector_code,group_code,code,labels::text AS labels,is_active,created_at,updated_at",
+                "translator": {
+                  "type": "TabularTranslator",
+                  "mappings": [
+                    {
+                      "source": {
+                        "name": "id"
+                      },
+                      "sink": {
+                        "name": "id"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "business_sector_code"
+                      },
+                      "sink": {
+                        "name": "business_sector_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "group_code"
+                      },
+                      "sink": {
+                        "name": "group_code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "code"
+                      },
+                      "sink": {
+                        "name": "code"
+                      }
+                    },
+                    {
+                      "source": {
+                        "name": "labels"
+                      },
+                      "sink": {
+                        "name": "labels"
                       }
                     },
                     {

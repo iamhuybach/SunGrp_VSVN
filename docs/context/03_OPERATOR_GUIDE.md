@@ -412,7 +412,7 @@ Nhánh google lấy `slv_3p_poi` làm dòng gốc, rồi `unionByName` với nh�
 | `slv_3p_poi_address` | `left` join theo `poi_id`, chỉ nhánh google |
 | `slv_3p_poi_contact` | `left` join theo `poi_id`, chỉ nhánh google |
 | `slv_3p_poi_opening_hours` | `left` join theo `poi_id`, chỉ nhánh google |
-| `ref_dictionary_place_type` | `inner` join để tra cứu, rồi `left` join; nhánh partner `left` join sau `groupBy` |
+| `slv_ref_dictionary_amenities` | Từ điển hợp nhất (đọc từ `slv_pm_amenity`, `slv_pm_amenity_map_source`, `slv_pm_business_sector`, `slv_pm_business_category`); dòng `is_category = true` có `category_group_code`/`category_group`/`amenity_group` = `NULL`; nhánh partner duyệt section không thuộc policy theo `enum_group_code` |
 | `slv_pn_business_service_i18ns` | Dòng gốc nhánh partner, rồi `unionByName` |
 | `slv_pn_business_services` | `left` join theo `id` = `business_service_id`, chỉ nhánh partner |
 
@@ -421,7 +421,7 @@ Nhánh google lấy `slv_3p_poi` làm dòng gốc, rồi `unionByName` với nh�
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_address</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_contact</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_opening_hours</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td></tr>
-<tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>ref_dictionary_place_type</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td></tr>
+<tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_ref_dictionary_amenities</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_pn_business_service_i18ns</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_pn_business_services</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td></tr>
 </table>
@@ -434,12 +434,12 @@ Nhánh google lấy `slv_3p_poi` làm dòng gốc, rồi `unionByName` với nh�
 |---|---|
 | `slv_3p_poi_amenity` | Dòng gốc nhánh cờ, rồi `unionByName` với nhánh types |
 | `slv_poi_entity_non_enrich` | `inner` join theo `poi_id` cho nhánh cờ; nhánh types lấy từ entity rồi `unionByName` |
-| `ref_dictionary_amenities` | `inner` join điều kiện đã khớp |
+| `slv_ref_dictionary_amenities` | `inner` join trên các dòng `is_category = false` (`slv_pm_amenity` + `slv_pm_amenity_map_source`) |
 
 <table>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_3p_poi_amenity</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_amenity</code></td></tr>
 <tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_entity_non_enrich</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_amenity</code></td></tr>
-<tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>ref_dictionary_amenities</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_amenity</code></td></tr>
+<tr><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_ref_dictionary_amenities</code></td><td style="width:48px;border:none;text-align:center;vertical-align:middle">→</td><td style="width:340px;height:40px;border:1px solid #222;text-align:center;vertical-align:middle"><code>slv_poi_amenity</code></td></tr>
 </table>
 
 ### 2.11 `slv_poi_media_info`

@@ -1,0 +1,9 @@
+id: learn-d7fe6755
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261228-refactor-amenity-business-category
+  (50x)'
+content: _place_type_scan iterates all non-policy top-level JSON sections via sorted(doc.keys())
+  and takes the first non-None raw value before type c -> Enforce via Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:46:38.812353+00:00'

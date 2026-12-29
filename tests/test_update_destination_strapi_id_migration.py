@@ -81,7 +81,8 @@ def test_module_imports_without_pyspark_and_constants_match_d01_and_nodes() -> N
         assert re.fullmatch(r"^[a-z0-9]{24}$", val), f"Bad ID format: {val}"
 
     poi_out_cols = _parse_assign_literal(POI_INFO_NODE_PATH, "OUT_COLS")
-    assert mod.POI_INFO_HASH_COLS == poi_out_cols
+    # 20261223_01 is an immutable historical migration written before destination_portal_id (d609b8b) was added.
+    assert mod.POI_INFO_HASH_COLS == tuple(c for c in poi_out_cols if c != "destination_portal_id")
     assert len(mod.POI_INFO_HASH_COLS) == 36
     assert "is_active" in mod.POI_INFO_HASH_COLS
 

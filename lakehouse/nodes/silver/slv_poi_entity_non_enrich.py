@@ -91,37 +91,54 @@ def top_level_text(text, key):
     return (value, JSON_OK) if isinstance(value, str) else (None, JSON_NOT_STRING)
 
 CLASSIFICATION = "classification"
+POLICY_SECTIONS = frozenset({"policies", "destination_regulations", "terms_and_conditions"})
 
-def place_type_value(text, category_group_code, enum_group_code):
-    """Giá trị place type partner: <cg>.<eg>, không có thì <cg>.classification.<eg> (D-80, D-94).
-
-    Chuỗi giữ đúng chữ (D-84). Mảng lấy phần tử đầu (D-85).
-    Input : text — chuỗi JSON amentities hoặc None ; category_group_code, enum_group_code — đường dẫn của ngành
-    Output: (giá trị | None, OK | NO_VALUE | NULL_JSON | INVALID_JSON | NOT_STRING, độ dài mảng | 1 | 0)
-    Ví dụ : place_type_value('{"facilities": {"classification": {"main_category": ["Hotel"]}}}',
-                             "facilities", "main_category") -> ("Hotel", "OK", 1)
-    """
+def _place_type_scan(text, enum_group_code):
     if text is None:
-        return None, JSON_NULL, 0
+        return None, JSON_NULL, 0, False
     try:
         doc = json.loads(text)
     except (TypeError, ValueError, RecursionError):
-        return None, JSON_INVALID, 0
-    if not isinstance(doc, dict) or not category_group_code or not enum_group_code:
-        return None, JSON_NO_VALUE, 0
-    group = doc.get(category_group_code)
-    if not isinstance(group, dict):
-        return None, JSON_NO_VALUE, 0
-    value = group.get(enum_group_code)
-    nested = group.get(CLASSIFICATION)
-    if value is None and isinstance(nested, dict):
-        value = nested.get(enum_group_code)
-    if value is None:
-        return None, JSON_NO_VALUE, 0
-    if isinstance(value, list):
-        first = value[0] if value else None
-        return (first, JSON_OK, len(value)) if isinstance(first, str) else (None, JSON_NOT_STRING, len(value))
-    return (value, JSON_OK, 1) if isinstance(value, str) else (None, JSON_NOT_STRING, 0)
+        return None, JSON_INVALID, 0, False
+    if not isinstance(doc, dict) or not enum_group_code:
+        return None, JSON_NO_VALUE, 0, False
+    hits = []
+    for section_key in sorted(doc.keys()):
+        if section_key in POLICY_SECTIONS:
+            continue
+        group = doc.get(section_key)
+        if not isinstance(group, dict):
+            continue
+        value = group.get(enum_group_code)
+        nested = group.get(CLASSIFICATION)
+        if value is None and isinstance(nested, dict):
+            value = nested.get(enum_group_code)
+        if value is not None:
+            hits.append(value)
+    if not hits:
+        return None, JSON_NO_VALUE, 0, False
+    multi = len(hits) > 1
+    first_raw = hits[0]
+    if isinstance(first_raw, list):
+        first = first_raw[0] if first_raw else None
+        if isinstance(first, str):
+            return first, JSON_OK, len(first_raw), multi
+        return None, JSON_NOT_STRING, len(first_raw), multi
+    if isinstance(first_raw, str):
+        return first_raw, JSON_OK, 1, multi
+    return None, JSON_NOT_STRING, 0, multi
+
+def place_type_value(text, enum_group_code):
+    """Giá trị place type partner: tìm <section>.<eg> hoặc <section>.classification.<eg> qua các section không thuộc policy.
+
+    Chuỗi giữ đúng chữ (D-84). Mảng lấy phần tử đầu (D-85). Section duyệt theo thứ tự key tăng dần; giá trị khác None đầu tiên thắng.
+    Input : text — chuỗi JSON amentities hoặc None ; enum_group_code — nhóm place type của ngành
+    Output: (giá trị | None, OK | NO_VALUE | NULL_JSON | INVALID_JSON | NOT_STRING, độ dài mảng | 1 | 0)
+    Ví dụ : place_type_value('{"facilities": {"classification": {"main_category": ["Hotel"]}}}',
+                             "main_category") -> ("Hotel", "OK", 1)
+    """
+    value, status, n, _multi = _place_type_scan(text, enum_group_code)
+    return value, status, n
 
 # %% cell id=b1entitybuild
 GOOGLE = "google"
@@ -137,11 +154,11 @@ HOURS_COLS = ("opening_hours_text",)
 DETAIL_COLS = ("phone", "email", "holiday_exceptions")
 OUT_COLS = POI_COLS + CONTACT_COLS + ADDRESS_COLS + CATEGORY_COLS + ESTIMATE_COLS + HOURS_COLS + DETAIL_COLS
 DICT_COLS = ("source_name", "map_type", "enum_map_value", "enum_group_code", "enum_code", "lang", "is_category",
-             "business_sector_code", "business_sector", "category_group_code", "enum_label")
+             "business_sector_code", "business_sector", "enum_label")
 PARTNER_ADDRESS = {"house_number": "address_line1", "street": "street", "ward": "ward", "city": "city",
                    "full_address": "full_address"}
 website_url_of = F.udf(lambda text: top_level_text(text, "website_url"), "struct<value:string,status:string>")
-place_type_of = F.udf(place_type_value, "struct<value:string,status:string,n:int>")
+place_type_of = F.udf(_place_type_scan, "struct<value:string,status:string,n:int,multi:boolean>")
 
 def _live(df: DataFrame) -> DataFrame:
     return df.where(~F.coalesce(F.col("deleted"), F.lit(False)))
@@ -208,7 +225,7 @@ def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: Data
 def _partner_place(ctx: NodeContext, base: DataFrame, cat_en: DataFrame, sector_en: DataFrame) -> DataFrame:
     pn = cat_en.where((F.col("source_name") == PARTNER) & (F.col("map_type") == "enum"))
     paths = pn.select(F.col("business_sector_code").alias("business_sector"),
-                      "category_group_code", "enum_group_code").distinct()
+                      "enum_group_code").distinct()
     multi = paths.groupBy("business_sector").count().where("count > 1").count()
     if multi:
         raise QualityGateError(f"slv_ref_dictionary_amenities: {multi} ngành có > 1 đường dẫn place type partner")
@@ -219,13 +236,15 @@ def _partner_place(ctx: NodeContext, base: DataFrame, cat_en: DataFrame, sector_
     if pmap.groupBy("business_sector", "primary_type").count().where("count > 1").count():
         raise QualityGateError("slv_ref_dictionary_amenities: giá trị place type partner khớp > 1 mã")
     paths = F.broadcast(paths)
-    other = (base.select("id", F.col("business_sector").alias("_own"), "_am")
-             .crossJoin(paths).where(~F.col("business_sector").eqNullSafe(F.col("_own")))
-             .where(place_type_of(F.col("_am"), F.col("category_group_code"), F.col("enum_group_code")).getField("value").isNotNull())
+    all_groups = F.broadcast(paths.select(F.col("enum_group_code").alias("_fg")).distinct())
+    other = (base.select("id", "business_sector", "_am")
+             .join(paths.select("business_sector", F.col("enum_group_code").alias("_own_eg")), "business_sector", "left")
+             .crossJoin(all_groups).where(~F.col("_fg").eqNullSafe(F.col("_own_eg")))
+             .where(place_type_of(F.col("_am"), F.col("_fg")).getField("value").isNotNull())
              .select("id").distinct().count())
     ctx.metrics.update(partner_key_outside_sector=other, dict_partner_paths=paths.count())
     return (base.join(paths, "business_sector", "left")
-            .withColumn("_pt", place_type_of(F.col("_am"), F.col("category_group_code"), F.col("enum_group_code")))
+            .withColumn("_pt", place_type_of(F.col("_am"), F.col("enum_group_code")))
             .withColumn("primary_type", F.col("_pt.value"))
             .join(F.broadcast(pmap), ["business_sector", "primary_type"], "left")
             .join(sector_en, "business_sector", "left"))
@@ -251,6 +270,7 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
                   F.count(F.when(F.col("_pc").isNull() & F.col("business_sector").isNotNull(), 1)).alias("place_fallback"),
                   F.count(F.when(F.col("business_sector").isNull(), 1)).alias("sector_null"),
                   F.count(F.when(F.col("_pt.n") > 1, 1)).alias("vehicle_multi"),
+                  F.count(F.when(F.col("_pt.multi"), 1)).alias("place_multi_section"),
                   F.count("_hours").alias("with_hours"),
                   F.count("phone").alias("with_phone"), F.count("email").alias("with_email"),
                   F.count("_holiday").alias("with_holiday"),
@@ -266,12 +286,14 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
                        partner_primary=agg["primary"], partner_place_matched=agg["place_matched"],
                        partner_place_fallback=agg["place_fallback"], partner_sector_null=agg["sector_null"],
                        partner_vehicle_types_multi=agg["vehicle_multi"],
+                       partner_place_multi_section=agg["place_multi_section"],
                        partner_with_hours=agg["with_hours"],
                        partner_with_phone=agg["with_phone"], partner_with_email=agg["with_email"],
                        partner_with_holiday=agg["with_holiday"],
                        partner_place_status=status,
                        partner_website=web)
     ctx.warn("partner_without_service", without_service)
+    ctx.warn("partner_place_multi_section", agg["place_multi_section"])
     cols = {
         "poi_id": uuid_md5(F.col("id"), F.lit(PARTNER)),
         "source_name": F.lit(PARTNER),

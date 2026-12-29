@@ -2,7 +2,7 @@
 
 > Auto-generated from `catalog/pipelines/*.yaml` and `catalog/registry/**/*.yaml`. Do not hand-edit.
 
-- Pipelines: **4** (109 edges)
+- Pipelines: **4** (111 edges)
 - Source Watermarks: **5**
 - Extract Schema Registry Tables: **38**
 
@@ -52,7 +52,7 @@
 | `lh_vv_bronze.dbo.brz_enrichment_result` | `lh_vv_silver.dbo.slv_enr_poi_destination` | `DOC` | 1 | - |
 | `lh_vv_bronze.dbo.brz_poi_changes_events_ver2` | `lh_vv_silver.dbo.slv_poi_change_field_override` | `DOC` | 1 | `NB_EXTRACT_POI_CHANGES_BRZ_TO_SLV` |
 
-### `PL_VV_TRANS_SLV_TO_ENR_15M` (21/24 active)
+### `PL_VV_TRANS_SLV_TO_ENR_15M` (23/26 active)
 
 | Source | Target | Mode | Active | Notebook |
 |---|---|---|---:|---|
@@ -78,6 +78,8 @@
 | `lh_vv_silver.dbo.slv_pn_business_service_i18ns` | `lh_vv_silver.dbo.slv_poi_amenity` | `RECOMPUTE` | 1 | - |
 | `lh_vv_silver.dbo.slv_pm_amenity` | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `RECOMPUTE` | 1 | `NB_SLV_REF_DICTIONARY_AMENITIES` |
 | `lh_vv_silver.dbo.slv_pm_amenity_map_source` | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `RECOMPUTE` | 1 | `NB_SLV_REF_DICTIONARY_AMENITIES` |
+| `lh_vv_silver.dbo.slv_pm_business_sector` | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `RECOMPUTE` | 1 | `NB_SLV_REF_DICTIONARY_AMENITIES` |
+| `lh_vv_silver.dbo.slv_pm_business_category` | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `RECOMPUTE` | 1 | `NB_SLV_REF_DICTIONARY_AMENITIES` |
 | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `lh_vv_silver.dbo.slv_poi_entity_non_enrich` | `RECOMPUTE` | 1 | - |
 | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | `lh_vv_silver.dbo.slv_poi_amenity` | `RECOMPUTE` | 1 | - |
 

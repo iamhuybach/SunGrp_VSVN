@@ -279,11 +279,9 @@ def _assign(source: str, name: str):
 
 
 def _partner_json():
-    text = _nb("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb")
-    start = text.index("# BEGIN_PARTNER_JSON")
-    end = text.index("# END_PARTNER_JSON")
+    text = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entityjson")
     ns: dict = {}
-    exec(text[start:end], ns)  # noqa: S102
+    exec(text, ns)  # noqa: S102
     return ns["first_child_value"], ns
 
 
@@ -574,8 +572,9 @@ def test_entity_reads_slv_ref_dictionary_only():
     build = _nb_cell("NB_SLV_POI_ENTITY_NON_ENRICH.ipynb", "b1entitybuild")
     cols = _assign(build, "DICT_COLS")
     for name in ("source_name", "map_type", "enum_map_value", "enum_group_code", "enum_code", "lang",
-                 "is_category", "business_sector_code", "business_sector", "category_group_code", "enum_label"):
+                 "is_category", "business_sector_code", "business_sector", "enum_label"):
         assert name in cols
+    assert "category_group_code" not in cols
     dictionary = _func(build, "_dictionary")
     assert 'F.col("is_category") & (F.col("lang") == "en")' in dictionary
     assert "ConfigError" in dictionary
@@ -585,24 +584,30 @@ def test_entity_reads_slv_ref_dictionary_only():
 def test_place_type_value_cases():
     _first, ns = _partner_json()
     value = ns["place_type_value"]
+    scan = ns["_place_type_scan"]
     assert ns["CLASSIFICATION"] == "classification"
-    assert value('{"facilities": {"main_category": "Hotel"}}', "facilities", "main_category") == ("Hotel", "OK", 1)
+    assert value('{"facilities": {"main_category": "Hotel"}}', "main_category") == ("Hotel", "OK", 1)
     assert value('{"facilities": {"classification": {"main_category": ["Hotel", "Villa"]}}}',
-                 "facilities", "main_category") == ("Hotel", "OK", 2)
+                 "main_category") == ("Hotel", "OK", 2)
     # Đường dẫn trực tiếp thắng classification.
-    assert value('{"f": {"m": "A", "classification": {"m": "B"}}}', "f", "m") == ("A", "OK", 1)
-    assert value('{"f": {"m": " Hotel "}}', "f", "m") == (" Hotel ", "OK", 1)
-    assert value('{"f": {"m": []}}', "f", "m") == (None, "NOT_STRING", 0)
-    assert value('{"f": {"m": [1]}}', "f", "m") == (None, "NOT_STRING", 1)
-    assert value('{"f": {"m": 1}}', "f", "m") == (None, "NOT_STRING", 0)
-    assert value('{"f": {"m": null}}', "f", "m") == (None, "NO_VALUE", 0)
-    assert value('{"f": "x"}', "f", "m") == (None, "NO_VALUE", 0)
-    assert value('{"g": {"m": "A"}}', "f", "m") == (None, "NO_VALUE", 0)
-    assert value('{"f": {"m": "A"}}', None, "m") == (None, "NO_VALUE", 0)
-    assert value('{"f": {"m": "A"}}', "f", None) == (None, "NO_VALUE", 0)
-    assert value('["A"]', "f", "m") == (None, "NO_VALUE", 0)
-    assert value(None, "f", "m") == (None, "NULL_JSON", 0)
-    assert value("{", "f", "m") == (None, "INVALID_JSON", 0)
+    assert value('{"f": {"m": "A", "classification": {"m": "B"}}}', "m") == ("A", "OK", 1)
+    assert value('{"f": {"m": " Hotel "}}', "m") == (" Hotel ", "OK", 1)
+    assert value('{"f": {"m": []}}', "m") == (None, "NOT_STRING", 0)
+    assert value('{"f": {"m": [1]}}', "m") == (None, "NOT_STRING", 1)
+    assert value('{"f": {"m": 1}}', "m") == (None, "NOT_STRING", 0)
+    assert value('{"f": {"m": null}}', "m") == (None, "NO_VALUE", 0)
+    assert value('{"f": "x"}', "m") == (None, "NO_VALUE", 0)
+    assert value('{"f": {"m": "A"}}', None) == (None, "NO_VALUE", 0)
+    assert value('["A"]', "m") == (None, "NO_VALUE", 0)
+    assert value(None, "m") == (None, "NULL_JSON", 0)
+    assert value("{", "m") == (None, "INVALID_JSON", 0)
+    # I-07: policy sections bị bỏ qua; nhiều section duyệt theo thứ tự key tăng dần và bật multi=True.
+    assert value('{"policies": {"main_category": "Bad"}, "destination_regulations": {"main_category": "Bad2"}}',
+                 "main_category") == (None, "NO_VALUE", 0)
+    assert value('{"terms_and_conditions": {"main_category": "Bad"}, "facilities": {"main_category": "Hotel"}}',
+                 "main_category") == ("Hotel", "OK", 1)
+    assert scan('{"a_sec": {"m": "First"}, "b_sec": {"m": "Second"}}', "m") == ("First", "OK", 1, True)
+    assert scan('{"a_sec": {"m": 123}, "b_sec": {"m": "Second"}}', "m") == (None, "NOT_STRING", 0, True)
 
 
 def test_entity_sector_label_min_before_join():
@@ -641,11 +646,12 @@ def test_entity_fallback_rules():
     partner = _func(build, "_partner")
     assert 'F.coalesce(F.col("_pc.business_category_code"), F.col("business_sector"))' in partner
     assert 'F.coalesce(F.col("_pc.business_category"), F.col("_sector_label"), F.col("business_sector"))' in partner
-    for metric in ("partner_place_matched", "partner_place_fallback", "partner_sector_null"):
+    for metric in ("partner_place_matched", "partner_place_fallback", "partner_sector_null", "partner_place_multi_section"):
         assert metric in build
     place = _func(build, "_partner_place")
     assert place.count("QualityGateError") >= 2
-    assert '"category_group_code", "enum_group_code"' in place
+    assert '"enum_group_code"' in place
+    assert "category_group_code" not in place
     assert "category_code_without_label" in build
     assert '("place_type_fallback", "business_category_code <=> business_sector")' in build
     assert "partner_primary_type_unmatched" not in build

@@ -1,0 +1,10 @@
+id: learn-8b114aff
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (121x)'
+content: Same-session retry after MERGE committed preserves state keys; verify_fn
+  fails closed if PM_CATEGORY_FQ mutates concurrently between attempt -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:47:35.148280+00:00'

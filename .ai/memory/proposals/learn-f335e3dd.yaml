@@ -1,0 +1,10 @@
+id: learn-f335e3dd
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261228-refactor-amenity-business-category
+  (107x)'
+content: In _partner_place (lines 227-236; mirrored in NB_SLV_POI_ENTITY_NON_ENRICH.ipynb
+  cell b1entitybuild), an unpersisted base DataFrame is cross -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:18:13.729666+00:00'

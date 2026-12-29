@@ -1,0 +1,10 @@
+id: learn-95ab64f6
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261228-refactor-amenity-business-category
+  (49x)'
+content: Production code enforces (amenity_id, lang) in _latest_active_amenity_ids
+  and _verify_rollback; mock test doubles could assert column-name a -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:20:06.007674+00:00'

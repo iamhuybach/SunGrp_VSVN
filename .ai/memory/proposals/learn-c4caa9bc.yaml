@@ -1,0 +1,10 @@
+id: learn-c4caa9bc
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (108x)'
+content: rollback_fn (lines 698-702) deactivates the 2 new edges before it proves
+  VERSION AS OF v_pre is still readable. If the reverse MERGE fails ( -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:20:30.520355+00:00'

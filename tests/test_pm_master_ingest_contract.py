@@ -67,11 +67,14 @@ def _assign(source: str, name: str):
 
 def _portal_columns(table: str) -> list[str]:
     ddl = DDL.read_text(encoding="utf-8")
-    match = re.search(rf"CREATE TABLE {table} \((.*?)\n\);", ddl, re.S)
+    match = re.search(rf"CREATE TABLE (?:IF NOT EXISTS )?{table} \((.*?)\n\);", ddl, re.S)
     assert match, table
     columns = []
     for line in match.group(1).splitlines():
-        found = re.match(r"\s*([a-z_]+)\s+(text|boolean|timestamptz|integer)\b", line)
+        found = re.match(
+            r"\s*([a-z_]+)\s+(?:text|boolean|timestamptz|integer|uuid|jsonb|varchar\(\d+\))(?=\s|,|$)",
+            line,
+        )
         if found:
             columns.append(found.group(1))
     return columns
@@ -170,7 +173,11 @@ def test_pm_pipeline_shape():
     assert "translator" not in silver["sink"]
     assert [item["t"] for item in props["variables"]["v_tables_cfg"]["defaultValue"]] == [
         "amenity", "amenity_map_source", "policy",
+        "business_sector", "business_category",
     ]
+    assert props["parameters"]["p_tables"]["defaultValue"] == (
+        "amenity,amenity_map_source,policy,business_sector,business_category"
+    )
 
 
 def test_pm_guard_and_queries():
@@ -240,12 +247,19 @@ def test_pm_cols_match_portal_ddl():
         "amenity": _assign(cell, "AMENITY_COLS"),
         "amenity_map_source": _assign(cell, "MAP_COLS"),
         "policy": _assign(cell, "POLICY_COLS"),
+        "business_sector": _assign(cell, "SECTOR_COLS"),
+        "business_category": _assign(cell, "CATEGORY_COLS"),
     }
     by_name = {item["t"]: item for item in configs}
     for table, columns in fabric.items():
         portal = _portal_columns(table)
         assert [name for name, _dtype, _nullable in columns] == [*portal, *TECH]
-        assert by_name[table]["cols"] == ",".join(portal)
+        exprs = [part.strip() for part in by_name[table]["cols"].split(",")]
+        normalized = [
+            re.sub(r"^[a-z_]+::text\s+AS\s+([a-z_]+)$", r"\1", expr)
+            for expr in exprs
+        ]
+        assert normalized == portal
         mapped = [item["source"]["name"] for item in by_name[table]["translator"]["mappings"]]
         assert mapped == [item["sink"]["name"] for item in by_name[table]["translator"]["mappings"]]
         assert mapped == [*portal, *TECH]
@@ -283,8 +297,10 @@ def test_dict_node_contract():
     assert 'trg_tbl="slv_ref_dictionary_amenities"' in build
     assert '"amenity": "slv_pm_amenity"' in build
     assert '"map": "slv_pm_amenity_map_source"' in build
+    assert '"sector": "slv_pm_business_sector"' in build
+    assert '"category": "slv_pm_business_category"' in build
     assert 'pk=KEY' in build
-    assert 'required_inputs=("amenity", "map")' in build
+    assert 'required_inputs=("amenity", "map", "sector", "category")' in build
     assert "null_business_column" in build
     assert "category_gg_bool" in build
     assert "hash_exclude=()" in build
@@ -292,7 +308,7 @@ def test_dict_node_contract():
     assert "dau_ra_rong" in build
     selftest = _cell(nb, "dictselftest")
     ast.parse(selftest)
-    assert "full_gate" in selftest and "(1, 0)" in selftest
+    assert "full_gate" in selftest and "(1, 0, 1)" in selftest
     assert "QualityGateError" in selftest
     assert "notebookutils.notebook.exit" in selftest
     assert 'p_selftest' in selftest
@@ -326,17 +342,25 @@ def test_enr_gate_pm_reason():
     assert "pm AS (" in sql and "dict AS (" in sql
     assert "lh_vv_silver.dbo.slv_pm_amenity" in sql
     assert "lh_vv_silver.dbo.slv_pm_amenity_map_source" in sql
+    assert "lh_vv_silver.dbo.slv_pm_business_sector" in sql
+    assert "lh_vv_silver.dbo.slv_pm_business_category" in sql
     assert "slv_pm_policy" not in sql
     assert "CROSS JOIN pm CROSS JOIN dict" in sql
     # GATE-002: token riêng cho từng input, so với token đã thấy của đúng input đó.
     assert "pm_loaded_at" not in sql and "dict.seen," not in sql
     assert "(SELECT MAX(_loaded_at) FROM lh_vv_silver.dbo.slv_pm_amenity) AS amenity_at" in sql
     assert "(SELECT MAX(_loaded_at) FROM lh_vv_silver.dbo.slv_pm_amenity_map_source) AS map_at" in sql
+    assert "(SELECT MAX(_loaded_at) FROM lh_vv_silver.dbo.slv_pm_business_sector) AS sector_at" in sql
+    assert "(SELECT MAX(_loaded_at) FROM lh_vv_silver.dbo.slv_pm_business_category) AS category_at" in sql
     assert "JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at.amenity')) AS seen_amenity" in sql
     assert "JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at.map')) AS seen_map" in sql
+    assert "JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at.sector')) AS seen_sector" in sql
+    assert "JSON_VALUE(l.qg_json, '$.metrics.l1_max_loaded_at.category')) AS seen_category" in sql
     assert re.search(
         r"WHEN dict\.edge_on = 1\s+AND \(pm\.amenity_at > COALESCE\(dict\.seen_amenity, ''\)"
-        r"\s+OR pm\.map_at > COALESCE\(dict\.seen_map, ''\)\) THEN 'PM_MASTER_CHANGED'",
+        r"\s+OR pm\.map_at > COALESCE\(dict\.seen_map, ''\)"
+        r"\s+OR pm\.sector_at > COALESCE\(dict\.seen_sector, ''\)"
+        r"\s+OR pm\.category_at > COALESCE\(dict\.seen_category, ''\)\) THEN 'PM_MASTER_CHANGED'",
         sql,
     )
     assert "trg_tbl = 'slv_ref_dictionary_amenities' AND is_active = 1" in sql
@@ -357,6 +381,10 @@ def test_pm_edges_match_seed_shape():
          "RECOMPUTE", None, 1, 0),
         (4, "slv_ref_dictionary_amenities", "lh_vv_silver.dbo", "slv_poi_amenity",
          "RECOMPUTE", None, 1, 0),
+        (5, "slv_pm_business_sector", "lh_vv_silver.dbo", "slv_ref_dictionary_amenities",
+         "RECOMPUTE", "NB_SLV_REF_DICTIONARY_AMENITIES", 1, 1),
+        (6, "slv_pm_business_category", "lh_vv_silver.dbo", "slv_ref_dictionary_amenities",
+         "RECOMPUTE", "NB_SLV_REF_DICTIONARY_AMENITIES", 1, 1),
     )
     assert "WHEN NOT MATCHED THEN INSERT" in source
     assert "WHEN MATCHED" not in source
@@ -422,12 +450,13 @@ def test_enr_gate_interleaving_per_input_token():
 
 
 def test_dict_token_per_input_matches_gate():
-    """Metric từ điển ghi đúng hai khóa mà cổng ENR đọc, và đọc token trước khi đọc dữ liệu."""
+    """Metric từ điển ghi đúng bốn khóa mà cổng ENR đọc, và đọc token trước khi đọc dữ liệu."""
     build = _cell(_load(DICT), "dictbuild")
-    assert 'm["l1_max_loaded_at"] = {"amenity": _token(am_raw), "map": _token(mp_raw)}' in build
+    for key in ("amenity", "map", "sector", "category"):
+        assert f'"{key}": _token(' in build
     assert build.index('m["l1_max_loaded_at"]') < build.index("am = latest(am_raw")
     sql = _gate_sql(ENR, "Get_Flow_Gate_ENR")
-    for key in ("amenity", "map"):
+    for key in ("amenity", "map", "sector", "category"):
         assert f"$.metrics.l1_max_loaded_at.{key}'" in sql
 
 

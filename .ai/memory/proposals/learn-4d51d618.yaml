@@ -1,0 +1,9 @@
+id: learn-4d51d618
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (105x)'
+content: rollback_fn still takes no flow lock; it is called directly, outside MigrationRunner.
+  Only the runbook's ENR schedule pause prevents a concu -> Enforce via Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:19:37.464195+00:00'

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DDL_PATH = ROOT / "sql" / "portal" / "init" / "portal_master_ddl.pg.sql"
 SEED_PATH = ROOT / "sql" / "portal" / "init" / "portal_master_seed.pg.sql"
 PATCH_PATH = ROOT / "sql" / "portal" / "patch_pm_updated_at_trigger.pg.sql"
+RECONCILE_PATH = ROOT / "sql" / "portal" / "patch_reconcile_amenity_business_category.pg.sql"
 PIPELINE = (
     ROOT / "pipelines" / "PL_VV_TRANSFORM_PM_TO_SILVER_FL_00"
     / "PL_VV_TRANSFORM_PM_TO_SILVER_FL_00.json"
@@ -66,11 +67,19 @@ POLICY_COLS = (
     "policy_code", "policy", "enum", "sort_order", "policy_hash", "is_active", "created_at", "updated_at",
 )
 POLICY_NULLABLE = {"category_group", "group_policy", "policy", "enum", "sort_order"}
+SECTOR_COLS = ("id", "code", "labels", "is_active", "created_at", "updated_at")
+CATEGORY_COLS = (
+    "id", "business_sector_code", "group_code", "code", "labels", "is_active", "created_at", "updated_at",
+)
+AMENITY_GROUP_COLS = ("id", "code", "labels", "is_active", "created_at", "updated_at")
 CONSTRAINTS = (
     "amenity_pkey", "amenity_hash_key", "policy_pkey", "policy_hash_key",
     "amenity_map_source_pkey", "amenity_map_source_bk_key",
     "amenity_updated_at_idx", "amenity_map_source_updated_at_idx", "policy_updated_at_idx",
     "amenity_map_source_type_ck", "amenity_hash_formula_ck", "policy_hash_formula_ck",
+    "idx_business_sector_active_order", "idx_business_sector_updated_at",
+    "idx_business_category_active_order", "idx_business_category_group_code", "idx_business_category_updated_at",
+    "idx_amenity_group_active_order", "idx_amenity_group_updated_at",
 )
 
 
@@ -133,14 +142,16 @@ def _row_dict(cols: list[str], values: list[str]) -> dict:
 
 def _create_columns(sql: str) -> dict[str, list[tuple[str, bool]]]:
     found = {}
-    for match in re.finditer(r"CREATE TABLE (\w+) \((.*?)\n\);", sql, re.S):
+    for match in re.finditer(r"CREATE TABLE (?:IF NOT EXISTS )?(\w+) \((.*?)\n\);", sql, re.S):
         cols = []
         for col in re.finditer(
-            r"^    (\w+)\s+(text|boolean|timestamptz|integer)\b(.*)$",
+            r"^    (\w+)\s+(?:text|boolean|timestamptz|integer|uuid|jsonb|varchar\(\d+\))(.*)$",
             match.group(2),
             re.M,
         ):
-            cols.append((col.group(1), "NOT NULL" not in col.group(3)))
+            tail = col.group(2)
+            nullable = ("NOT NULL" not in tail) and ("PRIMARY KEY" not in tail)
+            cols.append((col.group(1), nullable))
         found[match.group(1)] = cols
     return found
 
@@ -150,15 +161,22 @@ def test_seed_file_matches_generator():
 
 
 def test_seed_counts():
-    assert len(_inserts("amenity")) == 1008
-    assert len(_inserts("amenity_map_source")) == 812
+    assert len(SEED.sectors) == 11
+    assert len(SEED.categories) == 142
+    assert len(SEED.amenity_groups) == 17
+    assert len(_inserts("amenity")) == 609
+    assert len(_inserts("amenity_map_source")) == 934
     assert len(_inserts("policy")) == 504
-    assert len(SEED.amenities) == 336
-    assert len(SEED.maps) == 812
+    assert len(SEED.amenities) == 203
+    assert len(SEED.new_partner_amenities) == 9
+    assert len(SEED.added_partner_maps) == 122
+    assert len(SEED.maps) == 934
     assert len(SEED.policies) == 168
     body = _strip_comments(SQL)
     assert "pm_seed: category map count" in body
     assert "pm_seed: amenity map count" in body
+    assert "IF n <> 448" in body
+    assert "IF n <> 486" in body
 
 
 def test_seed_ids_shared_across_lang():
@@ -184,7 +202,9 @@ def test_seed_ids_shared_across_lang():
 
 
 def test_seed_snake_examples():
-    codes = {(row.enum_group, row.enum_code) for row in SEED.amenities}
+    codes = {(row.enum_group, row.enum_code) for row in SEED.amenities} | {
+        (cat.group_code, cat.code) for cat in SEED.categories
+    }
     partner = {(row.enum_map_value, row.enum_group, row.enum_code) for row in SEED.maps if row.source == "partner"}
     for raw, group, code in SNAKE_EXAMPLES:
         assert (group, code) in codes
@@ -247,7 +267,10 @@ def test_seed_sql_single_transaction_and_checks():
     assert body.count("BEGIN;") == 1
     assert body.count("COMMIT;") == 1
     assert body.count("SET LOCAL search_path TO poi_mgmt;") == 1
-    assert "LOCK TABLE amenity, amenity_map_source, policy IN EXCLUSIVE MODE;" in body
+    assert (
+        "LOCK TABLE business_sector, business_category, amenity_group, amenity, amenity_map_source, policy"
+        " IN EXCLUSIVE MODE;"
+    ) in body
     assert not any(line.startswith("\\") for line in SQL.splitlines())
     assert "pm_seed: bảng đã có dữ liệu" in body
     for table, forbidden in (
@@ -279,14 +302,22 @@ def test_seed_quotes_escaped():
 def test_portal_ddl_contract():
     body = _strip_comments(DDL)
     columns = _create_columns(DDL)
-    assert list(columns) == ["amenity", "amenity_map_source", "policy"]
+    assert list(columns) == [
+        "amenity", "amenity_map_source", "policy",
+        "business_sector", "business_category", "amenity_group",
+    ]
     assert [name for name, _ in columns["amenity"]] == list(AMENITY_COLS)
     assert [name for name, _ in columns["amenity_map_source"]] == list(MAP_COLS)
     assert [name for name, _ in columns["policy"]] == list(POLICY_COLS)
-    assert sum(len(cols) for cols in columns.values()) == 41
+    assert [name for name, _ in columns["business_sector"]] == list(SECTOR_COLS)
+    assert [name for name, _ in columns["business_category"]] == list(CATEGORY_COLS)
+    assert [name for name, _ in columns["amenity_group"]] == list(AMENITY_GROUP_COLS)
+    assert sum(len(cols) for cols in columns.values()) == 61
     for table, cols in columns.items():
         for name, nullable in cols:
-            if table == "policy" and name in POLICY_NULLABLE:
+            if (table == "policy" and name in POLICY_NULLABLE) or (
+                table == "business_category" and name == "group_code"
+            ):
                 assert nullable
             else:
                 assert not nullable
@@ -315,7 +346,7 @@ def test_portal_schema_consistent():
 
 
 def test_portal_updated_at_patch_contract():
-    """GATE-003 / D-102: trigger BEFORE UPDATE gán updated_at = now() cho ba bảng, ở file patch riêng."""
+    """GATE-003 / D-102 / D-06: trigger BEFORE UPDATE gán updated_at = now() cho 6 bảng (fresh env)."""
     text = PATCH_PATH.read_text(encoding="utf-8")
     body = _strip_comments(text)
     assert body.count("BEGIN;") == 1 and body.count("COMMIT;") == 1
@@ -327,14 +358,45 @@ def test_portal_updated_at_patch_contract():
     assert "to_regprocedure('pm_set_updated_at()') IS NOT NULL" in body
     assert "NEW.updated_at := now();" in body
     assert "created_at" not in body
-    for table in ("amenity", "amenity_map_source", "policy"):
+    for table in (
+        "amenity", "amenity_map_source", "policy",
+        "business_sector", "business_category", "amenity_group",
+    ):
         assert re.search(
             rf"CREATE TRIGGER {table}_set_updated_at\s+BEFORE UPDATE ON {table}\s+"
             r"FOR EACH ROW EXECUTE FUNCTION pm_set_updated_at\(\);",
             body,
         ), table
-    assert body.count("CREATE TRIGGER ") == 3
+    assert body.count("CREATE TRIGGER ") == 6
     assert "INSERT" not in body.split("CREATE FUNCTION", 1)[1].split("DECLARE n int;", 1)[0]
-    assert "IF n <> 3 THEN" in body
-    # File init đã chạy trên portal DEV không đổi: vẫn không trigger.
+    assert "IF n <> 6 THEN" in body
     assert "pm_set_updated_at" not in _strip_comments(DDL)
+
+
+def test_portal_reconcile_patch_contract():
+    """I-10, I-11, I-12: reconcile SQL khớp generator diff, idempotent, không UPDATE/DROP."""
+    text = RECONCILE_PATH.read_text(encoding="utf-8")
+    assert text == gen.render_reconcile(SEED, "poi_mgmt")
+    body = _strip_comments(text)
+    assert body.count("BEGIN;") == 1 and body.count("COMMIT;") == 1
+    assert "SET LOCAL search_path TO poi_mgmt;" in body
+    assert "SET LOCAL lock_timeout = '10s';" in body
+    assert "SET LOCAL statement_timeout = '120s';" in body
+    assert not re.search(r"(?m)^\\", text)
+    for word in (r"\bDROP\b", r"\bALTER\b", r"\bTRUNCATE\b", r"\bGRANT\b"):
+        assert re.search(word, body) is None, word
+    # Chỉ có UPDATE trong BEFORE UPDATE ON (trigger), không có câu lệnh UPDATE bảng.
+    assert re.search(r"(?<!BEFORE\s)\bUPDATE\b", body) is None
+    deletes = re.findall(r"DELETE FROM\s+(\w+)", body)
+    assert deletes == ["amenity_group", "amenity"]
+    assert body.count("CREATE TRIGGER ") == 3
+    for row in SEED.new_partner_amenities:
+        aid = gen.value_id("amenity", row.key)
+        assert aid in body
+        for lang in gen.LANGS:
+            digest = gen.hash_text([row.sector, row.category_group, row.enum_group, row.enum_code, lang])
+            assert digest in body
+    for row in SEED.added_partner_maps:
+        mid = gen.value_id("amenity_map_source", row.key)
+        assert mid in body
+        assert gen.sql_text(row.enum_map_value) in body

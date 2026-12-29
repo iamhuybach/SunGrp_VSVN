@@ -1,0 +1,10 @@
+id: learn-dff5a59f
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261228-refactor-amenity-business-category
+  (30x)'
+content: All 6 Round 2 items (SC-001-R2-1..5, SC-002-R2-1) are verified fixed; minor
+  edge case remains on same-session apply_fn retry after state["me -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:19:05.516288+00:00'

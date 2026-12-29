@@ -1,0 +1,10 @@
+id: learn-5842b2f0
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (122x)'
+content: 'Rollback baseline is lost when a run dies between the MERGE commit and the
+  ledger write. A fresh-session rerun plans 0 rows, sets state v_pr -> Resolved: apply_fn
+  now writes durable IN_PROGRESS checkpoint (v_pre, v_cat, pre_total_rows, planned_'
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:47:42.161368+00:00'

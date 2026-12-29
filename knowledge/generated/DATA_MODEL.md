@@ -2,7 +2,7 @@
 
 > Auto-generated from `catalog/tables/**/*.yaml`. Do not hand-edit; run `python -X utf8 -m tools.vsvn gen-docs`.
 
-Total catalog tables: **32**
+Total catalog tables: **36**
 
 ## Layer: `ctrl` (8 tables)
 
@@ -17,15 +17,17 @@ Total catalog tables: **32**
 | `lh_vv_ctrl.dbo.ctrl_cdc_reject` | 25 | - | - |
 | `lh_vv_ctrl.dbo.ctrl_mng_migration_history` | 7 | - | - |
 
-## Layer: `bronze` (3 tables)
+## Layer: `bronze` (5 tables)
 
 | Table FQ | Columns | PostgreSQL Serving | Indexes |
 |---|---:|---|---|
 | `lh_vv_bronze.dbo.brz_pm_amenity` | 17 | - | - |
 | `lh_vv_bronze.dbo.brz_pm_amenity_map_source` | 12 | - | - |
 | `lh_vv_bronze.dbo.brz_pm_policy` | 21 | - | - |
+| `lh_vv_bronze.dbo.brz_pm_business_sector` | 9 | - | - |
+| `lh_vv_bronze.dbo.brz_pm_business_category` | 11 | - | - |
 
-## Layer: `silver` (12 tables)
+## Layer: `silver` (14 tables)
 
 | Table FQ | Columns | PostgreSQL Serving | Indexes |
 |---|---:|---|---|
@@ -41,6 +43,8 @@ Total catalog tables: **32**
 | `lh_vv_silver.dbo.slv_pm_policy` | 21 | - | - |
 | `lh_vv_silver.dbo.slv_ref_dictionary_amenities` | 19 | - | - |
 | `lh_vv_silver.dbo.ref_poi_exclude_type` | 6 | - | - |
+| `lh_vv_silver.dbo.slv_pm_business_sector` | 9 | - | - |
+| `lh_vv_silver.dbo.slv_pm_business_category` | 11 | - | - |
 
 ## Layer: `gold` (9 tables)
 

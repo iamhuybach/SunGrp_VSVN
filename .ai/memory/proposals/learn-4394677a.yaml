@@ -1,0 +1,11 @@
+id: learn-4394677a
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (125x)'
+content: 'The IN_PROGRESS checkpoint (lines 485-530) fixes the previous ARG-01 but
+  is never validated for staleness. It is written before the ALTERs,  -> Resolved:
+  added _checkpoint_matches_history() staleness check discarding IN_PROGRESS checkpoint
+  when'
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:48:17.178444+00:00'
