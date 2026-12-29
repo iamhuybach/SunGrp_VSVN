@@ -1,0 +1,9 @@
+id: learn-1b852d8b
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (102x)'
+content: In apply_fn(), fillable_df.persist() is lazy and no action (e.g. cnt = fillable_df.count()
+  verified against fillable) runs before spark.sql( -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:15:07.737151+00:00'

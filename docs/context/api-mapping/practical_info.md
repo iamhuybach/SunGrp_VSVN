@@ -42,6 +42,10 @@
 | 12 | data.ratings | object | có | apps.srv_poi_info.source_name; apps.srv_poi_info.rating_overall; apps.srv_poi_info.rating_count | Luôn là object. |
 | 13 | data.business_tags | object | có | apps.srv_poi_info.business_sector/business_category; apps.srv_poi_multi_lang.business_sector_label/business_category_label | Mã trả nguyên cột; bổ sung `business_sector_label`, `business_category_label` theo ngôn ngữ hiệu lực rồi `vi` (thiếu thì null). |
 | 14 | data.status | object | có | apps.srv_poi_info.operating_status; apps.srv_poi_info.is_verified; apps.srv_poi_info.is_recommended; apps.srv_poi_info.is_bookable | |
+| 14a | data.booking | object | có | apps.srv_poi_info.booking_status; apps.srv_poi_info.booking_method; apps.srv_poi_info.booking_url | Luôn là object `{booking_status, booking_method, booking_url}`. Nguồn partner passthrough từ `business_services`; nguồn google/khác là null. |
+| 14b | data.booking.booking_status | string | có | apps.srv_poi_info.booking_status | Trạng thái đặt chỗ partner; google/khác là null. |
+| 14c | data.booking.booking_method | string | có | apps.srv_poi_info.booking_method | Phương thức đặt chỗ partner; google/khác là null. |
+| 14d | data.booking.booking_url | string | có | apps.srv_poi_info.booking_url | URL đặt chỗ partner; google/khác là null. |
 | 15 | data.operating_hours | object | có | apps.srv_poi_info.operating_hours | `{value: [...]}` hoặc null khi cột null. |
 | 16 | data.holiday_exceptions | json | có | apps.srv_poi_info.holiday_exceptions | Đúng một giá trị JSON thì ghi nguyên text cột. JSON hỏng hoặc có token thừa thì null. Không đổi khóa bên trong. |
 | 17 | data.address | object | có | apps.srv_poi_info.full_address; apps.srv_poi_info.city; apps.srv_poi_info.district | |
@@ -117,6 +121,11 @@ Lấy từ Dev ngày 2026-11-11. `phone` và `email` có giá trị trên Dev v�
       "is_verified": null,
       "is_recommended": true,
       "is_bookable": null
+    },
+    "booking": {
+      "booking_status": null,
+      "booking_method": null,
+      "booking_url": null
     },
     "operating_hours": {
       "value": [

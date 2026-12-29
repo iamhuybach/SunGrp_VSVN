@@ -152,7 +152,8 @@ CATEGORY_COLS = ("business_sector", "business_category", "business_category_code
 ESTIMATE_COLS = ()
 HOURS_COLS = ("opening_hours_text",)
 DETAIL_COLS = ("phone", "email", "holiday_exceptions")
-OUT_COLS = POI_COLS + CONTACT_COLS + ADDRESS_COLS + CATEGORY_COLS + ESTIMATE_COLS + HOURS_COLS + DETAIL_COLS
+BOOKING_COLS = ("booking_status", "booking_method", "booking_url")
+OUT_COLS = POI_COLS + CONTACT_COLS + ADDRESS_COLS + CATEGORY_COLS + ESTIMATE_COLS + HOURS_COLS + DETAIL_COLS + BOOKING_COLS
 DICT_COLS = ("source_name", "map_type", "enum_map_value", "enum_group_code", "enum_code", "lang", "is_category",
              "business_sector_code", "business_sector", "enum_label")
 PARTNER_ADDRESS = {"house_number": "address_line1", "street": "street", "ward": "ward", "city": "city",
@@ -203,12 +204,14 @@ def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: Data
                   F.count(F.when(F.col("_p").isNull(), F.col("_m"))).alias("by_types"),
                   F.count("_a").alias("with_address"), F.count("website_url").alias("with_website"),
                   F.count("opening_hours_text").alias("with_hours"),
-                  F.count("phone").alias("with_phone")).first()
+                  F.count("phone").alias("with_phone"),
+                  F.sum(F.when(F.col("source_id").isNull() | (F.trim(F.col("source_id")) == ""), 1).otherwise(0)).alias("source_id_null")).first()
     unmatched = agg["rows"] - agg["by_primary"] - agg["by_types"]
     ctx.metrics.update(google_rows=agg["rows"], by_primary=agg["by_primary"], by_types=agg["by_types"],
                        unmatched=unmatched, google_fallback=unmatched,
                        google_with_address=agg["with_address"], google_with_website=agg["with_website"],
                        google_with_hours=agg["with_hours"], google_with_phone=agg["with_phone"],
+                       google_source_id_null=int(agg["source_id_null"] or 0),
                        dict_google_rows=g.count())
 
     def pick(c):
@@ -220,7 +223,8 @@ def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: Data
                       F.coalesce(pick("business_category"), F.col("_sector_label"), F.lit(OTHER)).alias("business_category"),
                       F.coalesce(pick("business_category_code"), F.col("business_sector")).alias("business_category_code"),
                       *HOURS_COLS, "phone", F.lit(None).cast("string").alias("email"),
-                      F.lit(None).cast("string").alias("holiday_exceptions"))
+                      F.lit(None).cast("string").alias("holiday_exceptions"),
+                      *[F.lit(None).cast("string").alias(c) for c in BOOKING_COLS])
 
 def _partner_place(ctx: NodeContext, base: DataFrame, cat_en: DataFrame, sector_en: DataFrame) -> DataFrame:
     pn = cat_en.where((F.col("source_name") == PARTNER) & (F.col("map_type") == "enum"))
@@ -255,7 +259,7 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
                   F.col("amentities").alias("_vi_am")))
     svc = (_live(ctx.input("svc"))
            .select("id", F.col("name").alias("_svc_name"), F.col("amentities").alias("_svc_am"), "phone", "email",
-                   "business_sector", "operation_status", "address", "website_urls", F.lit(True).alias("_svc")))
+                   "business_sector", "operation_status", "address", "website_urls", *BOOKING_COLS, F.lit(True).alias("_svc")))
     base = (vi.join(svc, "id", "left")
             .withColumn("name", F.coalesce("_vi_name", "_svc_name"))
             .withColumn("_am", F.coalesce("_vi_am", "_svc_am"))
@@ -274,6 +278,10 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
                   F.count("_hours").alias("with_hours"),
                   F.count("phone").alias("with_phone"), F.count("email").alias("with_email"),
                   F.count("_holiday").alias("with_holiday"),
+                  F.count("booking_status").alias("with_booking_status"),
+                  F.count("booking_method").alias("with_booking_method"),
+                  F.count("booking_url").alias("with_booking_url"),
+                  F.sum(F.when(F.col("id").isNull() | (F.trim(F.col("id")) == ""), 1).otherwise(0)).alias("source_id_null"),
                   F.count("_svc").alias("with_service")).first()
     status = {r["s"]: r["n"] for r in out.groupBy(F.col("_pt.status").alias("s")).count()
               .withColumnRenamed("count", "n").collect()}
@@ -290,6 +298,10 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
                        partner_with_hours=agg["with_hours"],
                        partner_with_phone=agg["with_phone"], partner_with_email=agg["with_email"],
                        partner_with_holiday=agg["with_holiday"],
+                       partner_with_booking_status=agg["with_booking_status"],
+                       partner_with_booking_method=agg["with_booking_method"],
+                       partner_with_booking_url=agg["with_booking_url"],
+                       partner_source_id_null=int(agg["source_id_null"] or 0),
                        partner_place_status=status,
                        partner_website=web)
     ctx.warn("partner_without_service", without_service)
@@ -308,6 +320,9 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
         "phone": F.col("phone"),
         "email": F.col("email"),
         "holiday_exceptions": F.col("_holiday"),
+        "booking_status": F.col("booking_status"),
+        "booking_method": F.col("booking_method"),
+        "booking_url": F.col("booking_url"),
         "business_sector": F.col("business_sector"),
         "business_category_code": F.coalesce(F.col("_pc.business_category_code"), F.col("business_sector")),
         "business_category": F.coalesce(F.col("_pc.business_category"), F.col("_sector_label"), F.col("business_sector")),
@@ -320,13 +335,27 @@ def build(ctx: NodeContext) -> DataFrame:
     missing = [c for c in POI_COLS if c not in src.columns]
     if missing:
         raise ConfigError(f"slv_poi_entity_non_enrich: slv_3p_poi thiếu cột {missing}")
+    if dict(src.dtypes).get("source_id") != "string":
+        raise ConfigError(f"slv_poi_entity_non_enrich: slv_3p_poi.source_id kiểu {dict(src.dtypes).get('source_id')}, cần string")
     if "website_url" not in ctx.input("contact").columns:
         raise ConfigError("slv_poi_entity_non_enrich: slv_3p_poi_contact thiếu cột website_url")
     if "phone" not in ctx.input("contact").columns:
         raise ConfigError("slv_poi_entity_non_enrich: slv_3p_poi_contact thiếu cột phone")
-    missing_svc = [c for c in ("phone", "email") if c not in ctx.input("svc").columns]
+    missing_svc = [c for c in ("phone", "email") + BOOKING_COLS if c not in ctx.input("svc").columns]
     if missing_svc:
         raise ConfigError(f"slv_poi_entity_non_enrich: slv_pn_business_services thiếu cột {missing_svc}")
+    svc_dtypes = dict(ctx.input("svc").dtypes)
+    if svc_dtypes.get("id") != "string":
+        raise ConfigError(f"slv_poi_entity_non_enrich: slv_pn_business_services.id kiểu {svc_dtypes.get('id')}, cần string")
+    i18n_dtypes = dict(ctx.input("i18n").dtypes)
+    if i18n_dtypes.get("business_service_id") != "string":
+        raise ConfigError(
+            f"slv_poi_entity_non_enrich: slv_pn_business_service_i18ns.business_service_id kiểu "
+            f"{i18n_dtypes.get('business_service_id')}, cần string"
+        )
+    bad_booking_types = {c: svc_dtypes[c] for c in BOOKING_COLS if svc_dtypes.get(c) != "string"}
+    if bad_booking_types:
+        raise ConfigError(f"slv_poi_entity_non_enrich: slv_pn_business_services kiểu {bad_booking_types}, cần string")
     if "website_urls" not in ctx.input("svc").columns:
         raise ConfigError("slv_poi_entity_non_enrich: slv_pn_business_services thiếu cột website_urls")
     if "periods_json" not in ctx.input("hours").columns:
@@ -358,7 +387,14 @@ SPEC = NodeSpec(
                   "AND opening_hours_text IS NOT NULL"),
                   ("phone_email_holiday_other_source", "coalesce(lower(trim(source_name)), '') NOT IN ('google', 'partner') "
                    "AND coalesce(phone, email, holiday_exceptions) IS NOT NULL"),
-                  ("category_code_without_label", "business_category_code IS NOT NULL AND business_category IS NULL"),),
+                  ("category_code_without_label", "business_category_code IS NOT NULL AND business_category IS NULL"),
+                  ("booking_other_source", "coalesce(lower(trim(source_name)), '') <> 'partner' "
+                   "AND coalesce(booking_status, booking_method, booking_url) IS NOT NULL"),
+                  ("booking_toast_sentinel", "booking_status = '__debezium_unavailable_value' "
+                   "OR booking_method = '__debezium_unavailable_value' "
+                   "OR booking_url = '__debezium_unavailable_value'"),
+                  ("source_id_null", "coalesce(lower(trim(source_name)), '') IN ('google', 'partner') "
+                   "AND (source_id IS NULL OR trim(source_id) = '')"),),
     unique_checks=(("partner_source_id_unique", ("source_id",), "source_name = 'partner'"),),
     warn_checks=(("types_json_unparsed",
                   "types_json IS NOT NULL AND from_json(types_json, 'array<string>') IS NULL"),

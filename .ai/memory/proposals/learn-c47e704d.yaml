@@ -1,0 +1,10 @@
+id: learn-c47e704d
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261228-add-booking-fields-poi-practical-info
+  (111x)'
+content: poi_changes overrides bypass source isolation, TOAST sentinel checks, and
+  can mutate Gold-only source_id without guardrails or audit metrics -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:08.495089+00:00'

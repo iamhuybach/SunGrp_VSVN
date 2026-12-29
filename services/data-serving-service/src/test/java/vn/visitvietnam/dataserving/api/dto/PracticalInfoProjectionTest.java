@@ -83,6 +83,28 @@ class PracticalInfoProjectionTest {
     }
 
     @Test
+    @DisplayName("booking chiếu đúng object con với 3 khóa giữ null")
+    void bookingProjectionEmitsNestedObjectWithNullFields() throws Exception {
+        PoiPracticalInfoResponse dto = new PoiPracticalInfoResponse(
+                "p", "p", "n", null, null, null, null, null, null, null, null,
+                new PoiPracticalInfoResponse.Booking("UNBOOKABLE", "REDIRECT", null),
+                null, null, null, null, null, null, null, null);
+        Map<String, Object> item = PracticalInfoProjection.select(
+                dto, EnumSet.of(PracticalInfoQuery.Field.BOOKING));
+        when(poiService.searchPracticalInfo(any())).thenReturn(new PoiService.PracticalInfoPage(List.of(item), 1));
+        mockMvc.perform(post("/api/v1/pois/practical_info")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .queryParam("required_fields", "booking")
+                        .content("{\"ids\":[\"p\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].booking.booking_status").value("UNBOOKABLE"))
+                .andExpect(jsonPath("$.data[0].booking.booking_method").value("REDIRECT"))
+                .andExpect(jsonPath("$.data[0].booking.booking_url").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data[0].id").doesNotExist());
+    }
+
+    @Test
     @DisplayName("FIELD_REGEX khớp đúng khóa enum")
     void fieldRegexMatchesEnumKeys() {
         assertThat(alternatives(PracticalInfoQuery.FIELD_REGEX))
@@ -104,7 +126,7 @@ class PracticalInfoProjectionTest {
 
     private static PoiPracticalInfoResponse sample(String holiday) {
         return new PoiPracticalInfoResponse(
-                "p", "p", "n", null, null, null, null, null, null, null, null, null,
+                "p", "p", "n", null, null, null, null, null, null, null, null, null, null,
                 holiday, null, null, null, null, null, null);
     }
 }

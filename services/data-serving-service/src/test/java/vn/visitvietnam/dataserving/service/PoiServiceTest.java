@@ -835,6 +835,59 @@ class PoiServiceTest {
     }
 
     @Test
+    @DisplayName("practical_info ánh xạ booking passthrough, giữ nguyên is_bookable, và projection booking không đọc multi_lang/gallery")
+    void shouldMapBookingFieldsVerbatimWithoutAffectingIsBookableOrExtraQueries() throws Exception {
+        SrvPoiInfo partner = SrvPoiInfo.builder()
+                .poiId("poi_partner")
+                .poiName("Partner Event")
+                .sourceName("partner")
+                .isBookable(null)
+                .bookingStatus("UNBOOKABLE")
+                .bookingMethod("REDIRECT")
+                .bookingUrl("https://example.com/booking")
+                .build();
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(infoSlice(partner));
+        when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of());
+        when(mediaGalleryRepository.findActiveCoversByPoiIdIn(any())).thenReturn(List.of());
+
+        PoiPracticalInfoResponse detail = poiService.getPracticalInfo("poi_partner", "vi");
+        assertThat(detail.status().isBookable()).isNull();
+        assertThat(detail.booking()).isEqualTo(new PoiPracticalInfoResponse.Booking(
+                "UNBOOKABLE", "REDIRECT", "https://example.com/booking"));
+
+        reset(multiLangRepository, mediaGalleryRepository);
+        PracticalInfoQuery bookingOnly = new PracticalInfoQuery(
+                List.of("poi_partner"),
+                EnumSet.of(PracticalInfoQuery.Field.BOOKING),
+                null, null, "vi", 0, 10, null, Sort.Direction.ASC);
+        Object projected = poiService.searchPracticalInfo(bookingOnly).items().getFirst();
+        com.fasterxml.jackson.databind.JsonNode projNode = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(projected);
+        assertThat(projNode.path("booking").path("booking_status").asText()).isEqualTo("UNBOOKABLE");
+        assertThat(projNode.path("booking").path("booking_method").asText()).isEqualTo("REDIRECT");
+        assertThat(projNode.path("booking").path("booking_url").asText()).isEqualTo("https://example.com/booking");
+        verifyNoInteractions(multiLangRepository, mediaGalleryRepository);
+
+        SrvPoiInfo google = SrvPoiInfo.builder()
+                .poiId("poi_google")
+                .poiName("Google POI")
+                .sourceName("google")
+                .build();
+        when(legacyIdMapRepository.findPracticalInfoPage(any(), any(), any(), any(), anyBoolean(), anyInt(), anyLong()))
+                .thenReturn(infoSlice(google));
+        when(multiLangRepository.findByPoiIdInAndLangIn(any(), any())).thenReturn(List.of());
+        when(mediaGalleryRepository.findActiveCoversByPoiIdIn(any())).thenReturn(List.of());
+
+        PoiPracticalInfoResponse googleDetail = poiService.getPracticalInfo("poi_google", "vi");
+        assertThat(googleDetail.booking()).isEqualTo(new PoiPracticalInfoResponse.Booking(null, null, null));
+        com.fasterxml.jackson.databind.JsonNode googleNode = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(googleDetail);
+        assertThat(googleNode.path("booking").isObject()).isTrue();
+        assertThat(googleNode.path("booking").get("booking_status").isNull()).isTrue();
+        assertThat(googleNode.path("booking").get("booking_method").isNull()).isTrue();
+        assertThat(googleNode.path("booking").get("booking_url").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("null/blank targetLang mặc định về en và legacyLang có hoa/subtag được chuẩn hóa")
     void shouldNormalizeNullTargetLangToEnAndLegacyLangSubtag() {
         SrvPoiInfo poi = SrvPoiInfo.builder().poiId("poi_01").poiName("A").build();

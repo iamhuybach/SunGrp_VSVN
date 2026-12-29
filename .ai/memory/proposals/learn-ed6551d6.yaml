@@ -1,0 +1,10 @@
+id: learn-ed6551d6
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (48x)'
+content: 'Lines 80, 161, 552: TIMESTAMP_TYPES includes ''timestamp_ntz'', diverging
+  from slv_gld_lib._hash_expr (lakehouse/vsvn_core/transform/slv_gld_l -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:15:10.722016+00:00'

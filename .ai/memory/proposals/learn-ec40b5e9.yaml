@@ -1,0 +1,10 @@
+id: learn-ec40b5e9
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261228-add-booking-fields-poi-practical-info
+  (107x)'
+content: source_id is in ENTITY_FIELD_TYPES["srv_poi_info"] (matching I-08), making
+  this Gold-only lineage key override-mutable via apply_field_overr -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:49:10.233870+00:00'

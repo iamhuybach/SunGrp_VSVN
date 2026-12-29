@@ -81,6 +81,15 @@ columns:
 - name: holiday_exceptions
   spark_type: STRING
   nullable: true
+- name: booking_status
+  spark_type: STRING
+  nullable: true
+- name: booking_method
+  spark_type: STRING
+  nullable: true
+- name: booking_url
+  spark_type: STRING
+  nullable: true
 - name: row_hash
   spark_type: STRING
   nullable: true

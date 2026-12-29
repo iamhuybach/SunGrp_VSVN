@@ -1,0 +1,10 @@
+id: learn-f093e21d
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-fix-gld-srv-poi-info-null-source-id
+  (101x)'
+content: In build(), overrides_df is scanned twice (ignored_source_id_overrides .count()
+  and inside apply_field_overrides), and res_df is not persist -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-fix-gld-srv-poi-info-null-source-id
+status: pending
+created_at: '2026-12-28T18:15:04.582612+00:00'

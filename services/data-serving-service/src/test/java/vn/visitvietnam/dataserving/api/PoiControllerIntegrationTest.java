@@ -421,7 +421,8 @@ class PoiControllerIntegrationTest {
                 null,
                 null,
                 new PoiPracticalInfoResponse.BusinessTags("attraction", "landmark", "Tham quan", "Di tích"),
-                null,
+                new PoiPracticalInfoResponse.Status("OPERATIONAL", null, true, null),
+                new PoiPracticalInfoResponse.Booking("UNBOOKABLE", "REDIRECT", "https://example.com/booking"),
                 null,
                 null,
                 null,
@@ -438,6 +439,10 @@ class PoiControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.business_tags.business_sector").value("attraction"))
                 .andExpect(jsonPath("$.data.business_tags.business_sector_label").value("Tham quan"))
                 .andExpect(jsonPath("$.data.business_tags.business_category_label").value("Di tích"))
+                .andExpect(jsonPath("$.data.status.is_bookable").value(nullValue()))
+                .andExpect(jsonPath("$.data.booking.booking_status").value("UNBOOKABLE"))
+                .andExpect(jsonPath("$.data.booking.booking_method").value("REDIRECT"))
+                .andExpect(jsonPath("$.data.booking.booking_url").value("https://example.com/booking"))
                 .andExpect(jsonPath("$.data.destinations.id").isArray())
                 .andExpect(jsonPath("$.data.destinations.portal_id").isArray())
                 .andExpect(jsonPath("$.data.destinations.portal_id[0]").value("portal_01"))
@@ -445,18 +450,25 @@ class PoiControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("POST practical_info trả destinations là mảng")
+    @DisplayName("POST practical_info trả destinations là mảng và booking là object con")
     void postPracticalInfoReturnsDestinationsAsArrays() throws Exception {
         PoiPracticalInfoResponse info = new PoiPracticalInfoResponse(
                 "poi_01", "poi_01", "A", null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null,
+                null, null,
+                new PoiPracticalInfoResponse.Booking("BOOKABLE", "REDIRECT", "https://example.com/book"),
+                null, null, null, null, null, null, null,
                 new CompactPoiResponse.Destinations(List.of("dest_01"), List.of("portal_01"), List.of("Ha Noi")));
         when(poiService.searchPracticalInfo(any())).thenReturn(new PoiService.PracticalInfoPage(
-                List.of(PracticalInfoProjection.select(info, EnumSet.of(PracticalInfoQuery.Field.DESTINATIONS))), 1));
+                List.of(PracticalInfoProjection.select(info, EnumSet.of(
+                        PracticalInfoQuery.Field.BOOKING, PracticalInfoQuery.Field.DESTINATIONS))), 1));
         mockMvc.perform(authorized(post("/api/v1/pois/practical_info")
                         .contentType("application/json")
+                        .queryParam("required_fields", "booking,destinations")
                         .content("{\"ids\":[\"poi_01\"]}")))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].booking.booking_status").value("BOOKABLE"))
+                .andExpect(jsonPath("$.data[0].booking.booking_method").value("REDIRECT"))
+                .andExpect(jsonPath("$.data[0].booking.booking_url").value("https://example.com/book"))
                 .andExpect(jsonPath("$.data[0].destinations.id").isArray())
                 .andExpect(jsonPath("$.data[0].destinations.id[0]").value("dest_01"))
                 .andExpect(jsonPath("$.data[0].destinations.portal_id").isArray())
@@ -566,8 +578,8 @@ class PoiControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("POST practical_info nhận đủ 19 required_fields")
-    void postPracticalInfoAcceptsAllNineteenRequiredFields() throws Exception {
+    @DisplayName("POST practical_info nhận đủ 20 required_fields")
+    void postPracticalInfoAcceptsAllTwentyRequiredFields() throws Exception {
         when(poiService.searchPracticalInfo(any())).thenReturn(new PoiService.PracticalInfoPage(List.of(), 0));
         var request = authorized(post("/api/v1/pois/practical_info").contentType("application/json").content("{\"ids\":[\"poi_01\"]}"));
         for (PracticalInfoQuery.Field field : PracticalInfoQuery.Field.values()) {

@@ -104,6 +104,15 @@ public class SrvPoiInfo {
     @Column(name = "is_active")
     private Boolean isActive;
 
+    @Column(name = "booking_status")
+    private String bookingStatus;
+
+    @Column(name = "booking_method")
+    private String bookingMethod;
+
+    @Column(name = "booking_url")
+    private String bookingUrl;
+
     @Column(name = "operating_hours")
     private String operatingHours;
 

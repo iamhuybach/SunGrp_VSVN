@@ -1,0 +1,10 @@
+id: learn-50925c2c
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261228-add-booking-fields-poi-practical-info
+  (77x)'
+content: 'Carried over, accepted by D-05: source_id is whitelisted as an override
+  field (line 77), so any poi_changes event carrying source_id permane -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261228-add-booking-fields-poi-practical-info
+status: pending
+created_at: '2026-12-28T08:51:39.749014+00:00'

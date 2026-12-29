@@ -18,7 +18,7 @@ public record PracticalInfoQuery(
         Sort.Direction direction
 ) {
     public static final String FIELD_REGEX = "^(id|poi_id|name|description|time_to_spend|cost|best_time|cover|ratings"
-            + "|business_tags|status|operating_hours|holiday_exceptions|address|geo_location|phone|email"
+            + "|business_tags|status|booking|operating_hours|holiday_exceptions|address|geo_location|phone|email"
             + "|website_url|destinations)$";
     public static final String SORT_REGEX = "^(id|name|ratings_avg_score|ratings_count)?$";
 
@@ -34,6 +34,7 @@ public record PracticalInfoQuery(
         RATINGS("ratings"),
         BUSINESS_TAGS("business_tags"),
         STATUS("status"),
+        BOOKING("booking"),
         OPERATING_HOURS("operating_hours"),
         HOLIDAY_EXCEPTIONS("holiday_exceptions"),
         ADDRESS("address"),
