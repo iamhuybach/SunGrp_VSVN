@@ -1,0 +1,10 @@
+id: learn-73ba76d0
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-standardize-gold-init-environment
+  (118x)'
+content: 'cell:lgpmain leaks 3 persisted MEMORY_AND_DISK DataFrames in CACHED until
+  the outer finally block: (1) enriched.hit is persisted via keep(hi -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:56:44.937120+00:00'

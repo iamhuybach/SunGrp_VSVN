@@ -1,0 +1,10 @@
+id: learn-0241b74a
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-standardize-gold-init-environment
+  (123x)'
+content: 'BaseException interrupts release locks marked SUCCESS: status initializes
+  to "SUCCESS" and only `except Exception:` sets status="FAILED". If -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T17:59:50.990975+00:00'

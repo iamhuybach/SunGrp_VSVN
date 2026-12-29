@@ -1,0 +1,10 @@
+id: learn-4babe660
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-standardize-gold-init-environment
+  (113x)'
+content: 'Partial-commit validation order across the 7 targets: only map (bad_key_n,
+  stored_bad), media_preflight (blob_conflict_n, poi_id_repointed_n -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:54:35.956850+00:00'

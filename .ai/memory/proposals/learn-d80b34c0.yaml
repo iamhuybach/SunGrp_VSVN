@@ -1,0 +1,10 @@
+id: learn-d80b34c0
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261229-standardize-gold-init-environment
+  (53x)'
+content: The enr_col_mismatch check (L1645-1648, enforced at L1731) is a pure schema
+  check but still runs after six serving commits. If the physical  -> Added static
+  ENR_EXPECTED_BIZ_COLS preflight schema guard before DICT read and lock acquisition.
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T18:00:51.678728+00:00'

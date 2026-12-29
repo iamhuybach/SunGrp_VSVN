@@ -1,0 +1,10 @@
+id: learn-0891b4f4
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-standardize-gold-init-environment
+  (84x)'
+content: Recovery instruction directs operators to run `RUN NB_SETUP_LEGACY_GOLD_POI,
+  APPLY actkeeppy, rồi mới chạy node`, while historical cell `act -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:56:30.423955+00:00'

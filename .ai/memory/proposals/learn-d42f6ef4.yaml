@@ -1,0 +1,10 @@
+id: learn-d42f6ef4
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261229-standardize-gold-init-environment
+  (36x)'
+content: 'Partial-commit / no automated rollback: write_insert_only(MAP_FQ, ...) commits
+  (and with p_prune_missing=true hard-deletes map rows) before  -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T17:59:59.307677+00:00'

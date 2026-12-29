@@ -1,0 +1,10 @@
+id: learn-e6fbe288
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-standardize-gold-init-environment
+  (111x)'
+content: 'Post-commit lazy self-read hazard on info_src in cell lgpmain: info_src
+  is persisted at line 1029 BEFORE joining prev = spark.table(INFO_FQ) -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:55:52.514858+00:00'
