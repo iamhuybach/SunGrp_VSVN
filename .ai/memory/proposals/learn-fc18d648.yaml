@@ -1,0 +1,9 @@
+id: learn-fc18d648
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (120x)'
+content: Unpersisted self-joins and repeated metric scans (also mirrored in notebooks/NB_SLV_REF_DICTIONARY_AMENITIES.ipynb
+  dictbuild cell). In quara -> Enforce via Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:47:14.946935+00:00'

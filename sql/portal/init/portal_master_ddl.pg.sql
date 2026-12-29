@@ -1,9 +1,10 @@
--- DDL portal master: amenity, amenity_map_source, policy. Chủ sở hữu team Data (D-98). Task 20261208-amenity-policy-master-ingest.
--- Init PostgreSQL của Web Portal khi lên môi trường mới. Thư mục sql/portal/init. Chạy file này trước portal_master_seed.pg.sql. Không phải database serving.
--- Nguồn cột: amenity_design.md §3, §4; policy_design.md §3; model-design.md ## Columns.
--- D-99 schema poi_mgmt. D-100 seed ghi hash, có CHECK. D-101 seed ghi updated_at; không trigger. Xem decision.md của task.
--- Chạy cả file trong một script (role team Data, schema poi_mgmt đã có). Không có lệnh psql bắt đầu bằng \.
--- Chạy lại: preflight raise, rollback, không đổi gì. File không GRANT, không DROP, không tạo schema.
+-- DDL portal master (6 bảng): amenity, amenity_map_source, policy, business_sector, business_category, amenity_group.
+-- Quyền sở hữu (D-06): team Portal sở hữu toàn bộ DDL & seed Portal (Flyway V202612152155 tạo 3 bảng mới).
+-- Repo Data giữ file này làm hợp đồng tham chiếu đầy đủ & chạy được trên môi trường mới (chịu được cả 2 thứ tự chạy với Flyway).
+-- Thứ tự môi trường mới: portal_master_ddl.pg.sql -> patch_pm_updated_at_trigger.pg.sql -> portal_master_seed.pg.sql.
+-- Môi trường đã init (DEV): KHÔNG chạy lại file này; chạy sql/portal/patch_reconcile_amenity_business_category.pg.sql qua psql (pgadmin).
+-- Chạy cả file trong một script (schema poi_mgmt đã có). Không có lệnh psql bắt đầu bằng \.
+-- Không GRANT, không DROP, không ALTER, không tạo schema.
 BEGIN;
 SET LOCAL search_path TO poi_mgmt;
 
@@ -93,13 +94,67 @@ CREATE TABLE policy (
 );
 CREATE INDEX policy_updated_at_idx ON policy (updated_at);
 
+CREATE TABLE IF NOT EXISTS business_sector (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    code       varchar(64) NOT NULL UNIQUE,
+    labels     jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    is_active  boolean     NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_sector_active_order
+    ON business_sector (is_active, code);
+
+CREATE INDEX IF NOT EXISTS idx_business_sector_updated_at
+    ON business_sector (updated_at);
+
+CREATE TABLE IF NOT EXISTS business_category (
+    id                   uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_sector_code varchar(64)  NOT NULL REFERENCES business_sector (code),
+    group_code           varchar(64),
+    code                 varchar(128) NOT NULL,
+    labels               jsonb        NOT NULL DEFAULT '{}'::jsonb,
+    is_active            boolean      NOT NULL DEFAULT true,
+    created_at           timestamptz  NOT NULL DEFAULT now(),
+    updated_at           timestamptz  NOT NULL DEFAULT now(),
+    UNIQUE (business_sector_code, code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_category_active_order
+    ON business_category (business_sector_code, is_active, code);
+
+CREATE INDEX IF NOT EXISTS idx_business_category_group_code
+    ON business_category (group_code);
+
+CREATE INDEX IF NOT EXISTS idx_business_category_updated_at
+    ON business_category (updated_at);
+
+CREATE TABLE IF NOT EXISTS amenity_group (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    code       varchar(64) NOT NULL UNIQUE,
+    labels     jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    is_active  boolean     NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_amenity_group_active_order
+    ON amenity_group (is_active, code);
+
+CREATE INDEX IF NOT EXISTS idx_amenity_group_updated_at
+    ON amenity_group (updated_at);
+
 DO $$
 DECLARE n int;
 BEGIN
     SELECT count(*) INTO n FROM information_schema.columns
      WHERE table_schema = current_schema()
-       AND table_name IN ('amenity', 'amenity_map_source', 'policy');
-    IF n <> 41 THEN RAISE EXCEPTION 'pm_ddl: cần 41 cột, có %', n; END IF;
+       AND table_name IN (
+           'amenity', 'amenity_map_source', 'policy',
+           'business_sector', 'business_category', 'amenity_group'
+       );
+    IF n <> 61 THEN RAISE EXCEPTION 'pm_ddl: cần 61 cột, có %', n; END IF;
     SELECT count(*) INTO n FROM information_schema.columns
      WHERE table_schema = current_schema()
        AND column_name IN ('amenity_hash', 'policy_hash') AND is_generated = 'ALWAYS';
@@ -110,7 +165,10 @@ BEGIN
     IF n <> 2 THEN RAISE EXCEPTION 'pm_ddl: CHECK công thức hash cần 2, có %', n; END IF;
     SELECT count(*) INTO n FROM information_schema.triggers
      WHERE trigger_schema = current_schema()
-       AND event_object_table IN ('amenity', 'amenity_map_source', 'policy');
+       AND event_object_table IN (
+           'amenity', 'amenity_map_source', 'policy',
+           'business_sector', 'business_category', 'amenity_group'
+       );
     IF n <> 0 THEN RAISE EXCEPTION 'pm_ddl: không tạo trigger, có %', n; END IF;
 END $$;
 

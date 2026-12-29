@@ -1,0 +1,10 @@
+id: learn-aaa234dc
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261228-refactor-amenity-business-category
+  (35x)'
+content: _load_latest_ledger_record orders by applied_at DESC LIMIT 1; MigrationRunner
+  never writes a FAILED row after IN_PROGRESS, so crash-reruns a -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:48:02.536441+00:00'

@@ -1,0 +1,11 @@
+id: learn-f42ec973
+kind: project_memory
+title: '[P1][api_contract_or_pagination] Guard from 20261228-refactor-amenity-business-category
+  (11x)'
+content: Missing business_sector (code, lang) uniqueness gate and full_gate omission
+  cause silent sector-wide category wipeout. latest(sec_raw, ('id' -> Added dup_sec
+  QualityGateError gate on (business_sector_code, lang) before joining sec_langs with
+  ca
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:46:22.977310+00:00'

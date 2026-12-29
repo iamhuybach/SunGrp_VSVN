@@ -41,13 +41,13 @@ JSON_EQ_RE = re.compile(r"json_type = '([A-Za-z0-9_]+)'")
 JSON_IN_RE = re.compile(r"json_type in \('([A-Za-z0-9_]+(?:', '[A-Za-z0-9_]+)*)'\)")
 
 AMENITY_VALUES = {
-    "accommodation": (59, 14, 45),
-    "attraction": (51, 24, 27),
+    "accommodation": (60, 14, 46),
+    "attraction": (52, 24, 28),
     "event": (14, 5, 9),
-    "f_n_b": (63, 36, 27),
+    "f_n_b": (69, 36, 33),
     "public_poi": (18, 18, 0),
     "shopping_n_retail": (39, 16, 23),
-    "spa_n_wellness": (29, 13, 16),
+    "spa_n_wellness": (30, 13, 17),
     "tour_n_activities": (18, 0, 18),
     "transport_on_demand": (11, 5, 6),
     "transport_route_base": (21, 6, 15),
@@ -170,6 +170,145 @@ NEW_LABELS = {
     "attraction-live_music": ("Nhạc sống", "Live music", "라이브 음악"),
 }
 
+# 9 structured Partner amenities discovered on DEV (D-03, p02_d03_authoritative_add_list.json).
+NEW_PARTNER_AMENITIES: tuple[tuple[str, str, str, str, tuple[str, str, str], str], ...] = (
+    (
+        "accommodation",
+        "facilities",
+        "accessibility",
+        "accommodation-wheelchair_accessible_entrance",
+        ("Lối vào cho xe lăn", "Wheelchair Accessible Entrance", "휠체어 이용 가능 입구"),
+        "Wheelchair Accessible Entrance",
+    ),
+    (
+        "attraction",
+        "facilities",
+        "facilities_and_services",
+        "attraction-good_for_children",
+        ("Phù hợp với trẻ em", "Good for Children", "어린이에게 적합"),
+        "Good for Children",
+    ),
+    (
+        "f_n_b",
+        "facilities",
+        "space_and_services",
+        "f_n_b-good_for_groups",
+        ("Phù hợp cho nhóm", "Good for Groups", "단체에 적합"),
+        "Good for Groups",
+    ),
+    (
+        "f_n_b",
+        "facilities",
+        "space_and_services",
+        "f_n_b-breakfast_available",
+        ("Có phục vụ bữa sáng", "Breakfast Available", "조식 제공"),
+        "Breakfast Available",
+    ),
+    (
+        "f_n_b",
+        "facilities",
+        "space_and_services",
+        "f_n_b-serves_coffee",
+        ("Có phục vụ cà phê", "Serves Coffee", "커피 제공"),
+        "Serves Coffee",
+    ),
+    (
+        "f_n_b",
+        "facilities",
+        "space_and_services",
+        "f_n_b-serves_dessert",
+        ("Có phục vụ tráng miệng", "Serves Dessert", "디저트 제공"),
+        "Serves Dessert",
+    ),
+    (
+        "f_n_b",
+        "facilities",
+        "space_and_services",
+        "f_n_b-serves_alcohol",
+        ("Có phục vụ đồ uống có cồn", "Serves Alcohol", "주류 제공"),
+        "Serves Alcohol",
+    ),
+    (
+        "f_n_b",
+        "facilities",
+        "specialty_tags",
+        "f_n_b-casual_dining",
+        ("Ẩm thực bình dân (Casual Dining)", "Casual Dining", "캐주얼 다이닝"),
+        "Casual Dining",
+    ),
+    (
+        "spa_n_wellness",
+        "center_profile",
+        "facilities_and_ambience",
+        "spa_n_wellness-sauna",
+        ("Xông hơi (Sauna)", "Sauna", "사우나"),
+        "Sauna",
+    ),
+)
+
+# Live DEV Partner enum spelling / Vietnamese label variants mapped to existing codes (D-03).
+EXTRA_PARTNER_LIVE_VARIANTS: tuple[tuple[str, str, str], ...] = (
+    ("Café", "main_cuisine", "f_n_b-cafe"),
+    ("Good for Children", "general_amenities", "accommodation-good_for_children"),
+    ("Wheelchair Accessible Restroom", "facilities_and_services", "attraction-wheelchair_accessible_restroom"),
+    ("Accessible Parking", "facilities_and_services", "attraction-wheelchair_accessible_parking"),
+    ("Parking for Disabled", "accessibility", "accommodation-accessible_parking"),
+    ("Wheelchair Ramps", "accessibility", "accommodation-wheelchair_path"),
+    ("On-call Doctor", "safety_and_hygiene", "accommodation-doctor_on_call"),
+    ("Fire Extinguishers", "safety_and_hygiene", "accommodation-fire_extinguisher"),
+    ("Credit Card", "facilities_and_services", "shopping_n_retail-credit_card_visa_master"),
+    ("WiFi", "on_board_amenities", "transport_route_base-free_wi_fi"),
+    ("Private Room", "facilities_and_ambience", "spa_n_wellness-private_dining_room_vip"),
+    ("VIP Suite", "facilities_and_ambience", "spa_n_wellness-private_dining_room_vip"),
+    ("Wi-Fi miễn phí", "facilities_and_services", "attraction-free_wi_fi"),
+    ("Bãi đậu xe", "facilities_and_services", "attraction-parking"),
+    ("Phòng y tế", "facilities_and_services", "attraction-first_aid_room"),
+    ("Cho thuê xe lăn", "facilities_and_services", "attraction-wheelchair_rental"),
+    ("Tủ gửi đồ (Lockers)", "facilities_and_services", "attraction-lockers"),
+    ("Nhà hàng - Quán ăn", "facilities_and_services", "attraction-restaurant_cafe"),
+    ("Cho thuê xe đẩy trẻ em", "facilities_and_services", "attraction-stroller_rental"),
+    ("Cửa hàng lưu niệm", "facilities_and_services", "attraction-gift_shop"),
+    ("Ngoài trời", "specialty_tags", "attraction-outdoor"),
+    ("Trong nhà", "specialty_tags", "attraction-indoor"),
+    ("Cặp đôi", "specialty_tags", "attraction-couples"),
+    ("Nhóm bạn", "specialty_tags", "attraction-group"),
+    ("Tương tác", "specialty_tags", "attraction-interactive"),
+    ("Thân thiện với gia đình", "specialty_tags", "attraction-family_friendly"),
+)
+
+# Portal's canonical amenity_group label override for facilities_and_services (mirrors V202612152155).
+AMENITY_GROUP_LABEL_OVERRIDES: dict[str, dict[str, str]] = {
+    "facilities_and_services": {
+        "en": "Facilities & Services",
+        "ko": "시설 및 서비스",
+        "vi": "Tiện ích & Dịch vụ khách hàng",
+    },
+}
+
+
+@dataclass(frozen=True)
+class BusinessSector:
+    code: str
+    labels: dict
+
+
+@dataclass(frozen=True)
+class BusinessCategory:
+    sector: str
+    group_code: str
+    code: str
+    labels: dict
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return (self.sector, self.code)
+
+
+@dataclass(frozen=True)
+class AmenityGroup:
+    code: str
+    labels: dict
+
 
 @dataclass(frozen=True)
 class AmenityValue:
@@ -222,9 +361,14 @@ class PolicyValue:
 
 @dataclass(frozen=True)
 class Seed:
+    sectors: tuple[BusinessSector, ...]
+    categories: tuple[BusinessCategory, ...]
+    amenity_groups: tuple[AmenityGroup, ...]
     amenities: tuple[AmenityValue, ...]
     maps: tuple[MapRow, ...]
     policies: tuple[PolicyValue, ...]
+    new_partner_amenities: tuple[AmenityValue, ...]
+    added_partner_maps: tuple[MapRow, ...]
 
 
 def repo_root() -> Path:
@@ -624,6 +768,66 @@ def collect_policies_v(files: list[tuple[str, dict]]) -> list[PolicyValue]:
     return rows
 
 
+def collect_new_partner_amenities(files: list[tuple[str, dict]]) -> list[AmenityValue]:
+    by_sector = dict(files)
+    rows: list[AmenityValue] = []
+    for sector, category_group, enum_group, enum_code, (vi, en, ko), _raw in NEW_PARTNER_AMENITIES:
+        data = by_sector[sector]
+        rows.append(AmenityValue(
+            sector,
+            _require_langs(data["category"], sector),
+            category_group,
+            _require_langs(data[category_group]["field_title"], category_group),
+            enum_group,
+            _field_title(data, category_group, enum_group),
+            enum_code,
+            {"vi": vi, "en": en, "ko": ko},
+        ))
+    return rows
+
+
+def collect_extra_partner_maps(
+    all_values: list[AmenityValue],
+    baseline_maps: list[MapRow],
+    new_partner_amenities: list[AmenityValue],
+) -> list[MapRow]:
+    existing_keys = {row.key for row in baseline_maps}
+    existing_pmaps_by_pair: dict[tuple[str, str], set[str]] = {}
+    for row in baseline_maps:
+        if row.source == "partner":
+            existing_pmaps_by_pair.setdefault((row.enum_group, row.enum_code), set()).add(row.enum_map_value)
+
+    added: dict[tuple[str, str, str, str, str], MapRow] = {}
+
+    def _add(raw_val: str, group: str, code: str) -> None:
+        item = MapRow("partner", "enum", raw_val, group, code)
+        if item.key in existing_keys or item.key in added:
+            return
+        added[item.key] = item
+
+    for val in all_values:
+        if val.enum_group in PLACE_GROUPS and (val.enum_group, val.enum_code) not in existing_pmaps_by_pair:
+            _add(val.enum_label["en"], val.enum_group, val.enum_code)
+    for val in all_values:
+        if val.sector == "event" and val.enum_group == "core_competency":
+            _add(val.enum_label["en"], val.enum_group, val.enum_code)
+    for val in all_values:
+        if val.enum_group not in PLACE_GROUPS and (val.enum_group, val.enum_code) not in existing_pmaps_by_pair:
+            _add(val.enum_label["en"], val.enum_group, val.enum_code)
+    for raw_val, group, code in EXTRA_PARTNER_LIVE_VARIANTS:
+        _add(raw_val, group, code)
+    for _sec, _cg, group, code, _lbls, raw_val in NEW_PARTNER_AMENITIES:
+        _add(raw_val, group, code)
+
+    valid_pairs = {(v.enum_group, v.enum_code) for v in all_values} | {
+        (v.enum_group, v.enum_code) for v in new_partner_amenities
+    }
+    for row in added.values():
+        if (row.enum_group, row.enum_code) not in valid_pairs:
+            raise ValueError(f"extra partner map trỏ sai đích: {row}")
+    return list(sorted(added.values(), key=lambda row: row.key))
+
+
 def _dedupe_values(values: list[AmenityValue]) -> tuple[AmenityValue, ...]:
     seen = {}
     for row in values:
@@ -652,19 +856,39 @@ def _dedupe_policies(rows: list[PolicyValue]) -> tuple[PolicyValue, ...]:
 
 
 def validate(seed: Seed) -> None:
-    by_sector: dict[str, list[AmenityValue]] = {}
+    if len(seed.sectors) != 11:
+        raise ValueError(f"business_sector {len(seed.sectors)} != 11")
+    if len(seed.categories) != 142:
+        raise ValueError(f"business_category {len(seed.categories)} != 142")
+    if len(seed.amenity_groups) != 17:
+        raise ValueError(f"amenity_group {len(seed.amenity_groups)} != 17")
+    if any(g.code in PLACE_GROUPS for g in seed.amenity_groups):
+        raise ValueError("amenity_group chứa mã nhóm business_category")
+    if any(row.enum_group in PLACE_GROUPS for row in seed.amenities):
+        raise ValueError("amenity chứa dòng business_category")
+
+    cat_by_sector: dict[str, int] = {}
+    for cat in seed.categories:
+        cat_by_sector[cat.sector] = cat_by_sector.get(cat.sector, 0) + 1
+    am_by_sector: dict[str, int] = {}
     for row in seed.amenities:
-        by_sector.setdefault(row.sector, []).append(row)
-    if set(by_sector) != set(AMENITY_VALUES):
-        raise ValueError(f"ngành amenity {sorted(by_sector)} != {sorted(AMENITY_VALUES)}")
+        am_by_sector[row.sector] = am_by_sector.get(row.sector, 0) + 1
+    sectors_seen = {s.code for s in seed.sectors}
+    if sectors_seen != set(AMENITY_VALUES):
+        raise ValueError(f"ngành {sorted(sectors_seen)} != {sorted(AMENITY_VALUES)}")
     for sector, (total, place, amenity) in AMENITY_VALUES.items():
-        rows = by_sector[sector]
-        got_place = sum(1 for row in rows if row.enum_group in PLACE_GROUPS)
-        got_amenity = len(rows) - got_place
-        if (len(rows), got_place, got_amenity) != (total, place, amenity):
-            raise ValueError(f"{sector}: {(len(rows), got_place, got_amenity)} != {(total, place, amenity)}")
-    if len(seed.amenities) != 336:
-        raise ValueError(f"amenity values {len(seed.amenities)} != 336")
+        got_place = cat_by_sector.get(sector, 0)
+        got_amenity = am_by_sector.get(sector, 0)
+        if (got_place + got_amenity, got_place, got_amenity) != (total, place, amenity):
+            raise ValueError(
+                f"{sector}: {(got_place + got_amenity, got_place, got_amenity)} != {(total, place, amenity)}"
+            )
+    if len(seed.amenities) != 203:
+        raise ValueError(f"amenity values {len(seed.amenities)} != 203")
+    if len(seed.new_partner_amenities) != 9:
+        raise ValueError(f"new partner amenities {len(seed.new_partner_amenities)} != 9")
+    if len(seed.added_partner_maps) != 122:
+        raise ValueError(f"added partner maps {len(seed.added_partner_maps)} != 122")
 
     partner = [row for row in seed.maps if row.source == "partner"]
     place_gg = [
@@ -676,14 +900,29 @@ def validate(seed: Seed) -> None:
         if row.source == "google" and row.map_type == "gg_type" and row.enum_group not in PLACE_GROUPS
     ]
     flags = [row for row in seed.maps if row.map_type == "gg_bool"]
-    if (len(partner), len(place_gg), len(amenity_gg), len(flags), len(seed.maps)) != (254, 300, 216, 42, 812):
+    if (len(partner), len(place_gg), len(amenity_gg), len(flags), len(seed.maps)) != (376, 300, 216, 42, 934):
         raise ValueError(
             f"map {(len(partner), len(place_gg), len(amenity_gg), len(flags), len(seed.maps))}"
-            " != (254, 300, 216, 42, 812)"
+            " != (376, 300, 216, 42, 934)"
         )
     partner_place = sum(1 for row in partner if row.enum_group in PLACE_GROUPS)
-    if partner_place != 78:
-        raise ValueError(f"partner place {partner_place} != 78")
+    if partner_place != 148:
+        raise ValueError(f"partner place {partner_place} != 148")
+
+    master_pairs = {(row.enum_group, row.enum_code) for row in seed.amenities} | {
+        (cat.group_code, cat.code) for cat in seed.categories
+    }
+    for row in seed.maps:
+        if (row.enum_group, row.enum_code) not in master_pairs:
+            raise ValueError(f"map orphan {row}")
+    cat_partner_seen: dict[tuple[str, str, str], set[str]] = {}
+    for row in partner:
+        if row.enum_group in PLACE_GROUPS:
+            sec = row.enum_code.split("-", 1)[0]
+            cat_partner_seen.setdefault((sec, row.enum_group, row.enum_map_value), set()).add(row.enum_code)
+    conflicts = {k: sorted(v) for k, v in cat_partner_seen.items() if len(v) > 1}
+    if conflicts:
+        raise ValueError(f"xung đột partner place map: {conflicts}")
 
     by_policy: dict[str, int] = {}
     for row in seed.policies:
@@ -696,16 +935,61 @@ def build(root: Path | None = None) -> Seed:
     root = root or repo_root()
     files = sector_files(root)
     gg = load_json(amenity_dir(root) / "business_category_gg.json")
-    values, partner_maps = collect_json_amenities(files)
-    values.extend(collect_new_categories(gg))
-    values.extend(collect_new_amenities(files))
-    maps = list(partner_maps)
-    maps.extend(collect_place_maps(gg, values))
-    maps.extend(collect_google_amenity_maps(root, values))
+    baseline_values, partner_maps = collect_json_amenities(files)
+    baseline_values.extend(collect_new_categories(gg))
+    baseline_values.extend(collect_new_amenities(files))
+    baseline_dedup = _dedupe_values(baseline_values)
+
+    new_partner_amenities = _dedupe_values(collect_new_partner_amenities(files))
+    all_values = _dedupe_values(list(baseline_dedup) + list(new_partner_amenities))
+
+    baseline_maps = list(partner_maps)
+    baseline_maps.extend(collect_place_maps(gg, list(baseline_dedup)))
+    baseline_maps.extend(collect_google_amenity_maps(root, list(baseline_dedup)))
+    baseline_maps_dedup = _dedupe_maps(baseline_maps)
+
+    extra_partner_maps = _dedupe_maps(
+        collect_extra_partner_maps(list(baseline_dedup), list(baseline_maps_dedup), list(new_partner_amenities))
+    )
+    all_maps = _dedupe_maps(list(baseline_maps_dedup) + list(extra_partner_maps))
+
+    sector_map: dict[str, dict[str, str]] = {}
+    category_rows: list[BusinessCategory] = []
+    amenity_only: list[AmenityValue] = []
+    group_map: dict[str, dict[str, str]] = {}
+    for row in all_values:
+        sector_map.setdefault(row.sector, dict(row.sector_label))
+        if row.enum_group in PLACE_GROUPS:
+            category_rows.append(BusinessCategory(row.sector, row.enum_group, row.enum_code, dict(row.enum_label)))
+        else:
+            amenity_only.append(row)
+            if row.enum_group in AMENITY_GROUP_LABEL_OVERRIDES:
+                group_map[row.enum_group] = dict(AMENITY_GROUP_LABEL_OVERRIDES[row.enum_group])
+            else:
+                group_map.setdefault(row.enum_group, dict(row.group_label))
+
+    sectors = tuple(BusinessSector(code, sector_map[code]) for code in sorted(sector_map))
+    categories = tuple(sorted(category_rows, key=lambda c: c.key))
+    amenity_groups = tuple(AmenityGroup(code, group_map[code]) for code in sorted(group_map))
+    amenities = _dedupe_values(amenity_only)
     policies = collect_policies_v(files)
-    seed = Seed(_dedupe_values(values), _dedupe_maps(maps), _dedupe_policies(policies))
+    seed = Seed(
+        sectors=sectors,
+        categories=categories,
+        amenity_groups=amenity_groups,
+        amenities=amenities,
+        maps=all_maps,
+        policies=_dedupe_policies(policies),
+        new_partner_amenities=new_partner_amenities,
+        added_partner_maps=extra_partner_maps,
+    )
     validate(seed)
     return seed
+
+
+def sql_jsonb(labels: dict[str, str]) -> str:
+    payload = json.dumps({k: labels[k] for k in ("en", "ko", "vi")}, ensure_ascii=False)
+    return sql_text(payload) + "::jsonb"
 
 
 def sql_text(value: str | None) -> str:
@@ -727,18 +1011,18 @@ def render(seed: Seed, schema: str, hash_mode: str) -> str:
         raise ValueError(f"hash-mode không hợp lệ: {hash_mode}")
     explicit = hash_mode == "explicit"
     lines = [
-        "-- Seed portal master: amenity, amenity_map_source, policy. Task 20261208-amenity-policy-master-ingest.",
-        "-- Sinh bởi scripts/portal_master_seed/gen_portal_master_seed.py.",
+        "-- Seed portal master (6 bảng): business_sector, business_category, amenity_group, amenity, amenity_map_source, policy.",
+        "-- Sinh bởi scripts/portal_master_seed/gen_portal_master_seed.py (task 20261228-refactor-amenity-business-category).",
         f"-- schema {schema}; hash-mode {hash_mode}. Seed ghi amenity_hash/policy_hash khi explicit (D-100).",
         "-- Seed ghi updated_at = now() (D-101, AD-7). Không ghi created_at, không ghi enum_map_id.",
         "-- Chạy cả file trong một session SQL. Không có lệnh psql.",
-        "-- Init Portal, sau sql/portal/init/portal_master_ddl.pg.sql. Không phải database serving.",
-        "-- psql: psql -v ON_ERROR_STOP=1 -f sql/portal/init/portal_master_seed.pg.sql",
-        "-- Chạy lại khi bảng đã có dòng: preflight raise, rollback, không đổi gì.",
+        "-- Init môi trường mới sau portal_master_ddl.pg.sql và patch_pm_updated_at_trigger.pg.sql (D-06: Portal sở hữu DDL/seed).",
+        "-- Môi trường đã init (DEV): chạy sql/portal/patch_reconcile_amenity_business_category.pg.sql.",
+        "-- Chạy lại khi amenity/amenity_map_source/policy đã có dòng: preflight raise, rollback, không đổi gì.",
         "BEGIN;",
         "SET LOCAL TimeZone = 'UTC';",
         f"SET LOCAL search_path TO {schema};",
-        "LOCK TABLE amenity, amenity_map_source, policy IN EXCLUSIVE MODE;",
+        "LOCK TABLE business_sector, business_category, amenity_group, amenity, amenity_map_source, policy IN EXCLUSIVE MODE;",
         "DO $$",
         "BEGIN",
         "    IF current_schema() IS NULL THEN",
@@ -746,8 +1030,11 @@ def render(seed: Seed, schema: str, hash_mode: str) -> str:
         "    END IF;",
         "    IF (SELECT count(*) FROM information_schema.columns",
         "         WHERE table_schema = current_schema()",
-        "           AND table_name IN ('amenity', 'amenity_map_source', 'policy')) <> 41 THEN",
-        "        RAISE EXCEPTION 'pm_seed: cần 41 cột';",
+        "           AND table_name IN (",
+        "               'amenity', 'amenity_map_source', 'policy',",
+        "               'business_sector', 'business_category', 'amenity_group'",
+        "           )) <> 61 THEN",
+        "        RAISE EXCEPTION 'pm_seed: cần 61 cột';",
         "    END IF;",
         "    IF (SELECT count(*) FROM amenity) <> 0",
         "       OR (SELECT count(*) FROM amenity_map_source) <> 0",
@@ -762,6 +1049,27 @@ def render(seed: Seed, schema: str, hash_mode: str) -> str:
         "    END IF;",
         "END $$;",
     ]
+    for sec in seed.sectors:
+        lines.append(
+            f"INSERT INTO business_sector (code, labels, is_active, updated_at) VALUES ("
+            f"{sql_text(sec.code)}, {sql_jsonb(sec.labels)}, true, now()) ON CONFLICT (code) DO NOTHING;"
+        )
+    for cat in seed.categories:
+        lines.append(
+            f"INSERT INTO business_category (business_sector_code, group_code, code, labels, is_active, updated_at) VALUES ("
+            f"{sql_text(cat.sector)}, {sql_text(cat.group_code)}, {sql_text(cat.code)}, "
+            f"{sql_jsonb(cat.labels)}, true, now()) ON CONFLICT (business_sector_code, code) DO NOTHING;"
+        )
+    for grp in seed.amenity_groups:
+        lines.append(
+            f"INSERT INTO amenity_group (code, labels, is_active, updated_at) VALUES ("
+            f"{sql_text(grp.code)}, {sql_jsonb(grp.labels)}, true, now()) ON CONFLICT (code) DO NOTHING;"
+        )
+    lines.append(
+        "DELETE FROM amenity_group WHERE code IN ("
+        "'main_category', 'core_competency', 'main_cuisine', 'business_category', "
+        "'business_model', 'vehicle_types', 'business_type');"
+    )
     amenity_cols = [
         "amenity_id", "lang", "business_sector_code", "business_sector", "category_group_code",
         "category_group", "enum_group_code", "amenity_group", "enum_code", "enum_label",
@@ -854,10 +1162,35 @@ def _checks(amenity_sample, policy_sample) -> list[str]:
         "DECLARE",
         "    n int;",
         "BEGIN",
-        "    IF (SELECT count(*) FROM amenity AS a) <> 1008 THEN",
+        "    IF (SELECT count(*) FROM business_sector) <> 11 THEN",
+        "        RAISE EXCEPTION 'pm_seed: business_sector count';",
+        "    END IF;",
+        "    IF (SELECT count(*) FROM business_category) <> 142 THEN",
+        "        RAISE EXCEPTION 'pm_seed: business_category count';",
+        "    END IF;",
+        "    IF (SELECT count(*) FROM amenity_group) <> 17 THEN",
+        "        RAISE EXCEPTION 'pm_seed: amenity_group count';",
+        "    END IF;",
+        "    IF EXISTS (",
+        "        SELECT 1 FROM amenity_group AS g",
+        "        WHERE g.code IN (",
+        "              'main_category', 'core_competency', 'main_cuisine', 'business_category',",
+        "              'business_model', 'vehicle_types', 'business_type')",
+        "    ) THEN",
+        "        RAISE EXCEPTION 'pm_seed: amenity_group contains category group';",
+        "    END IF;",
+        "    IF (SELECT count(*) FROM amenity AS a) <> 609 THEN",
         "        RAISE EXCEPTION 'pm_seed: amenity count';",
         "    END IF;",
-        "    IF (SELECT count(*) FROM amenity_map_source AS m) <> 812 THEN",
+        "    IF EXISTS (",
+        "        SELECT 1 FROM amenity AS a",
+        "        WHERE a.enum_group_code IN (",
+        "              'main_category', 'core_competency', 'main_cuisine', 'business_category',",
+        "              'business_model', 'vehicle_types', 'business_type')",
+        "    ) THEN",
+        "        RAISE EXCEPTION 'pm_seed: amenity contains category row';",
+        "    END IF;",
+        "    IF (SELECT count(*) FROM amenity_map_source AS m) <> 934 THEN",
         "        RAISE EXCEPTION 'pm_seed: amenity_map_source count';",
         "    END IF;",
         "    IF (SELECT count(*) FROM policy AS p) <> 504 THEN",
@@ -882,27 +1215,44 @@ def _checks(amenity_sample, policy_sample) -> list[str]:
         "        RAISE EXCEPTION 'pm_seed: policy id lang';",
         "    END IF;",
         "    IF EXISTS (",
+        "        WITH master_all AS (",
+        "            SELECT a.enum_group_code, a.enum_code, a.lang, a.amenity_id AS master_id",
+        "            FROM amenity AS a",
+        "            UNION ALL",
+        "            SELECT bc.group_code AS enum_group_code, bc.code AS enum_code,",
+        "                   l.lang, bc.id::text AS master_id",
+        "            FROM business_category AS bc",
+        "            CROSS JOIN (VALUES ('vi'), ('en'), ('ko')) AS l(lang)",
+        "            WHERE bc.labels ? l.lang",
+        "        )",
         "        SELECT m.source, m.map_type, m.enum_map_value, m.enum_group_code, m.enum_code, l.lang",
         "        FROM amenity_map_source AS m",
         "        CROSS JOIN (VALUES ('vi'), ('en'), ('ko')) AS l(lang)",
-        "        LEFT JOIN amenity AS a",
-        "          ON a.enum_group_code = m.enum_group_code",
-        "         AND a.enum_code = m.enum_code",
-        "         AND a.lang = l.lang",
+        "        LEFT JOIN master_all AS ma",
+        "          ON ma.enum_group_code = m.enum_group_code",
+        "         AND ma.enum_code = m.enum_code",
+        "         AND ma.lang = l.lang",
         "        GROUP BY m.source, m.map_type, m.enum_map_value, m.enum_group_code, m.enum_code, l.lang",
-        "        HAVING count(a.amenity_id) <> 1",
+        "        HAVING count(ma.master_id) <> 1",
         "    ) THEN",
         "        RAISE EXCEPTION 'pm_seed: map lang match';",
         "    END IF;",
         "    IF EXISTS (",
-        "        SELECT a.business_sector_code, m.enum_group_code, m.enum_map_value",
+        "        WITH master_vi AS (",
+        "            SELECT a.business_sector_code, a.enum_group_code, a.enum_code",
+        "            FROM amenity AS a",
+        "            WHERE a.lang = 'vi'",
+        "            UNION ALL",
+        "            SELECT bc.business_sector_code, bc.group_code AS enum_group_code, bc.code AS enum_code",
+        "            FROM business_category AS bc",
+        "        )",
+        "        SELECT mv.business_sector_code, m.enum_group_code, m.enum_map_value",
         "        FROM amenity_map_source AS m",
-        "        JOIN amenity AS a",
-        "          ON a.enum_group_code = m.enum_group_code",
-        "         AND a.enum_code = m.enum_code",
-        "         AND a.lang = 'vi'",
+        "        JOIN master_vi AS mv",
+        "          ON mv.enum_group_code = m.enum_group_code",
+        "         AND mv.enum_code = m.enum_code",
         "        WHERE m.source = 'partner'",
-        "        GROUP BY a.business_sector_code, m.enum_group_code, m.enum_map_value",
+        "        GROUP BY mv.business_sector_code, m.enum_group_code, m.enum_map_value",
         "        HAVING count(DISTINCT m.enum_code) <> 1",
         "    ) THEN",
         "        RAISE EXCEPTION 'pm_seed: partner tuple';",
@@ -910,36 +1260,26 @@ def _checks(amenity_sample, policy_sample) -> list[str]:
         "    IF EXISTS (",
         "        SELECT m.enum_map_value",
         "        FROM amenity_map_source AS m",
-        "        JOIN amenity AS a",
-        "          ON a.enum_group_code = m.enum_group_code",
-        "         AND a.enum_code = m.enum_code",
-        "         AND a.lang = 'vi'",
+        "        JOIN business_category AS bc",
+        "          ON bc.group_code = m.enum_group_code",
+        "         AND bc.code = m.enum_code",
         "        WHERE m.source = 'google' AND m.map_type = 'gg_type'",
-        "          AND a.enum_group_code IN (",
-        "              'main_category', 'core_competency', 'main_cuisine', 'business_category',",
-        "              'business_model', 'vehicle_types', 'business_type')",
         "        GROUP BY m.enum_map_value",
         "        HAVING count(DISTINCT m.enum_code) <> 1",
         "    ) THEN",
         "        RAISE EXCEPTION 'pm_seed: google place type';",
         "    END IF;",
         "    IF EXISTS (",
-        "        SELECT a.business_sector_code",
-        "        FROM amenity AS a",
-        "        WHERE a.enum_group_code IN (",
-        "              'main_category', 'core_competency', 'main_cuisine', 'business_category',",
-        "              'business_model', 'vehicle_types', 'business_type')",
-        "        GROUP BY a.business_sector_code",
-        "        HAVING count(DISTINCT (a.category_group_code, a.enum_group_code)) <> 1",
+        "        SELECT bc.business_sector_code",
+        "        FROM business_category AS bc",
+        "        GROUP BY bc.business_sector_code",
+        "        HAVING count(DISTINCT bc.group_code) <> 1",
         "    ) THEN",
         "        RAISE EXCEPTION 'pm_seed: place pair';",
         "    END IF;",
         "    IF EXISTS (",
-        "        SELECT 1 FROM amenity AS a",
-        "        WHERE a.business_sector_code = 'tour_n_activities'",
-        "          AND a.enum_group_code IN (",
-        "              'main_category', 'core_competency', 'main_cuisine', 'business_category',",
-        "              'business_model', 'vehicle_types', 'business_type')",
+        "        SELECT 1 FROM business_category AS bc",
+        "        WHERE bc.business_sector_code = 'tour_n_activities'",
         "    ) THEN",
         "        RAISE EXCEPTION 'pm_seed: tour place pair';",
         "    END IF;",
@@ -947,12 +1287,12 @@ def _checks(amenity_sample, policy_sample) -> list[str]:
         "    WHERE m.enum_group_code IN (",
         "          'main_category', 'core_competency', 'main_cuisine', 'business_category',",
         "          'business_model', 'vehicle_types', 'business_type');",
-        "    IF n <> 378 THEN RAISE EXCEPTION 'pm_seed: category map count %', n; END IF;",
+        "    IF n <> 448 THEN RAISE EXCEPTION 'pm_seed: category map count %', n; END IF;",
         "    SELECT count(*) INTO n FROM amenity_map_source AS m",
         "    WHERE m.enum_group_code NOT IN (",
         "          'main_category', 'core_competency', 'main_cuisine', 'business_category',",
         "          'business_model', 'vehicle_types', 'business_type');",
-        "    IF n <> 434 THEN RAISE EXCEPTION 'pm_seed: amenity map count %', n; END IF;",
+        "    IF n <> 486 THEN RAISE EXCEPTION 'pm_seed: amenity map count %', n; END IF;",
         "    IF EXISTS (",
         "        SELECT 1 FROM amenity AS a",
         "        WHERE a.amenity_hash IS DISTINCT FROM md5(concat_ws('|',",
@@ -975,11 +1315,378 @@ def _checks(amenity_sample, policy_sample) -> list[str]:
     ]
 
 
+def render_reconcile(seed: Seed, schema: str = "poi_mgmt") -> str:
+    if not SCHEMA_RE.fullmatch(schema):
+        raise ValueError(f"schema không hợp lệ: {schema}")
+    new_amenity_tuples: list[tuple[str, str, str, str, str, str, str, str, str, str, str]] = []
+    for row in seed.new_partner_amenities:
+        aid = value_id("amenity", row.key)
+        for lang in LANGS:
+            parts = [row.sector, row.category_group, row.enum_group, row.enum_code, lang]
+            new_amenity_tuples.append((
+                aid,
+                lang,
+                row.sector,
+                row.sector_label[lang],
+                row.category_group,
+                row.category_label[lang],
+                row.enum_group,
+                row.group_label[lang],
+                row.enum_code,
+                row.enum_label[lang],
+                hash_text(parts),
+            ))
+
+    lines: list[str] = [
+        "-- Patch reconcile Portal DEV/existing DBs: tách business_category khỏi amenity, bỏ 7 amenity_group, thêm 9 amenity + 122 map partner + 3 trigger updated_at.",
+        "-- Sinh bởi scripts/portal_master_seed/gen_portal_master_seed.py (task 20261228-refactor-amenity-business-category, D-01..D-06).",
+        "-- Chạy tay qua psql bằng role pgadmin (không dùng Flyway). Chạy lại hoàn toàn idempotent (0 dòng đổi).",
+        "-- Không UPDATE, không DROP, không có lệnh psql bắt đầu bằng \\.",
+        "-- Backup khuyến nghị trước khi chạy: pg_dump -t poi_mgmt.amenity -t poi_mgmt.amenity_group.",
+        "BEGIN;",
+        "SET LOCAL TimeZone = 'UTC';",
+        f"SET LOCAL search_path TO {schema};",
+        "SET LOCAL lock_timeout = '10s';",
+        "SET LOCAL statement_timeout = '120s';",
+        "LOCK TABLE business_sector, business_category, amenity_group, amenity, amenity_map_source"
+        " IN SHARE ROW EXCLUSIVE MODE;",
+        "",
+        "DO $$",
+        "DECLARE",
+        "    n int;",
+        "BEGIN",
+        "    IF current_schema() IS NULL THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: schema trong search_path không tồn tại';",
+        "    END IF;",
+        "    IF to_regclass('amenity') IS NULL",
+        "       OR to_regclass('amenity_map_source') IS NULL",
+        "       OR to_regclass('policy') IS NULL",
+        "       OR to_regclass('business_sector') IS NULL",
+        "       OR to_regclass('business_category') IS NULL",
+        "       OR to_regclass('amenity_group') IS NULL THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: thiếu bảng trong schema %', current_schema();",
+        "    END IF;",
+        "    IF to_regprocedure('pm_set_updated_at()') IS NULL THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: thiếu pm_set_updated_at(), chạy patch_pm_updated_at_trigger.pg.sql trước';",
+        "    END IF;",
+        "    -- I-11: không xóa dòng category nào ở amenity nếu chưa có đủ trong business_category kèm nhãn vi/en/ko.",
+        "    SELECT count(*) INTO n",
+        "    FROM (",
+        "        SELECT DISTINCT a.enum_group_code, a.enum_code",
+        "        FROM amenity AS a",
+        "        WHERE a.enum_group_code IN (",
+        "            'main_category', 'core_competency', 'main_cuisine', 'business_category',",
+        "            'business_model', 'vehicle_types', 'business_type'",
+        "        )",
+        "    ) AS old_cat",
+        "    LEFT JOIN business_category AS bc",
+        "        ON bc.group_code = old_cat.enum_group_code",
+        "       AND bc.code = old_cat.enum_code",
+        "       AND bc.labels ?& ARRAY['vi', 'en', 'ko']",
+        "    WHERE bc.id IS NULL;",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: % mã category ở amenity chưa khớp business_category (vi/en/ko)', n;",
+        "    END IF;",
+        "    -- I-12: chặn lệch amenity_id nếu hash đã tồn tại với amenity_id khác.",
+        "    SELECT count(*) INTO n",
+        "    FROM (",
+        "        VALUES",
+    ]
+    for idx, item in enumerate(new_amenity_tuples):
+        comma = "," if idx + 1 < len(new_amenity_tuples) else ""
+        lines.append(f"            ({sql_text(item[0])}, {sql_text(item[10])}){comma}")
+    lines.extend([
+        "    ) AS exp(amenity_id, amenity_hash)",
+        "    INNER JOIN amenity AS a",
+        "        ON a.amenity_hash = exp.amenity_hash",
+        "       AND a.amenity_id <> exp.amenity_id;",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: % amenity_hash đã tồn tại với amenity_id khác generator', n;",
+        "    END IF;",
+        "    -- Kiểm tra trôi nhãn (chỉ NOTICE, không UPDATE dòng thuộc sở hữu Portal theo I-10).",
+        "    SELECT count(*) INTO n",
+        "    FROM (",
+        "        VALUES",
+    ])
+    for idx, sec in enumerate(seed.sectors):
+        comma = "," if idx + 1 < len(seed.sectors) else ""
+        lines.append(f"            ({sql_text(sec.code)}, {sql_jsonb(sec.labels)}){comma}")
+    lines.extend([
+        "    ) AS exp_sec(code, labels)",
+        "    INNER JOIN business_sector AS s",
+        "        ON s.code = exp_sec.code",
+        "       AND s.labels IS DISTINCT FROM exp_sec.labels;",
+        "    IF n <> 0 THEN",
+        "        RAISE NOTICE 'pm_reconcile: % dòng business_sector có nhãn khác seed chuẩn', n;",
+        "    END IF;",
+        "    SELECT count(*) INTO n",
+        "    FROM (",
+        "        VALUES",
+    ])
+    for idx, cat in enumerate(seed.categories):
+        comma = "," if idx + 1 < len(seed.categories) else ""
+        lines.append(
+            f"            ({sql_text(cat.sector)}, {sql_text(cat.code)}, {sql_jsonb(cat.labels)}){comma}"
+        )
+    lines.extend([
+        "    ) AS exp_cat(business_sector_code, code, labels)",
+        "    INNER JOIN business_category AS bc",
+        "        ON bc.business_sector_code = exp_cat.business_sector_code",
+        "       AND bc.code = exp_cat.code",
+        "       AND bc.labels IS DISTINCT FROM exp_cat.labels;",
+        "    IF n <> 0 THEN",
+        "        RAISE NOTICE 'pm_reconcile: % dòng business_category có nhãn khác seed chuẩn', n;",
+        "    END IF;",
+        "END $$;",
+        "",
+        "-- 1. Insert-missing business_sector (11), business_category (142), amenity_group (17).",
+        "INSERT INTO business_sector (code, labels, is_active, updated_at) VALUES",
+    ])
+    for idx, sec in enumerate(seed.sectors):
+        suffix = "," if idx + 1 < len(seed.sectors) else ""
+        lines.append(f"    ({sql_text(sec.code)}, {sql_jsonb(sec.labels)}, true, now()){suffix}")
+    lines.append("ON CONFLICT (code) DO NOTHING;")
+    lines.append("")
+    lines.append(
+        "INSERT INTO business_category (business_sector_code, group_code, code, labels, is_active, updated_at) VALUES"
+    )
+    for idx, cat in enumerate(seed.categories):
+        suffix = "," if idx + 1 < len(seed.categories) else ""
+        lines.append(
+            f"    ({sql_text(cat.sector)}, {sql_text(cat.group_code)}, {sql_text(cat.code)}, "
+            f"{sql_jsonb(cat.labels)}, true, now()){suffix}"
+        )
+    lines.append("ON CONFLICT (business_sector_code, code) DO NOTHING;")
+    lines.append("")
+    lines.append("INSERT INTO amenity_group (code, labels, is_active, updated_at) VALUES")
+    for idx, grp in enumerate(seed.amenity_groups):
+        suffix = "," if idx + 1 < len(seed.amenity_groups) else ""
+        lines.append(f"    ({sql_text(grp.code)}, {sql_jsonb(grp.labels)}, true, now()){suffix}")
+    lines.append("ON CONFLICT (code) DO NOTHING;")
+    lines.extend([
+        "",
+        "-- 2. Xóa 7 group_code của business_category khỏi amenity_group (D-02).",
+        "DELETE FROM amenity_group",
+        "WHERE code IN (",
+        "    'main_category', 'core_competency', 'main_cuisine', 'business_category',",
+        "    'business_model', 'vehicle_types', 'business_type'",
+        ");",
+        "",
+        "-- 3. Xóa các dòng business_category cũ khỏi amenity (D-01).",
+        "DELETE FROM amenity",
+        "WHERE enum_group_code IN (",
+        "    'main_category', 'core_competency', 'main_cuisine', 'business_category',",
+        "    'business_model', 'vehicle_types', 'business_type'",
+        ");",
+        "",
+        "-- 4. Bổ sung 9 amenity Partner mới (27 dòng ngôn ngữ) với uuid5 và amenity_hash từ generator (D-03, I-12).",
+        "INSERT INTO amenity (",
+        "    amenity_id, lang, business_sector_code, business_sector, category_group_code,",
+        "    category_group, enum_group_code, amenity_group, enum_code, enum_label,",
+        "    amenity_hash, is_active, updated_at",
+        ") VALUES",
+    ])
+    for idx, item in enumerate(new_amenity_tuples):
+        suffix = "," if idx + 1 < len(new_amenity_tuples) else ""
+        vals = ", ".join(sql_text(x) for x in item)
+        lines.append(f"    ({vals}, true, now()){suffix}")
+    lines.extend([
+        "ON CONFLICT ON CONSTRAINT amenity_hash_key DO NOTHING;",
+        "",
+        "-- 5. Bổ sung 122 dòng map Partner còn thiếu vào amenity_map_source (D-03).",
+        "INSERT INTO amenity_map_source (",
+        "    enum_map_id, source, map_type, enum_map_value, enum_group_code, enum_code, is_active, updated_at",
+        ") VALUES",
+    ])
+    for idx, row in enumerate(seed.added_partner_maps):
+        suffix = "," if idx + 1 < len(seed.added_partner_maps) else ""
+        mid = value_id("amenity_map_source", row.key)
+        lines.append(
+            f"    ({sql_text(mid)}, {sql_text(row.source)}, {sql_text(row.map_type)}, "
+            f"{sql_text(row.enum_map_value)}, {sql_text(row.enum_group)}, {sql_text(row.enum_code)}, "
+            f"true, now()){suffix}"
+        )
+    lines.extend([
+        "ON CONFLICT ON CONSTRAINT amenity_map_source_bk_key DO NOTHING;",
+        "",
+        "-- 6. Gắn 3 trigger BEFORE UPDATE updated_at cho 3 bảng mới (idempotent qua pg_trigger).",
+        "DO $$",
+        "BEGIN",
+        "    IF NOT EXISTS (",
+        "        SELECT 1 FROM pg_trigger AS t",
+        "        WHERE NOT t.tgisinternal",
+        "          AND t.tgrelid = 'business_sector'::regclass",
+        "          AND t.tgname = 'business_sector_set_updated_at'",
+        "    ) THEN",
+        "        CREATE TRIGGER business_sector_set_updated_at",
+        "            BEFORE UPDATE ON business_sector",
+        "            FOR EACH ROW EXECUTE FUNCTION pm_set_updated_at();",
+        "    END IF;",
+        "    IF NOT EXISTS (",
+        "        SELECT 1 FROM pg_trigger AS t",
+        "        WHERE NOT t.tgisinternal",
+        "          AND t.tgrelid = 'business_category'::regclass",
+        "          AND t.tgname = 'business_category_set_updated_at'",
+        "    ) THEN",
+        "        CREATE TRIGGER business_category_set_updated_at",
+        "            BEFORE UPDATE ON business_category",
+        "            FOR EACH ROW EXECUTE FUNCTION pm_set_updated_at();",
+        "    END IF;",
+        "    IF NOT EXISTS (",
+        "        SELECT 1 FROM pg_trigger AS t",
+        "        WHERE NOT t.tgisinternal",
+        "          AND t.tgrelid = 'amenity_group'::regclass",
+        "          AND t.tgname = 'amenity_group_set_updated_at'",
+        "    ) THEN",
+        "        CREATE TRIGGER amenity_group_set_updated_at",
+        "            BEFORE UPDATE ON amenity_group",
+        "            FOR EACH ROW EXECUTE FUNCTION pm_set_updated_at();",
+        "    END IF;",
+        "END $$;",
+        "",
+        "-- Post-checks cuối trạng thái (I-10): sai bất kỳ điều kiện nào sẽ ROLLBACK.",
+        "DO $$",
+        "DECLARE",
+        "    n int;",
+        "BEGIN",
+        "    SELECT count(*) INTO n FROM amenity AS a",
+        "    WHERE a.enum_group_code IN (",
+        "        'main_category', 'core_competency', 'main_cuisine', 'business_category',",
+        "        'business_model', 'vehicle_types', 'business_type'",
+        "    );",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: còn % dòng category trong amenity', n;",
+        "    END IF;",
+        "    SELECT count(*) INTO n FROM amenity_group AS g",
+        "    WHERE g.code IN (",
+        "        'main_category', 'core_competency', 'main_cuisine', 'business_category',",
+        "        'business_model', 'vehicle_types', 'business_type'",
+        "    );",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: còn % nhóm category trong amenity_group', n;",
+        "    END IF;",
+        "    SELECT count(*) INTO n FROM (",
+        "        VALUES",
+    ])
+    for idx, grp in enumerate(seed.amenity_groups):
+        comma = "," if idx + 1 < len(seed.amenity_groups) else ""
+        lines.append(f"            ({sql_text(grp.code)}){comma}")
+    lines.extend([
+        "    ) AS exp_grp(code)",
+        "    LEFT JOIN amenity_group AS g ON g.code = exp_grp.code",
+        "    WHERE g.id IS NULL;",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: thiếu % mã amenity_group chuẩn', n;",
+        "    END IF;",
+        "    SELECT count(*) INTO n FROM (",
+        "        VALUES",
+    ])
+    for idx, cat in enumerate(seed.categories):
+        comma = "," if idx + 1 < len(seed.categories) else ""
+        lines.append(
+            f"            ({sql_text(cat.sector)}, {sql_text(cat.group_code)}, {sql_text(cat.code)}){comma}"
+        )
+    lines.extend([
+        "    ) AS exp_cat(business_sector_code, group_code, code)",
+        "    LEFT JOIN business_category AS bc",
+        "        ON bc.business_sector_code = exp_cat.business_sector_code",
+        "       AND bc.code = exp_cat.code",
+        "       AND bc.group_code = exp_cat.group_code",
+        "    WHERE bc.id IS NULL;",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: thiếu hoặc sai group_code ở % dòng business_category chuẩn', n;",
+        "    END IF;",
+        "    SELECT count(*) INTO n FROM (",
+        "        VALUES",
+    ])
+    for idx, item in enumerate(new_amenity_tuples):
+        comma = "," if idx + 1 < len(new_amenity_tuples) else ""
+        lines.append(f"            ({sql_text(item[0])}, {sql_text(item[10])}){comma}")
+    lines.extend([
+        "    ) AS exp_am(amenity_id, amenity_hash)",
+        "    LEFT JOIN amenity AS a",
+        "        ON a.amenity_hash = exp_am.amenity_hash",
+        "       AND a.amenity_id = exp_am.amenity_id",
+        "    WHERE a.amenity_id IS NULL;",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: thiếu hoặc sai amenity_id ở %/27 dòng amenity mới', n;",
+        "    END IF;",
+        "    SELECT count(*) INTO n FROM (",
+        "        VALUES",
+    ])
+    for idx, row in enumerate(seed.added_partner_maps):
+        comma = "," if idx + 1 < len(seed.added_partner_maps) else ""
+        lines.append(
+            f"            ({sql_text(row.source)}, {sql_text(row.map_type)}, "
+            f"{sql_text(row.enum_map_value)}, {sql_text(row.enum_group)}, {sql_text(row.enum_code)}){comma}"
+        )
+    lines.extend([
+        "    ) AS exp_map(source, map_type, enum_map_value, enum_group_code, enum_code)",
+        "    LEFT JOIN amenity_map_source AS m",
+        "        ON m.source = exp_map.source",
+        "       AND m.map_type = exp_map.map_type",
+        "       AND m.enum_map_value = exp_map.enum_map_value",
+        "       AND m.enum_group_code = exp_map.enum_group_code",
+        "       AND m.enum_code = exp_map.enum_code",
+        "    WHERE m.enum_map_id IS NULL;",
+        "    IF n <> 0 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: thiếu %/122 dòng map partner mới', n;",
+        "    END IF;",
+        "    IF EXISTS (",
+        "        SELECT 1",
+        "        FROM amenity_map_source AS m",
+        "        WHERE m.is_active",
+        "          AND NOT EXISTS (",
+        "              SELECT 1 FROM amenity AS a",
+        "              WHERE a.enum_group_code = m.enum_group_code",
+        "                AND a.enum_code = m.enum_code",
+        "          )",
+        "          AND NOT EXISTS (",
+        "              SELECT 1 FROM business_category AS bc",
+        "              WHERE bc.group_code = m.enum_group_code",
+        "                AND bc.code = m.enum_code",
+        "          )",
+        "    ) THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: tồn tại dòng map active không trỏ tới amenity hoặc business_category';",
+        "    END IF;",
+        "    SELECT count(*) INTO n",
+        "    FROM pg_trigger AS t",
+        "    WHERE NOT t.tgisinternal",
+        "      AND t.tgfoid = 'pm_set_updated_at()'::regprocedure",
+        "      AND t.tgname IN (",
+        "          'amenity_set_updated_at', 'amenity_map_source_set_updated_at', 'policy_set_updated_at',",
+        "          'business_sector_set_updated_at', 'business_category_set_updated_at', 'amenity_group_set_updated_at'",
+        "      )",
+        "      AND t.tgrelid IN (",
+        "          'amenity'::regclass, 'amenity_map_source'::regclass, 'policy'::regclass,",
+        "          'business_sector'::regclass, 'business_category'::regclass, 'amenity_group'::regclass",
+        "      )",
+        "      AND (t.tgtype & 2) <> 0",
+        "      AND (t.tgtype & 1) <> 0",
+        "      AND (t.tgtype & 16) <> 0",
+        "      AND (t.tgtype & 4) = 0;",
+        "    IF n <> 6 THEN",
+        "        RAISE EXCEPTION 'pm_reconcile: cần 6 trigger BEFORE UPDATE, có %', n;",
+        "    END IF;",
+        "END $$;",
+        "",
+        "COMMIT;",
+        "",
+    ])
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate the portal master seed SQL")
     parser.add_argument("--schema", required=True)
     parser.add_argument("--hash-mode", required=True, choices=("explicit", "generated"))
     parser.add_argument("--out", type=Path, default=repo_root() / "sql" / "portal" / "init" / "portal_master_seed.pg.sql")
+    parser.add_argument(
+        "--reconcile-out",
+        type=Path,
+        default=None,
+        help="Optional output path for the idempotent DEV reconcile SQL patch.",
+    )
     args = parser.parse_args(argv)
     if not SCHEMA_RE.fullmatch(args.schema):
         parser.error(f"schema không khớp {SCHEMA_RE.pattern}")
@@ -987,9 +1694,13 @@ def main(argv: list[str] | None = None) -> int:
     text = render(seed, args.schema, args.hash_mode)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text, encoding="utf-8", newline="\n")
+    if args.reconcile_out is not None:
+        args.reconcile_out.parent.mkdir(parents=True, exist_ok=True)
+        args.reconcile_out.write_text(render_reconcile(seed, args.schema), encoding="utf-8", newline="\n")
     print(
-        f"wrote {args.out} amenity_values={len(seed.amenities)} maps={len(seed.maps)}"
-        f" policy_values={len(seed.policies)} hash_mode={args.hash_mode}"
+        f"wrote {args.out} sectors={len(seed.sectors)} categories={len(seed.categories)}"
+        f" amenity_groups={len(seed.amenity_groups)} amenity_values={len(seed.amenities)}"
+        f" maps={len(seed.maps)} policy_values={len(seed.policies)} hash_mode={args.hash_mode}"
     )
     return 0
 

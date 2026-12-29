@@ -1,0 +1,10 @@
+id: learn-8e6c532d
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (106x)'
+content: Spec asks for a lease re-check before the MERGE and before the manifest;
+  apply_fn has no lock handle and the runner refreshes once after app -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:19:42.582605+00:00'

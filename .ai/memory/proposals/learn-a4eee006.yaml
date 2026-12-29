@@ -1,0 +1,10 @@
+id: learn-a4eee006
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (118x)'
+content: rollback_fn (lines 364-370) depends solely on the in-memory closure dict
+  state['v_pre']. Standalone rollback in a new process fails with 'Ca -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:46:58.003613+00:00'

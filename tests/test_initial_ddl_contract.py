@@ -374,10 +374,12 @@ def test_table_inventory_matches_sources():
     found.update(_assign(_cell(ddl, "srvrevpy"), "TABLE_COLS").keys())
     found.update(_assign(_cell(ddl, "gldprdddlpy"), "TABLE_COLS").keys())
     found.update(_exec_assigns(_cell(ddl, "pmddlpy"), {
-        "AMENITY_COLS", "MAP_COLS", "POLICY_COLS", "DICT_COLS", "TABLE_COLS",
+        "AMENITY_COLS", "MAP_COLS", "POLICY_COLS",
+        "SECTOR_COLS", "CATEGORY_COLS",
+        "DICT_COLS", "TABLE_COLS",
     })["TABLE_COLS"])
     assert {spec["fq"] for spec in specs} == found
-    assert len(specs) == 28
+    assert len(specs) == 32
     plan = _by_id(_initial())["init_plan"]
     assert f"len(fqs) != {len(specs)}" in plan
     assert f"TABLE_SPECS cần {len(specs)} fq duy nhất" in plan
@@ -705,6 +707,8 @@ def test_pipeline_config_rows_match_sources():
     expected.extend(ORPHAN_GATE_EDGES)
     expected.append((enr, silver, "slv_pm_amenity", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
     expected.append((enr, silver, "slv_pm_amenity_map_source", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
+    expected.append((enr, silver, "slv_pm_business_sector", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
+    expected.append((enr, silver, "slv_pm_business_category", silver, "slv_ref_dictionary_amenities", 1, 1, "RECOMPUTE", None, None, "NB_SLV_REF_DICTIONARY_AMENITIES"))
     expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_entity_non_enrich", 1, 1, "RECOMPUTE", None, None, None))
     expected.append((enr, silver, "slv_ref_dictionary_amenities", silver, "slv_poi_amenity", 1, 1, "RECOMPUTE", None, None, None))
     # 20261211-d13-label-code-contract: cạnh d13constpy EDGE (từ điển -> multi_lang, GLD_30M) nối cuối seed.
@@ -718,7 +722,7 @@ def test_pipeline_config_rows_match_sources():
     namespace: dict = {}
     exec(_by_id(_initial())["init_seed_ctrl"], namespace)  # noqa: S102
     assert namespace["PIPELINE_CONFIG_ROWS"] == expected
-    assert len(expected) == 103
+    assert len(expected) == 105
 
 
 def test_cms_seed_rows_present():
@@ -1287,17 +1291,24 @@ def test_pmddlpy_self_contained():
     assert "Sau khi ghi lệch" in cell
     assert "lock_exec_id" not in cell
     tables = _exec_assigns(cell, {
-        "AMENITY_COLS", "MAP_COLS", "POLICY_COLS", "DICT_COLS", "TABLE_COLS",
+        "AMENITY_COLS", "MAP_COLS", "POLICY_COLS",
+        "SECTOR_COLS", "CATEGORY_COLS",
+        "DICT_COLS", "TABLE_COLS",
     })["TABLE_COLS"]
-    assert len(tables) == 7
-    assert sum(fq.startswith("lh_vv_bronze.") for fq in tables) == 3
-    assert sum(fq.startswith("lh_vv_silver.") for fq in tables) == 4
-    for name in ("amenity", "amenity_map_source", "policy"):
+    assert len(tables) == 11
+    assert sum(fq.startswith("lh_vv_bronze.") for fq in tables) == 5
+    assert sum(fq.startswith("lh_vv_silver.") for fq in tables) == 6
+    for name in ("amenity", "amenity_map_source", "policy", "business_sector", "business_category"):
         bronze = tables[f"lh_vv_bronze.dbo.brz_pm_{name}"]
         assert tables[f"lh_vv_silver.dbo.slv_pm_{name}"] == bronze
         assert all(nullable for _name, _dtype, nullable in bronze)
     dictionary = tables["lh_vv_silver.dbo.slv_ref_dictionary_amenities"]
-    assert [nullable for _name, _dtype, nullable in dictionary[:15]] == [False] * 15
+    dict_nullability = {name: nullable for name, _dtype, nullable in dictionary[:15]}
+    for col in ("category_group_code", "category_group", "amenity_group"):
+        assert dict_nullability[col] is True
+    for col, is_null in dict_nullability.items():
+        if col not in ("category_group_code", "category_group", "amenity_group"):
+            assert is_null is False
     assert [nullable for _name, _dtype, nullable in dictionary[15:]] == [True] * 4
     assert cell.count("TBLPROPERTIES") == 1
 
@@ -1339,14 +1350,14 @@ def _seed_rows() -> list:
 
 def test_no_ref_dictionary_specs_or_seed():
     specs, _namespace = _specs()
-    assert len(specs) == 28
+    assert len(specs) == 32
     assert not any(OLD_DICT_RE.search(spec["fq"]) for spec in specs)
     assert any(spec["fq"] == "lh_vv_silver.dbo.slv_ref_dictionary_amenities" for spec in specs)
     initial = _by_id(_initial())
     assert "init_seed_place_type" not in initial and "init_seed_amenity" not in initial
     for cell_id in ("init_plan", "init_seed_write", "init_verify", "init_exit", "init_md", "init_tables"):
         assert not OLD_DICT_RE.search(initial[cell_id]), cell_id
-    assert "len(fqs) != 28" in initial["init_plan"]
+    assert "len(fqs) != 32" in initial["init_plan"]
     ids = [cell.get("id") for cell in _notebook("NB_CREATE_DDL.ipynb")["cells"]]
     assert "dictseedmd" not in ids and "dictseedpy" not in ids
 

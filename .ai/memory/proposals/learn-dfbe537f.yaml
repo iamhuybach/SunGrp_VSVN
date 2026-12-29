@@ -1,0 +1,11 @@
+id: learn-dfbe537f
+kind: project_memory
+title: '[P1][null_or_blank_semantics] Guard from 20261228-refactor-amenity-business-category
+  (80x)'
+content: 'rollback_fn (lines 620-650) wedges whenever the dictionary holds a live
+  category row that did not exist at v_pre. It deactivates the 2 edges -> Resolved:
+  build_reverse_merge_sql now includes WHEN NOT MATCHED BY SOURCE AND t.is_category
+  = true A'
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:20:10.760673+00:00'

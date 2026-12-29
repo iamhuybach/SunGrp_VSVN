@@ -37,14 +37,14 @@ columns:
   spark_type: STRING NOT NULL
   nullable: false
 - name: category_group_code
-  spark_type: STRING NOT NULL
-  nullable: false
+  spark_type: STRING
+  nullable: true
 - name: category_group
-  spark_type: STRING NOT NULL
-  nullable: false
+  spark_type: STRING
+  nullable: true
 - name: amenity_group
-  spark_type: STRING NOT NULL
-  nullable: false
+  spark_type: STRING
+  nullable: true
 - name: enum_label
   spark_type: STRING NOT NULL
   nullable: false

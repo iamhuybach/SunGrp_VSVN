@@ -1,0 +1,10 @@
+id: learn-c8bbe5cd
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (117x)'
+content: _compute_plan() (lines 245-286) validates only table-level sec_cnt == 0 (including
+  inactive rows), dup_cat > 0, and unmatched > 0 against al -> Enforce via Level 3
+  check/test
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T10:46:51.264989+00:00'

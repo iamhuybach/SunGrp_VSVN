@@ -1,6 +1,18 @@
-# Thiết kế master data amenity và place type
+# Thiết kế master data amenity và business_category (place type)
 
-Tài liệu chuẩn cho master data amenity và place type (business category). Đầu vào của task implement sau. Quyết định và lịch sử nằm ở `.ai/tasks/20261204-amenity-place-type-design-lock/decision.md`; tài liệu này chỉ ghi thiết kế đã chốt.
+Tài liệu chuẩn cho master data amenity và business_category (place type). Đầu vào của hệ thống master data giữa Web Portal và Fabric.
+
+> **[CẬP NHẬT 2026-12-28 · `20261228-refactor-amenity-business-category` (D-01..D-06)]**
+> - **Tách bảng trên Web Portal (`poi_mgmt`)**: `business_category` đã tách khỏi `poi_mgmt.amenity` sang bộ 3 bảng chuẩn hóa JSONB do **team Portal sở hữu DDL & seed**: `poi_mgmt.business_sector` (11 ngành), `poi_mgmt.business_category` (142 loại hình, chỉ có `group_code`, **không có `group_code_label` và không có `category_group_code`/`category_group`**), `poi_mgmt.amenity_group` (17 nhóm amenity, đã xóa 7 `group_code` của `business_category`).
+> - **`poi_mgmt.amenity`** giữ nguyên DDL 14 cột cũ nhưng **chỉ còn quản lý `amenity`** (203 giá trị × 3 `lang` = **609 dòng**, gồm 194 amenity gốc giữ nguyên `amenity_id` + 9 amenity Partner mới từ kiểm tra live DEV).
+> - **`poi_mgmt.amenity_map_source`** giữ nguyên cấu trúc và **dùng chung** để map cả `amenity` lẫn `business_category` qua cặp `(enum_group_code, enum_code)` (tổng **934 dòng** = 448 map category + 486 map amenity, gồm 122 map `partner/enum` bổ sung).
+> - **Fabric ingest & Silver dictionary**:
+>   - `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00` nạp đúng 5 bảng Portal cần dùng trên Fabric (`amenity`, `amenity_map_source`, `policy`, `business_sector`, `business_category`), ép `id::text AS id`, `labels::text AS labels` (không nạp `amenity_group` lên Fabric vì mọi node Silver/Gold đều không đọc).
+>   - `NB_SLV_REF_DICTIONARY_AMENITIES` đọc 4 đầu vào bắt buộc (`slv_pm_amenity`, `slv_pm_amenity_map_source`, `slv_pm_business_sector`, `slv_pm_business_category`), ghi `l1_max_loaded_at` cho cả 4 bảng (khớp cổng `Get_Flow_Gate_ENR` của `PL_VV_TRANS_SLV_TO_ENR_15M`), lọc bỏ các dòng category lịch sử còn tồn tại trong L1 `slv_pm_amenity`, và gán `NULL` (`CAST(NULL AS STRING)`) cho 3 cột `category_group_code`, `category_group`, `amenity_group` ở các dòng `is_category = true` (**không xử lý `group_code_label` cho `business_category`**).
+>   - `NB_SLV_POI_ENTITY_NON_ENRICH` bỏ phụ thuộc `category_group_code` khi đọc place type của Partner: `place_type_value(text, enum_group_code)` duyệt các section top-level không thuộc policy (`policies`, `destination_regulations`, `terms_and_conditions`) theo thứ tự tăng dần.
+> - **Triển khai chuẩn (non-prod / chưa go-live)**:
+>   - Portal DEV / DB đang chạy: backup `pg_dump` rồi chạy tay bằng `psql` (`pgadmin`) file `sql/portal/patch_reconcile_amenity_business_category.pg.sql` (idempotent, gắn đủ 3 trigger `updated_at` cho 3 bảng mới).
+>   - Fabric DEV: chạy `dist/fabric/notebooks/NB_APPLY_CATALOG.ipynb` tạo 4 bảng `brz_pm_business_{sector,category}` / `slv_pm_business_{sector,category}` → chạy `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00` (5 bảng) → `DROP` và tạo lại sạch `slv_ref_dictionary_amenities` (3 cột nhóm `nullable: true` từ DDL) + thêm 2 cạnh `slv_pm_business_sector`, `slv_pm_business_category` vào `ctrl_mng_pipeline_config` + xóa watermark cũ → deploy đồng thời `NB_SLV_REF_DICTIONARY_AMENITIES`, `NB_SLV_POI_ENTITY_NON_ENRICH` và cổng `PL_VV_TRANS_SLV_TO_ENR_15M`. Chi tiết nằm trong `.ai/tasks/20261228-refactor-amenity-business-category/runtime-runbook.md`.
 
 Mục tiêu nghiệp vụ: thêm hoặc sửa amenity, place type và cấu hình map trên Web Portal mà không phải sửa tay bảng từ điển trên Fabric, không sửa notebook, không DROP bảng.
 

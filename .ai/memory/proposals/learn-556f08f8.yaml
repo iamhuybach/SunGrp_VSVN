@@ -1,0 +1,11 @@
+id: learn-556f08f8
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (92x)'
+content: 'Broken retry/recovery and rollback state handling: state["v_pre"] is stored
+  only in an ephemeral in-memory dict inside build_migration(), so -> Loaded v_pre
+  durably from ctrl_migration_history in rollback_fn, guarded state[v_pre] post-MERGE,
+  an'
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:17:15.701910+00:00'

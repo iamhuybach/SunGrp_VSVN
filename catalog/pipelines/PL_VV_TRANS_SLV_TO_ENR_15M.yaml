@@ -221,6 +221,26 @@ edges:
   description: null
   nb_name: NB_SLV_REF_DICTIONARY_AMENITIES
 - src_schema: lh_vv_silver.dbo
+  src_tbl: slv_pm_business_sector
+  trg_schema: lh_vv_silver.dbo
+  trg_tbl: slv_ref_dictionary_amenities
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_SLV_REF_DICTIONARY_AMENITIES
+- src_schema: lh_vv_silver.dbo
+  src_tbl: slv_pm_business_category
+  trg_schema: lh_vv_silver.dbo
+  trg_tbl: slv_ref_dictionary_amenities
+  is_active: 1
+  priority: 1
+  load_mode: RECOMPUTE
+  load_params: null
+  description: null
+  nb_name: NB_SLV_REF_DICTIONARY_AMENITIES
+- src_schema: lh_vv_silver.dbo
   src_tbl: slv_ref_dictionary_amenities
   trg_schema: lh_vv_silver.dbo
   trg_tbl: slv_poi_entity_non_enrich

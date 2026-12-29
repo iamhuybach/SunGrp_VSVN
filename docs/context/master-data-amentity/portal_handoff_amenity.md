@@ -1,19 +1,23 @@
-# Handoff Portal: master data amenity
+# Handoff Portal: master data amenity và business_category
 
-2026-12-09 · bachnh
+2026-12-28 · cập nhật sau task `20261228-refactor-amenity-business-category` (D-01..D-06)
 
 ## Bối cảnh và phạm vi
 
-Team Portal xây chức năng quản lý hai bảng master data `amenity` và `amenity_map_source` trên Web Portal. Bảng và dữ liệu khởi tạo đã có sẵn trên PostgreSQL portal, schema `poi_mgmt`. Mọi thay đổi người dùng Portal lưu vào hai bảng này sẽ tự đi tới Fabric và API POI, không cần team Data sửa tay.
+Team Portal sở hữu toàn bộ DDL và seed các bảng master data trong schema `poi_mgmt` (PostgreSQL Web Portal), gồm 6 bảng: `business_sector`, `business_category`, `amenity_group`, `amenity`, `amenity_map_source` và `policy`. Repo Data giữ bộ DDL/seed tham chiếu đồng bộ và script reconcile `sql/portal/patch_reconcile_amenity_business_category.pg.sql` (chạy tay qua `psql` bằng `pgadmin`).
 
 | Việc | Team Data | Team Portal |
 | --- | --- | --- |
-| Thiết kế cột, khóa, ràng buộc (DDL) | Sở hữu. Mọi thay đổi schema phải qua team Data | Đề xuất khi cần |
-| Dữ liệu khởi tạo (1,008 dòng `amenity`, 812 dòng `amenity_map_source`) | Đã nạp một lần | Không nạp lại |
-| Thêm, sửa, ngừng dùng dòng sau khởi tạo | Không ghi | Sở hữu: màn hình FE và API BE |
-| Đọc dữ liệu sang Fabric (30 phút một lần) | Sở hữu pipeline | Tuân thủ hợp đồng ghi dữ liệu bên dưới |
+| DDL & seed trên PostgreSQL Portal | Giữ tài liệu hợp đồng, DDL/seed tham chiếu & file reconcile `sql/portal/patch_reconcile_amenity_business_category.pg.sql` | Sở hữu DDL & seed (`V202612152155` + màn hình FE/API BE) |
+| Dữ liệu chuẩn sau tách (D-01..D-03) | 11 `business_sector`, 142 `business_category`, 17 `amenity_group`, 609 dòng `amenity` (203 giá trị × 3 lang, không chứa category), 934 dòng `amenity_map_source` (448 category + 486 amenity) | Duy trì đồng bộ qua FE/BE, không xóa cứng, giữ đủ trigger `updated_at` trên cả 6 bảng |
+| Đọc dữ liệu sang Fabric (30 phút một lần) | Sở hữu `PL_VV_TRANSFORM_PM_TO_SILVER_FL_00` (5 bảng: `amenity`, `amenity_map_source`, `policy`, `business_sector`, `business_category`; không nạp `amenity_group`) + `NB_SLV_REF_DICTIONARY_AMENITIES` (4 đầu vào) | Tuân thủ hợp đồng ghi dữ liệu (`updated_at` UTC, `is_active = false`, không sửa cột mã) |
 
-Bảng `policy` cùng schema nhưng nằm ngoài tài liệu này.
+- **`poi_mgmt.amenity`** giữ nguyên cấu trúc 14 cột cũ nhưng **không còn chứa các dòng `business_category`**.
+- **`poi_mgmt.business_category`** quản lý riêng các loại hình POI (`labels jsonb`, có `group_code`, **không có `group_code_label`**; Fabric không xử lý `group_code_label` cho `business_category` và để `NULL` ở 3 cột nhóm trên `slv_ref_dictionary_amenities` khi `is_category = true`).
+- **`poi_mgmt.amenity_group`** bỏ 7 `group_code` của `business_category`, chỉ còn **17 nhóm amenity**.
+- **`poi_mgmt.amenity_map_source`** tiếp tục **dùng chung** cho cả `amenity` và `business_category` qua cặp `(enum_group_code, enum_code)`.
+
+Bảng `policy` cùng schema nhưng nằm ngoài tài liệu chi tiết bên dưới.
 
 ## Mô hình dữ liệu
 
@@ -124,7 +128,7 @@ Có hai cách tính đúng: gọi biểu thức trên ngay trong câu INSERT/UPD
 Fabric đọc hai bảng 30 phút một lần, chỉ lấy các dòng có `updated_at` mới. Vi phạm một quy tắc dưới đây làm dữ liệu không tới được Fabric và API, mà không có lỗi nào báo ra.
 
 1. **Không cần ghi `updated_at`.** Database tự gán: mặc định `now()` khi INSERT, trigger `BEFORE UPDATE` gán `now()` ở mọi UPDATE (file `sql/portal/patch_pm_updated_at_trigger.pg.sql`). Giá trị BE gửi vào cột này bị ghi đè. Không tắt trigger và không sửa dữ liệu bằng đường đi vòng trigger; dòng đổi mà `updated_at` không đổi sẽ không tới Fabric.
-2. **Không DELETE.** Ngừng dùng bằng `is_active = false`. Dòng bị xóa cứng sẽ làm pipeline Fabric dừng với lỗi kiểm tra đầy đủ.
+2. **Không DELETE cứng trên toàn bộ 5 bảng master (`business_sector`, `business_category`, `amenity_group`, `amenity`, `amenity_map_source`).** Ngừng dùng bằng `is_active = false`. Do L1 trên Fabric là append-history (không bắt sự kiện `DELETE`), việc xóa cứng rồi tạo lại `business_category` / `business_sector` bằng UUID mới cho cùng `(group_code, code)` hoặc `code` sẽ khiến cả 2 UUID cùng ở trạng thái `is_active = true` ở L1 và làm các cổng `dup_cat` / `dup_sec` của `NB_SLV_REF_DICTIONARY_AMENITIES` fail-closed.
 3. **Không sửa các cột mã** (`business_sector_code`, `category_group_code`, `enum_group_code`, `enum_code`, `lang`, `amenity_id`) trên dòng đã có. Đổi mã = ngừng dùng giá trị cũ và tạo giá trị mới cùng dòng map mới. Chỉ sửa nhãn và `is_active`.
 4. **Giá trị mới = 3 dòng `amenity` (`vi`, `en`, `ko`) cùng một `amenity_id` + các dòng map, trong một transaction.** Thiếu một ngôn ngữ thì dòng map không khớp ở ngôn ngữ đó.
 5. **Tính `amenity_hash` đúng công thức.** Database từ chối nếu sai.
@@ -159,24 +163,29 @@ Nhóm giá trị nào là place type do Fabric quy định: `main_category`, `co
 
 Dòng map `partner` phải ghi đúng chữ partner gửi lên (phân biệt hoa thường, giữ dấu cách). Dòng map `google` dùng đúng tên Google type hoặc tên cờ, ví dụ `steak_house`, `freeStreetParking`.
 
-## Dữ liệu khởi tạo và tài liệu tham chiếu
+## Dữ liệu khởi tạo, reconcile DEV và tài liệu tham chiếu
 
-Dữ liệu khởi tạo đã nạp trên portal DEV: 336 giá trị (142 place type, 194 amenity) × 3 ngôn ngữ = 1,008 dòng `amenity`, và 812 dòng `amenity_map_source`. Mọi dòng đang `is_active = true`.
+Dữ liệu chuẩn sau khi tách `business_category` và bổ sung enum Partner live DEV (`20261228-refactor-amenity-business-category`):
+- `business_sector`: **11** dòng (`labels jsonb` đủ `vi`, `en`, `ko`).
+- `business_category`: **142** dòng (`labels jsonb` đủ `vi`, `en`, `ko`, `group_code` không có nhãn nhóm).
+- `amenity_group`: **17** dòng (đã xóa 7 `group_code` của `business_category`).
+- `amenity`: **203** giá trị amenity (194 cũ + 9 Partner mới) × 3 ngôn ngữ = **609** dòng.
+- `amenity_map_source`: **934** dòng (812 cũ + 122 map `partner/enum` bổ sung: 70 category + 52 amenity; gồm 448 map category và 486 map amenity).
 
 | `source` / `map_type` | Dòng |
 | --- | ---: |
-| `partner` / `enum` | 254 |
-| `google` / `gg_type` | 516 |
+| `partner` / `enum` | 376 (148 category + 228 amenity) |
+| `google` / `gg_type` | 516 (300 category + 216 amenity) |
 | `google` / `gg_bool` | 42 |
 
-File trong repository VSVN (team Data gửi kèm khi cần):
+File trong repository VSVN:
 
 | File | Nội dung |
 | --- | --- |
-| `sql/portal/init/portal_master_ddl.pg.sql` | DDL ba bảng `amenity`, `amenity_map_source`, `policy` |
-| `sql/portal/patch_pm_updated_at_trigger.pg.sql` | Trigger `BEFORE UPDATE` gán `updated_at = now()` cho ba bảng. Môi trường mới chạy sau DDL, trước seed |
-| `sql/portal/init/portal_master_seed.pg.sql` | Dữ liệu khởi tạo, chạy một lần khi lên môi trường mới |
-| `docs/context/master-data-amentity/portal_master_amenity.xlsx` | Toàn bộ dữ liệu hai bảng dạng Excel, bỏ cột hệ thống |
+| `sql/portal/patch_reconcile_amenity_business_category.pg.sql` | **Script reconcile chạy tay qua `psql` (`pgadmin`) cho DEV / DB đã chạy `V202612152155`**: kiểm tra parity, xóa 7 `amenity_group` thừa, xóa 426 dòng category khỏi `amenity`, thêm 27 dòng amenity mới + 122 dòng map Partner + gắn 3 trigger `updated_at` (idempotent) |
+| `sql/portal/init/portal_master_ddl.pg.sql` | DDL tham chiếu 6 bảng (fresh env) |
+| `sql/portal/patch_pm_updated_at_trigger.pg.sql` | Trigger `BEFORE UPDATE` gán `updated_at = now()` cho 6 bảng (fresh env) |
+| `sql/portal/init/portal_master_seed.pg.sql` | Dữ liệu khởi tạo tham chiếu 6 bảng (fresh env) |
 | `docs/context/master-data-amentity/amenity_design.md` | Thiết kế đầy đủ phía Data |
 
 Câu hỏi mở:

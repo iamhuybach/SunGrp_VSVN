@@ -1,0 +1,10 @@
+id: learn-b3d6362b
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261228-refactor-amenity-business-category
+  (46x)'
+content: 'Internal contract contradiction in Portal handoff spec: the top summary
+  (lines 12-21) states that business_category was split out of poi_mgm -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:18:51.910495+00:00'

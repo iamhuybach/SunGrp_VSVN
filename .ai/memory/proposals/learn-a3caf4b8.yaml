@@ -1,0 +1,9 @@
+id: learn-a3caf4b8
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261228-refactor-amenity-business-category
+  (94x)'
+content: 'Missing duplicate-code guard on slv_pm_business_sector in both .py and notebooks/NB_SLV_REF_DICTIONARY_AMENITIES.ipynb
+  (cell dictbuild): L1  -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261228-refactor-amenity-business-category
+status: pending
+created_at: '2026-12-29T08:17:27.632608+00:00'
