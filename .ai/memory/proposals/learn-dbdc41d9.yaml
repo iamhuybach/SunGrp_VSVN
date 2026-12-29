@@ -1,0 +1,10 @@
+id: learn-dbdc41d9
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261229-standardize-gold-init-environment
+  (31x)'
+content: 'Lock lease refresh gap & unverified fail-closed lock semantics: LOCK_PLS
+  (ENR_15M, GLD_30M, GLD_1H) are acquired once before stage="map", an -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:54:28.485743+00:00'

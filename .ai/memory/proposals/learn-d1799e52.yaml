@@ -1,0 +1,10 @@
+id: learn-d1799e52
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-standardize-gold-init-environment
+  (108x)'
+content: (Pre-existing, INV-05 idempotency) In cell lgpmain (enr_info, ~L1591-L1595),
+  enr_det_w orders duplicate poi_detail rows per poi_id only by ( -> Duplicate of
+  STATE-001; fixed via full 9-column enr_det_w orderBy.
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:55:28.163137+00:00'

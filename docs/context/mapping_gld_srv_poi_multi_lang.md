@@ -54,7 +54,7 @@ Lakehouse.schema: `lh_vv_gold.dbo`.
 | | timestamp | field hệ thống | created_at |
 | | timestamp | field hệ thống | updated_at |
 
-Vị trí cột (D-11): hai nhãn sau `review_summary`, trước `row_hash` ở gold và `gld_init_srv_poi_multi_lang`. `apps.srv_poi_multi_lang` có hai nhãn sau `experience` trong `CREATE` của `sql/postgres/gld_srv_serve.pg.sql`; DB đã migrate có hai cột ở cuối bảng (`ADD COLUMN`, A-9), nên Copy Job map theo tên cột. `story`, `local_tips`, `review_summary` vẫn chỉ ở gold (D-13).
+Vị trí cột (D-11): hai nhãn sau `review_summary`, trước `row_hash` ở gold. `apps.srv_poi_multi_lang` có hai nhãn sau `experience` trong `CREATE` của `sql/postgres/gld_srv_serve.pg.sql`; DB đã migrate có hai cột ở cuối bảng (`ADD COLUMN`, A-9), nên Copy Job map theo tên cột. `story`, `local_tips`, `review_summary` vẫn chỉ ở gold (D-13).
 
 ## 2. Grain silver đã chốt — 20261116-enr-lang-destination-from-bronze
 

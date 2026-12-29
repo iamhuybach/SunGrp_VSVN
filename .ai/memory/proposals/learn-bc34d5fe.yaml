@@ -1,0 +1,9 @@
+id: learn-bc34d5fe
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-standardize-gold-init-environment
+  (79x)'
+content: 'Missing behavioral and runtime idempotency evidence: test_prune_flag_controls_not_matched_by_source_sql
+  executes map_sync_sql and legacy_ups -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:54:56.744218+00:00'

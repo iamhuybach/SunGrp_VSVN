@@ -1,0 +1,10 @@
+id: learn-432c43ad
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-standardize-gold-init-environment
+  (106x)'
+content: 'Duplicate-PK asymmetry in stale metrics and INFO_FQ prev join: stale_count
+  does not call dropDuplicates(list(pk)) on live target rows, while -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:54:50.669646+00:00'

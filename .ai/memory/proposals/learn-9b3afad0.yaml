@@ -1,0 +1,10 @@
+id: learn-9b3afad0
+kind: project_memory
+title: '[P2][security_auth_or_config] Guard from 20261229-standardize-gold-init-environment
+  (6x)'
+content: Opt-in destructive mode p_prune_missing='true' has no empty-source guard,
+  no confirmation token, and silently disables the poi_id_repointed_ -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T18:00:54.702264+00:00'

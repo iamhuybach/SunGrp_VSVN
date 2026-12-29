@@ -104,11 +104,11 @@ def test_legacy_upsert_updates_only_legacy_rows():
     assert "t.`load_origin` IS NULL AND t.`deleted_at` IS NULL AND t.`row_hash` = s.`row_hash`" in claimed
     assert "t.`load_origin` = 'LEGACY_INIT'" in claimed
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
-    assert '"info", "info", True, keep_cols=("destination_id",))' in main
-    assert '"multi_lang", True)' in main
+    assert '"info", "info", True, keep_cols=("destination_id", "destination_portal_id"))' in main
+    assert '"multi_lang", True, retire_df=_ml_retire_df if _ml_retire_n else None)' in main
     assert 'display["experiences"].alias("experience")' in main
-    assert '"media", "media", True, True)' in main
-    assert 'MEDIA_FQ = f"{TARGET_WS}.lh_vv_gold.dbo.{PREFIX}srv_poi_media_gallery"' in _cell(
+    assert '"media", "media", True, True, retire_df=_media_retire_df if _media_retire_n else None)' in main
+    assert 'MEDIA_FQ = f"{TARGET_WS}.lh_vv_gold.dbo.gld_srv_poi_media_gallery"' in _cell(
         _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpconst")
 
 
@@ -122,16 +122,22 @@ def test_new_poi_id_hash_order():
 
 def test_init_target_workspace_param():
     notebook = _notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb")
+    params_cell = next(c for c in notebook["cells"] if c.get("id") == "lgpparams")
+    assert params_cell["metadata"].get("tags") == ["parameters"]
+    params_src = "".join(params_cell["source"])
+    assert 'p_target_ws = ""' in params_src
+    assert 'p_prune_missing = "false"' in params_src
+    assert "p_scope" not in params_src
     constants = _cell(notebook, "lgpconst")
-    assert 'p_target_ws = ""' in _cell(notebook, "lgpparams")
-    assert "sgr_visitvn_dev" not in constants
-    # D-12: nguồn theo p_scope; prd_batch là nguồn ưu tiên của luồng gld.
-    assert 'PRD_WS = "sgr_visitvn_prd_batch"' in constants
+    for banned in ("sgr_visitvn_dev", "sgr_visitvn_prd_batch", "PRD_WS", "gld_init"):
+        assert banned not in constants, banned
+    assert "SOURCES = (TARGET_WS,)" in constants
     assert 'OLD_OF = {ws: f"{ws}.lh_vv_gold.dbo" for ws in SOURCES}' in constants
-    for name in ("MAP_FQ", "INFO_FQ", "ML_FQ", "REV_FQ", "AMENITY_FQ", "MEDIA_FQ", "DICT_FQ"):
+    for name in ("MAP_FQ", "INFO_FQ", "ML_FQ", "REV_FQ", "AMENITY_FQ", "MEDIA_FQ", "ENR_INFO_FQ", "DICT_FQ"):
         assert f'{name} = f"{{TARGET_WS}}.' in constants
     main = _cell(notebook, "lgpmain")
-    assert "sgr_visitvn_dev" not in main
+    for banned in ("sgr_visitvn_dev", "sgr_visitvn_prd_batch", "PRD_WS", "gld_init"):
+        assert banned not in main, banned
     assert "_workspace_name() != TARGET_WS" in main
     assert "if fq not in TARGETS:" in main
     assert 'F.col("_s_legacy_poi_id").isNotNull()' in main
@@ -177,7 +183,7 @@ def test_amenity_enum_values_and_dictionary_join():
     assert r'F.element_at(F.split(path, "\\."), -1) == F.col("d._raw")' in main
     assert '(F.lower(F.trim(F.col("e.business_sector"))) == F.col("d._sector"))' in main
     # 20261211-d13-label-code-contract (A-4): khoá ghi đổi tên theo gold mới.
-    assert '("poi_id", "amenity_group", "amenity", "lang"), "amenity", "amenity", True)' in main
+    assert '("poi_id", "amenity_group", "amenity", "lang"), "amenity", "amenity", True,' in main
     assert '("poi_id", "enum_group_code", "enum_code", "lang"), "amenity", "amenity", True)' not in main
 
 
@@ -310,7 +316,7 @@ def test_init_destination_full_array_before_writes():
     assert 'F.to_json(F.from_json(F.col("_ids"), "array<string>"))' in main
     assert '.otherwise(F.col("_ids")))' in main
     assert main.index('stage = "destination"') < main.index("write_insert_only(MAP_FQ")
-    assert 'master_cols = ["is_recommended", "destination_name"]' in main
+    assert 'master_cols = ["is_recommended", "destination_name", *BOOKING_COLS]' in main
     assert main.index('.join(dest_one, "legacy_poi_id", "left")') < main.index("n_before = info_src.count()")
 
 
@@ -341,7 +347,7 @@ def test_init_enriched_pins_and_types():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert '"ai_enriched_poi"' in main
     assert "AI_TYPES" in main and "local_tips_or_neighborhood" in main
-    assert main.index("AI_TYPES") < main.index('EXEC = (')
+    assert main.index("AI_TYPES") < main.index('EXEC = "lgp-"')
     assert 'ddl_hint("oldpricepy")' in main
 
 
@@ -383,7 +389,7 @@ def test_init_destination_unchanged_guard():
     assert main.index("destination_changed_n") < main.index("write_insert_only(INFO_FQ")
     assert 'load_origin = \'LEGACY_INIT\'' in main
     assert 'if p_mode == "RUN" and summary["info"]["destination_changed_n"] > 0:' not in main
-    assert 'keep_cols=("destination_id",)' in main
+    assert 'keep_cols=("destination_id", "destination_portal_id")' in main
     assert "pin không khớp map đã ghi" not in main
     # D-12: map ghi theo nguồn (map_sync_sql); dòng lệch ghi lại, dòng mất nguồn xoá cứng.
     assert 'write_insert_only(MAP_FQ, map_src.select(*id_cols), ("legacy_poi_id",), "map", "map", map_sync=True)' in main
@@ -405,7 +411,7 @@ def test_init_destination_unchanged_guard():
 def test_init_ml_review_summary():
     main = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpmain")
     assert '"ref_review_summary": "string"' in main
-    assert main.index('ddl_hint("srvmlrevpy")') < main.index('EXEC = (')
+    assert main.index('ddl_hint("srvmlrevpy")') < main.index('EXEC = "lgp-"')
     rs = main.split("rs = (ai.join", 1)[1].split("if ml_src.count() != n_ml:", 1)[0]
     assert '.where("review_summary IS NOT NULL").dropDuplicates()' in rs
     assert 'F.when(F.trim(F.col("_rs")) != ""' in rs
@@ -608,8 +614,6 @@ def test_d13_legacy_amenity_key_renamed():
     assert stage.index("am_src = (hit.where(") < stage.index("am_key = [")
     assert 'stale_count(am_src, AMENITY_FQ, am_key)' in stage
     assert '"dup_key_n": am_src.groupBy(*am_key).count()' in stage
-    spec_source = _cell(_notebook("NB_SETUP_GLD_INIT_DDL.ipynb"), "gidspecs")
-    assert "\"key\": ('poi_id', 'amenity_group', 'amenity', 'lang')" in spec_source
 
 
 def test_d13_legacy_info_drops_code_column():
@@ -617,7 +621,7 @@ def test_d13_legacy_info_drops_code_column():
     for line in (
         'sector_code = F.when(sector_blank, F.lit(None).cast("string")).otherwise(F.lower(F.trim("business_sector")))',
         # GATE-004: sector_normalized_n và guard số dòng trong một aggregate.
-        'F.sum(F.when(~F.col("business_sector").eqNullSafe(sector_code), 1).otherwise(0)).alias("norm")).first()',
+        'F.sum(F.when(~F.col("business_sector").eqNullSafe(sector_code), 1).otherwise(0)).alias("norm"),',
         'summary["info"]["category_code"]["sector_normalized_n"] = int(irow["norm"] or 0)',
         'info_src = (info_src.withColumn("business_category", F.col("business_category_code"))',
         '.withColumn("business_sector", sector_code)',
@@ -629,11 +633,6 @@ def test_d13_legacy_info_drops_code_column():
     # Mã ngành/loại của multi_lang lấy theo info sau RUN: node sống giữ mã của node, còn lại lấy info_src.
     assert 'node_codes = (spark.table(INFO_FQ).where("load_origin IS NULL AND deleted_at IS NULL")' in main
     assert '.join(node_codes.select("poi_id"), "poi_id", "left_anti"))' in main
-    spec_source = _cell(_notebook("NB_SETUP_GLD_INIT_DDL.ipynb"), "gidspecs")
-    init_ns: dict = {}
-    exec(spec_source.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0], init_ns)  # noqa: S102
-    srv_info_cols = [c[0] for c in next(s for s in init_ns["INIT_SPECS"] if s["table"] == "gld_init_srv_poi_info")["cols"]]
-    assert "business_category_code" not in srv_info_cols
 
 
 def test_d13_legacy_schema_guard_hint():
@@ -702,10 +701,10 @@ def test_r1_is_active_from_legacy_any_lang():
     assert 'F.lit(True).alias("is_active")' not in info
     assert '"new_inactive_n": info_src.where("NOT is_active").count()' in info
     assert '"lost_row_inactive_n": lost_row_inactive_n' in info
-    guard = 'for flag in ("is_active", "is_recommended"):\n    if dict(pm_pin.dtypes).get(flag) != "boolean":'
-    assert main.index(guard) < main.index("EXEC = (")
+    guard = 'for flag in ("is_active", "is_recommended"):\n    if pm_dtypes.get(flag) != "boolean":'
+    assert main.index(guard) < main.index('EXEC = "lgp-"')
     # is_active không nằm trong keep_cols: RUN phải ghi được false lên dòng LEGACY_INIT đã có.
-    assert 'True, keep_cols=("destination_id",))' in info
+    assert 'True, keep_cols=("destination_id", "destination_portal_id"))' in info
     # R1 (c): media không đổi theo cờ của POI.
     assert 'F.lit(True).alias("is_active")' in _between(main, 'stage = "media_preflight"', "blob_conflict_n = ")
 
@@ -715,7 +714,7 @@ def test_u6_is_recommended_old_flag_then_partner():
     line = '.withColumn("is_recommended", F.coalesce(F.col("is_recommended"), is_p))'
     metric = 'summary["info"]["recommended_from_old_n"] = info_src.where("is_recommended IS NOT NULL").count()'
     assert main.count(line) == 1 and main.index(metric) < main.index(line)
-    assert 'master_cols = ["is_recommended", "destination_name"]' in main
+    assert 'master_cols = ["is_recommended", "destination_name", *BOOKING_COLS]' in main
 
 
 def test_u1_media_all_langs_cover_order():
@@ -748,7 +747,7 @@ def test_u1_media_guard_before_first_write():
 def test_r2_keep_only_pinned_frames():
     """Frame persist không được đọc bảng đích: mọi lần đọc đích phải lazy để thấy đúng trạng thái trước/sau ghi."""
     main = _legacy_main()
-    kept = re.findall(r"(?m)^    (\w+) = keep\((\w+)\)", main)
+    kept = re.findall(r"(?m)^(?:    |        )(\w+) = keep\((\w+)\)", main)
     assert kept and all(left == right for left, right in kept)
     names = {left for left, _ in kept}
     assert {"pm", "map_src", "mp", "vi_key", "rows", "info_src", "rev_src", "am_src"} <= names
@@ -843,7 +842,7 @@ def test_enr_poi_info_init_invariants_and_pipeline_ownership():
     assert 'enr_col_mismatch = sorted((enr_unloaded ^ {"primary_type"}) | enr_extra_cols)' in stage
     assert '"google_cols_not_google"' in stage and '"enrich_flag_null"' in stage
     assert 'F.lit("vi").alias("language_code")' in stage
-    assert 'write_insert_only(ENR_INFO_FQ, to_target(enr_src, ENR_INFO_FQ, batch_ts), ("poi_id",), "enr_info", "enr_info", True)' in stage
+    assert 'write_insert_only(ENR_INFO_FQ, to_target(enr_src, ENR_INFO_FQ, batch_ts), ("poi_id",), "enr_info", "enr_info", True, retire_df=_enr_retire_df if _enr_retire_n else None)' in stage
     # INV-11: dual-lock acquire, refresh, and per-lock reverse release without masking FAILED.
     tail = main[main.rindex("finally:"):]
     assert "for pl_name in reversed(locked):" in tail
@@ -863,4 +862,204 @@ def test_legacy_info_populates_and_guards_source_id():
     guard = 'if p_mode == "RUN" and summary["info"]["source_id_null_n"]:'
     assert guard in info
     assert info.index(guard) < info.index('info_out = to_target(info_src.drop("_inactive"), INFO_FQ, batch_ts)')
+
+
+def _const_ns(target: str, prune: str = "false", **extra) -> dict:
+    namespace = {"p_target_ws": target, "p_prune_missing": prune, **extra}
+    exec(_cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgpconst"), namespace)  # noqa: S102
+    return namespace
+
+
+def test_single_env_consolidation_and_retired_sandbox_files():
+    """INV-01, INV-02, INV-04, INV-15: single-workspace sourcing, strict PRUNE & stale p_scope rejection, retired files."""
+    assert not (ROOT / "notebooks" / "NB_SETUP_GLD_INIT_DDL.ipynb").exists()
+    assert not (ROOT / "local" / "once" / "legacy-init-sgr-visitvn-dev.ipynb").exists()
+    assert not (ROOT / "tests" / "test_gld_init_legacy_poi_sandbox_contract.py").exists()
+    for ws in ("sgr_visitvn_dev", "sgr_visitvn_stg", "sgr_visitvn_prd_batch"):
+        ns = _const_ns(ws)
+        assert ns["SOURCES"] == (ws,)
+        assert ns["OLD_OF"] == {ws: f"{ws}.lh_vv_gold.dbo"}
+        assert ns["PRUNE"] is False
+        assert ns["USE_LOCK"] is True
+        assert ns["LOCK_PLS"] == ("PL_VV_TRANS_SLV_TO_ENR_15M", "PL_VV_TRANS_SLV_TO_GLD_30M", "PL_VV_TRANS_SLV_TO_GLD_1H")
+        assert ns["TARGETS"] == (
+            f"{ws}.lh_vv_gold.dbo.gld_poi_legacy_id_map",
+            f"{ws}.lh_vv_gold.dbo.gld_srv_poi_info",
+            f"{ws}.lh_vv_gold.dbo.gld_srv_poi_multi_lang",
+            f"{ws}.lh_vv_gold.dbo.gld_srv_poi_review",
+            f"{ws}.lh_vv_gold.dbo.gld_srv_poi_amenity",
+            f"{ws}.lh_vv_gold.dbo.gld_srv_poi_media_gallery",
+            f"{ws}.lh_vv_gold.enr.gld_enr_poi_info",
+        )
+        assert ns["DICT_FQ"] == f"{ws}.lh_vv_silver.dbo.slv_ref_dictionary_amenities"
+        assert ns["ENR_ML_FQ"] == f"{ws}.lh_vv_silver.dbo.slv_enr_poi_info_multi_lang"
+        assert ns["ENR_DEST_FQ"] == f"{ws}.lh_vv_silver.dbo.slv_enr_poi_destination"
+    assert _const_ns("sgr_visitvn_dev", "TRUE")["PRUNE"] is True
+    assert _const_ns("sgr_visitvn_dev", " false ")["PRUNE"] is False
+    assert _const_ns("sgr_visitvn_dev", "false", p_scope="gld")["SOURCES"] == ("sgr_visitvn_dev",)
+    for bad_prune in ("", "yes", "0", "1", None):
+        try:
+            _const_ns("sgr_visitvn_dev", bad_prune)
+        except RuntimeError:
+            continue
+        raise AssertionError(f"Expected RuntimeError for p_prune_missing={bad_prune!r}")
+    for bad_scope in ("gld_init", "sandbox", "GLD", 123):
+        try:
+            _const_ns("sgr_visitvn_dev", "false", p_scope=bad_scope)
+        except RuntimeError:
+            continue
+        raise AssertionError(f"Expected RuntimeError for stale p_scope={bad_scope!r}")
+    code = _all_code("NB_SETUP_LEGACY_GOLD_POI.ipynb")
+    for token in ("gld_init", "PRD_WS", "sgr_visitvn_prd_batch", "WIN[", "LOSE[", "ALL_MASTER", "higher_legacy", "higher_new"):
+        assert token not in code, token
+    main = _legacy_main()
+    assert 'EXEC = "lgp-" + uuid.uuid4().hex' in main
+    assert '"scope": "gld", "prune_missing": PRUNE' in main
+    for token in ("ctrl_", "saveAsTable", ".write.", "DROP", "TRUNCATE"):
+        assert token not in main
+
+
+def test_prune_flag_controls_not_matched_by_source_sql():
+    """INV-03, INV-04, INV-05, INV-06: PRUNE=False omits NOT MATCHED BY SOURCE on map and all 6 Gold tables."""
+    pure = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
+    namespace = {"quote_name": lambda fq: fq}
+    exec(_func(pure, "map_sync_sql"), namespace)  # noqa: S102
+    exec(_func(pure, "legacy_upsert_sql"), namespace)  # noqa: S102
+    map_no_prune = namespace["map_sync_sql"]("ws.lh_vv_gold.dbo.gld_poi_legacy_id_map", "v", ["legacy_poi_id", "poi_id"], ("legacy_poi_id",), False)
+    assert "NOT MATCHED BY SOURCE" not in map_no_prune and "DELETE" not in map_no_prune
+    assert "WHEN MATCHED AND (NOT (t.`poi_id` <=> s.`poi_id`)) THEN UPDATE SET t.`poi_id` = s.`poi_id`" in map_no_prune
+    assert "WHEN NOT MATCHED THEN INSERT" in map_no_prune
+    map_prune = namespace["map_sync_sql"]("ws.lh_vv_gold.dbo.gld_poi_legacy_id_map", "v", ["legacy_poi_id", "poi_id"], ("legacy_poi_id",), True)
+    assert map_prune.endswith("WHEN NOT MATCHED BY SOURCE THEN DELETE")
+    cols = ["poi_id", "poi_name", "row_hash", "updated_at", "created_at", "deleted_at", "load_origin"]
+    gld_no_prune = namespace["legacy_upsert_sql"]("ws.lh_vv_gold.dbo.gld_srv_poi_info", "v", cols, ("poi_id",), False, (), False)
+    assert "NOT MATCHED BY SOURCE" not in gld_no_prune and "DELETE" not in gld_no_prune
+    gld_prune = namespace["legacy_upsert_sql"]("ws.lh_vv_gold.dbo.gld_srv_poi_info", "v", cols, ("poi_id",), False, (), True)
+    assert "WHEN NOT MATCHED BY SOURCE AND t.`load_origin` = 'LEGACY_INIT' AND t.`deleted_at` IS NULL" in gld_prune
+    atomic_retire_sql = namespace["legacy_upsert_sql"](
+        "ws.lh_vv_gold.enr.gld_enr_poi_info", "v_merge", cols + ["_lgp_retire"], ("poi_id",), False, (), False, "_lgp_retire"
+    )
+    assert "ON t.`poi_id` = s.`poi_id`" in atomic_retire_sql
+    assert "WHEN MATCHED AND s.`_lgp_retire` = true AND t.`load_origin` = 'LEGACY_INIT' AND t.`deleted_at` IS NULL THEN UPDATE SET t.`deleted_at` = current_timestamp(), t.`updated_at` = current_timestamp()" in atomic_retire_sql
+    assert "WHEN MATCHED AND NOT s.`_lgp_retire` AND t.`load_origin` = 'LEGACY_INIT'" in atomic_retire_sql
+    assert "WHEN NOT MATCHED AND NOT s.`_lgp_retire` THEN INSERT (`poi_id`, `poi_name`, `row_hash`, `updated_at`, `created_at`, `deleted_at`, `load_origin`)" in atomic_retire_sql
+    assert "NOT MATCHED BY SOURCE" not in atomic_retire_sql and "DELETE" not in atomic_retire_sql
+    assert "`_lgp_retire`" not in atomic_retire_sql.split("THEN INSERT", 1)[1]
+    media_retire_sql = namespace["legacy_upsert_sql"](
+        "ws.lh_vv_gold.dbo.gld_srv_poi_media_gallery", "v_med",
+        ["media_id", "poi_id", "row_hash", "updated_at", "created_at", "deleted_at", "load_origin", "_lgp_retire"],
+        ("media_id", "poi_id"), True, (), False, "_lgp_retire",
+    )
+    assert "WHEN MATCHED AND s.`_lgp_retire` = true AND t.`load_origin` = 'LEGACY_INIT' AND t.`deleted_at` IS NULL" in media_retire_sql
+    assert "WHEN MATCHED AND NOT s.`_lgp_retire` AND t.`load_origin` IS NULL AND t.`deleted_at` IS NULL AND t.`row_hash` = s.`row_hash`" in media_retire_sql
+    assert "WHEN NOT MATCHED AND NOT s.`_lgp_retire` THEN INSERT" in media_retire_sql
+    main = _legacy_main()
+    assert "sql = map_sync_sql(fq, view, df.columns, pk, PRUNE)" in main
+    assert "sql = legacy_upsert_sql(fq, view, write_df.columns, pk, claim_null, keep_cols, PRUNE, retire_col)" in main
+    assert "retire_in_source(" not in main
+    assert '"hard_delete_n": lost_n if PRUNE else 0' in main
+    assert '"stale_n": lost_n' in main
+    assert '"poi_id_repointed_n": poi_id_repointed_n' in main
+    assert 'summary["info"]["stale_n"] = _info_stale' in main
+    assert 'summary["info"]["soft_delete_n"] = _info_stale if PRUNE else 0' in main
+    for slot, s_var, r_var, df_var in (
+        ("multi_lang", "_ml_stale", "_ml_retire_n", "_ml_retire_df"),
+        ("review", "_rev_stale", "_rev_retire_n", "_rev_retire_df"),
+        ("media", "_media_stale", "_media_retire_n", "_media_retire_df"),
+        ("amenity", "_am_stale", "_am_retire_n", "_am_retire_df"),
+        ("enr_info", "_enr_stale", "_enr_retire_n", "_enr_retire_df"),
+    ):
+        assert f'summary["{slot}"]["stale_n"] = {s_var}' in main, slot
+        assert f'summary["{slot}"]["in_source_retire_n"] = {r_var}' in main, slot
+        assert f'summary["{slot}"]["soft_delete_n"] = {s_var} if PRUNE else {r_var}' in main, slot
+        assert f"retire_df={df_var} if {r_var} else None" in main, slot
+
+
+def test_booking_and_destination_portal_id_invariants():
+    """INV-07..INV-13: fail-closed schema guards, sentinel pre-write guard, partner-only booking in info & enr_info, destination_portal_id retention."""
+    pure = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
+    main = _legacy_main()
+    assert 'BOOKING_COLS = ("booking_status", "booking_method", "booking_url")' in pure
+    assert 'BOOKING_SENTINEL = "__debezium_unavailable_value"' in pure
+    assert "def clean_partner_booking(col, is_partner):" in pure
+    # INV-08: fail-closed preflight schema checks before DICT read (targets) and before EXEC (pm_pin).
+    dict_read = main.index("DICT = spark.sql(")
+    info_guard = main.index('for c in ("source_id", "destination_portal_id", *BOOKING_COLS)')
+    enr_guard = main.index('for c in ("source_id", *BOOKING_COLS)')
+    assert info_guard < dict_read and enr_guard < dict_read
+    pm_guard = main.index("bad_pm_booking = {c: pm_dtypes.get(c) for c in BOOKING_COLS")
+    assert main.index('pm_pin = old("poi_master")') < pm_guard < dict_read < main.index('EXEC = "lgp-"')
+    # INV-09 & INV-13: booking sentinel, poi_id_repointed_n, and preflight enr_col_mismatch run BEFORE first commit (MAP_FQ).
+    first_write = main.index("write_insert_only(MAP_FQ")
+    sentinel_guard = main.index('if p_mode == "RUN" and booking_sentinel_n:')
+    repoint_guard = main.index('if p_mode == "RUN" and not PRUNE and poi_id_repointed_n:')
+    enr_pre_guard = main.index("enr_pre_mismatch = sorted(")
+    assert enr_pre_guard < dict_read
+    assert sentinel_guard < first_write and repoint_guard < first_write
+    # Verify ENR_EXPECTED_BIZ_COLS matches catalog/tables/gold/gld_enr_poi_info.yaml minus primary_type & TECH_NAMES.
+    pure_ns: dict = {}
+    exec(pure[:pure.index("def clean_partner_booking")], pure_ns)  # noqa: S102
+    import yaml
+    enr_yaml = yaml.safe_load((ROOT / "catalog" / "tables" / "gold" / "gld_enr_poi_info.yaml").read_text(encoding="utf-8"))
+    enr_biz = {c["name"] for c in enr_yaml["columns"]} - {"row_hash", "created_at", "updated_at", "deleted_at", "load_origin"}
+    assert set(pure_ns["ENR_EXPECTED_BIZ_COLS"]) == enr_biz - {"primary_type"}
+    # INV-07 & INV-12: booking on master_rows (not CMP), destination_portal_id hydrated before to_target and in keep_cols.
+    info = _between(main, 'stage = "info"', 'stage = "multi_lang"')
+    cmp_block = info[:info.index("rows = pm.join(")]
+    for col in ("booking_status", "booking_method", "booking_url"):
+        assert col not in cmp_block
+    assert 'F.col("destination_portal_id").alias("_prev_dest_portal")' in info
+    assert 'info_src.withColumn("destination_portal_id", F.lit(None).cast("string")).join(prev, "poi_id", "left")' in info
+    assert info.index('"_prev_dest_portal"') < info.index('info_out = to_target(')
+    assert 'if p_mode == "RUN" and summary["info"]["booking_not_partner_n"]:' in info
+    # INV-10 & INV-11: enr_info projects *BOOKING_COLS and guards booking_not_partner_n & source_id_null_n; pure Catalyst.
+    enr = _between(main, 'stage = "enr_info"', 'mark("end")')
+    assert "*BOOKING_COLS" in enr
+    assert '"booking_not_partner_n"' in enr and '"source_id_null_n"' in enr
+    assert 'summary["enr_info"]["booking_not_partner_n"]' in enr
+    assert 'summary["enr_info"]["source_id_null_n"]' in enr
+    # STATE-001 / INV-05: enr_det_w orders across all 9 projected detail columns; UTC tz held until after ENR_INFO_FQ write.
+    det_w = enr[enr.index("enr_det_w = Window.partitionBy"):enr.index("enr_det_one = ")]
+    for col in ("full_address", "house_number", "opening_hours_text", "website_url", "street", "ward", "city", "lat", "lng"):
+        assert f'F.col("{col}").asc_nulls_last()' in det_w, col
+    assert enr.index('spark.conf.set("spark.sql.session.timeZone", "UTC")') < enr.index("try_cast(review_date AS TIMESTAMP)")
+    assert enr.index("write_insert_only(ENR_INFO_FQ") < enr.rindex('spark.conf.set("spark.sql.session.timeZone", _prev_tz)')
+
+
+def test_d12_survivors_locks_pins_parents_claim_and_commit_order():
+    """Surviving behavioural contracts migrated from retired test_gld_init_legacy_poi_sandbox_contract.py."""
+    main = _legacy_main()
+    assert "ensure_lock_row(pl_name, pl_name)" in main
+    assert "if USE_LOCK:\n        for pl_name in LOCK_PLS:\n            refresh_flow_lock(pl_name, EXEC)" in main
+    assert 'if p_mode == "RUN" and USE_LOCK:' in main
+    check = "missing = [fq for fq in (*TARGETS, DICT_FQ, ENR_ML_FQ, ENR_DEST_FQ) if not table_exists(fq)]"
+    assert check in main and main.index(check) < main.index('EXEC = "lgp-"')
+    # Pins completeness & pinned silver reads (GATE-202).
+    assert 'if p_mode == "RUN":\n    complete = set(PINS_IN) == PIN_KEYS' in main
+    assert "set(PINS_IN[ws]) == set(LEGACY_TABLES)" in main
+    assert 'DICT = spark.sql(f"SELECT * FROM {quote_name(DICT_FQ)} VERSION AS OF {PINS[DICT_KEY]}").cache()' in main
+    assert "spark.table(DICT_FQ)" not in main
+    assert "spark.table(ENR_ML_FQ)" not in main and "spark.table(ENR_DEST_FQ)" not in main
+    assert main.count("DICT.where(") == 4
+    # Multi-lang parents & map lineage.
+    block = main.split("parents = (", 1)[1].split("detail = ", 1)[0]
+    assert 'info_src.select("poi_id").join(node_any, "poi_id", "left_anti")' in block
+    assert 'not_legacy & F.col("deleted_at").isNull()' in block
+    assert 'map_src = (old("poi_master").select(F.col("poi_id").alias("legacy_poi_id"), "lang",' in main
+    # Commit order stays fixed across 7 targets.
+    order = re.findall(r"written = write_insert_only\(\s*(\w+_FQ),", main)
+    assert order == ["MAP_FQ", "INFO_FQ", "ML_FQ", "REV_FQ", "MEDIA_FQ", "AMENITY_FQ", "ENR_INFO_FQ"]
+    assert main.index('stage = "media_preflight"') < main.index("write_insert_only(MAP_FQ")
+    # Claim skips pipeline soft-deleted rows (GATE-201).
+    pure = _cell(_notebook("NB_SETUP_LEGACY_GOLD_POI.ipynb"), "lgppure")
+    namespace = {"quote_name": lambda fq: fq}
+    exec(_func(pure, "legacy_upsert_sql"), namespace)  # noqa: S102
+    sql = namespace["legacy_upsert_sql"](
+        "ws.lh_vv_gold.dbo.gld_srv_poi_media_gallery", "v",
+        ["media_id", "poi_id", "row_hash", "updated_at", "created_at", "deleted_at", "load_origin"],
+        ("media_id", "poi_id"), True, (), False,
+    )
+    claim = next(line for line in sql.splitlines() if "t.`load_origin` IS NULL" in line)
+    assert "t.`deleted_at` IS NULL" in claim and "t.`row_hash` = s.`row_hash`" in claim
+    assert "t.`load_origin` = 'LEGACY_INIT'" in claim.split("UPDATE SET", 1)[1]
 

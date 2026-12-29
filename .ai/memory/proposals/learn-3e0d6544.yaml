@@ -1,0 +1,10 @@
+id: learn-3e0d6544
+kind: project_memory
+title: '[P2][api_contract_or_pagination] Guard from 20261229-standardize-gold-init-environment
+  (10x)'
+content: 'cell lgpmain (stage=''amenity'', stage=''info''): `enums.join(dictionary,
+  ... & (raw | label | flag))` omits `F.broadcast(dictionary)` and uses  -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T18:00:07.564814+00:00'

@@ -907,14 +907,6 @@ def _init_tables():
     return {spec["fq"]: [(c[0], c[1]) for c in spec["cols"]] for spec in init["TABLE_SPECS"]}
 
 
-def _init_specs():
-    source = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidspecs")
-    block = source.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0]
-    namespace: dict = {}
-    exec(block, namespace)  # noqa: S102
-    return {spec["table"]: [(c[0], c[1]) for c in spec["cols"]] for spec in namespace["INIT_SPECS"]}
-
-
 def _d13():
     namespace: dict = {}
     exec(_cell("NB_CREATE_DDL.ipynb", "d13constpy"), namespace)  # noqa: S102
@@ -972,7 +964,6 @@ def test_d13_info_has_no_business_category_code():
     assert _assign(source, "OLD_SCHEMA_COL") == col
     assert "if table_exists(ctx.trg_fq) and OLD_SCHEMA_COL in table_columns(ctx.trg_fq):" in source
     assert col not in [name for name, _dtype in _init_tables()[INFO_FQ]]
-    assert col not in [name for name, _dtype in _init_specs()["gld_init_srv_poi_info"]]
     assert col not in [name for name, _dtype in _d13()["INFO_NEW"]]
     pg = (ROOT / "sql" / "postgres" / "gld_srv_serve.pg.sql").read_text(encoding="utf-8")
     info = re.search(r"CREATE TABLE apps\.srv_poi_info \((.*?)\n\);", pg, re.S).group(1)
@@ -1004,7 +995,7 @@ def test_d13_multi_lang_reads_dictionary():
 
 
 def test_d13constpy_new_cols_equal_installers():
-    d13, tables, specs = _d13(), _init_tables(), _init_specs()
+    d13, tables = _d13(), _init_tables()
     rewrite, add = d13["REWRITE"], d13["ADD"]
     assert set(rewrite) == {INFO_FQ, AMENITY_FQ, "lh_vv_gold.dbo.gld_init_srv_poi_info",
                             "lh_vv_gold.dbo.gld_init_srv_poi_amenity"}
@@ -1016,9 +1007,6 @@ def test_d13constpy_new_cols_equal_installers():
     for fq, cols in new.items():
         table = fq.rsplit(".", 1)[1]
         if table.startswith("gld_init_"):
-            assert cols == specs[table], fq
-            # D-20: init_tables gld_srv_* đã có load_origin cuối.
-            # D-22: bảng gld_srv_* nguồn có thể để khoá nullable; bản gld_init_* giữ NOT NULL.
             src = "lh_vv_gold.dbo." + table.replace("gld_init_", "gld_")
             assert _d22_nullable(cols, D22_NULLABLE.get(src, ())) == tables[src], fq
             assert cols[-1] == OWNER, fq
@@ -1237,84 +1225,13 @@ def test_d22_init_tables_nullable_keys_match_fabric():
         assert all(cols[key] == "STRING" for key in keys), fq
         # Ba bảng này không còn cột NOT NULL nào (khớp bảng Fabric).
         assert [name for name, dtype in tables[fq] if "NOT NULL" in dtype] == [], fq
-    # Bản init (NB_SETUP_GLD_INIT_DDL gidspecs) giữ NOT NULL; d13constpy tách ML_OLD/ML_NEW (nullable) và ML_INIT_*.
-    init_ml = dict(_init_specs()["gld_init_srv_poi_multi_lang"])
-    assert init_ml["poi_id"] == init_ml["lang"] == "STRING NOT NULL"
     d13 = _d13()
     for name in ("ML_OLD", "ML_NEW"):
         assert dict(d13[name])["poi_id"] == dict(d13[name])["lang"] == "STRING", name
     for name in ("ML_INIT_OLD", "ML_INIT_NEW"):
         assert dict(d13[name])["poi_id"] == dict(d13[name])["lang"] == "STRING NOT NULL", name
     assert _d22_nullable(d13["ML_INIT_NEW"], ("poi_id", "lang")) == d13["ML_NEW"] == tables[ML_FQ]
-    # Bảng nguồn khác của gld_init_* (info, amenity...) vẫn khoá NOT NULL ở init_tables.
     assert dict(tables[INFO_FQ])["poi_id"] == "STRING NOT NULL"
-
-
-def ns_specs():
-    specs_src = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidspecs")
-    block = specs_src.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0]
-    ns: dict = {}
-    exec(block, ns)  # noqa: S102
-    return ns["INIT_SPECS"]
-
-
-def test_d22_gidplan_source_drift_ignores_source_nullable():
-    from types import SimpleNamespace
-
-    plan = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidplan")
-    specs_src = _cell("NB_SETUP_GLD_INIT_DDL.ipynb", "gidspecs")
-    env: dict = {"re": re}
-    tree = ast.parse(plan)
-    allow = next(n for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "SOURCE_NULLABLE_OK")
-    exec(ast.get_source_segment(plan, allow), env)  # noqa: S102
-    # SPARK-002: allowlist đúng hai cột khoá D-22 của gld_srv_poi_multi_lang.
-    assert env["SOURCE_NULLABLE_OK"] == {("gld_srv_poi_multi_lang", "poi_id"), ("gld_srv_poi_multi_lang", "lang")}
-    for source, name in ((plan, "_source_nullable_only"), (specs_src, "schema_diff")):
-        node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name)
-        exec(ast.get_source_segment(source, node), env)  # noqa: S102
-    raw_only, diff = env["_source_nullable_only"], env["schema_diff"]
-    ML_SRC = "gld_srv_poi_multi_lang"
-
-    def only(item):
-        return raw_only(ML_SRC, item)
-
-    assert only("poi_id: có ('string', True), cần ('string', False)")
-    assert only("lang: có ('string', True), cần ('string', False)")
-    assert not only("poi_id: có ('string', False), cần ('string', True)")  # nguồn NOT NULL, spec nullable
-    assert not only("poi_id: có ('int', True), cần ('string', False)")  # khác kiểu
-    assert not only("poi_id: có ('string', True), cần ('string', True)")
-    assert not only("thiếu poi_id") and not only("thừa x") and not only("partition: có [], cần ['lang']")
-    # SPARK-002 âm tính: cột khác của multi_lang và khoá của mọi bảng nguồn init khác vẫn hiện.
-    assert not only("review_summary: có ('string', True), cần ('string', False)")
-    for spec in ns_specs():
-        for col, typ in ((c[0], c[1]) for c in spec["cols"] if "NOT NULL" in c[1]):
-            item = f"{col}: có ('{typ.replace(' NOT NULL', '').lower()}', True), cần ('{typ.replace(' NOT NULL', '').lower()}', False)"
-            expect = (spec["source"], col) in env["SOURCE_NULLABLE_OK"]
-            assert raw_only(spec["source"], item) is expect, (spec["source"], col)
-
-    def fields(cols):
-        return [SimpleNamespace(name=n, nullable="NOT NULL" not in t,
-                                dataType=SimpleNamespace(simpleString=lambda t=t: t.replace(" NOT NULL", "").lower()))
-                for n, t in cols]
-
-    block = specs_src.split("# BEGIN_GLD_INIT_SPECS", 1)[1].split("# END_GLD_INIT_SPECS", 1)[0]
-    ns: dict = {}
-    exec(block, ns)  # noqa: S102
-    ml = next(spec for spec in ns["INIT_SPECS"] if spec["table"] == "gld_init_srv_poi_multi_lang")
-    # Nguồn gld_srv_poi_multi_lang theo init_tables (khoá nullable): schema_diff báo 2 mục, bộ lọc bỏ cả hai.
-    issues = diff(ml, fields(_init_tables()[ML_FQ]), [])
-    assert sorted(issues) == ["lang: có ('string', True), cần ('string', False)",
-                              "poi_id: có ('string', True), cần ('string', False)"]
-    assert [i for i in issues if not only(i)] == []
-    # Lệch khác vẫn hiện.
-    other = diff(ml, fields(_init_tables()[ML_FQ][:-1]), [])
-    assert [i for i in other if not only(i)] == ["thiếu load_origin"]
-    # source_drift lọc; blocked (bảng đích) vẫn dùng _diff không lọc.
-    assert ('    drift[spec["table"]] = ([i for i in _diff(src, spec) if not _source_nullable_only(spec["source"], i)]\n'
-            '                             if table_exists(src) else "SOURCE_ABSENT")') in plan
-    assert '        issues = _diff(spec["fq"], spec)\n' in plan
-    assert "            blocked.append(f\"{spec['table']}: {issues}\")" in plan
-    assert plan.count("_source_nullable_only(") == 2
 
 
 def test_d22_no_set_not_null_left():

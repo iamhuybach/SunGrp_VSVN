@@ -1,0 +1,9 @@
+id: learn-35da364f
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-standardize-gold-init-environment
+  (123x)'
+content: No Spark/Delta runtime verification evidence exists for the new atomic self-referencing
+  `_lgp_retire` MERGE (notebooks/NB_SETUP_LEGACY_GOLD_ -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T18:01:03.839171+00:00'

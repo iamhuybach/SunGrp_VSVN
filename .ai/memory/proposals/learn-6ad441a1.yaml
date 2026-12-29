@@ -1,0 +1,10 @@
+id: learn-6ad441a1
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-standardize-gold-init-environment
+  (128x)'
+content: D-08 retire scope is by poi_id, and poi_id is derived from source_id, so
+  on DEV any prod-initialised POI whose source_id also exists in DEV  -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T18:01:15.447057+00:00'

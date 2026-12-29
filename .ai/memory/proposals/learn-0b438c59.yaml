@@ -1,0 +1,9 @@
+id: learn-0b438c59
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261229-standardize-gold-init-environment
+  (33x)'
+content: 'Concurrency/lock-coverage verification gap: docs/context/mapping_gld_srv_poi_amenity.md:52
+  states gld_srv_poi_amenity runs under PL_VV_TRANS -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:55:44.741174+00:00'

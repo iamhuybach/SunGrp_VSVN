@@ -1,0 +1,10 @@
+id: learn-ac9a3748
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-standardize-gold-init-environment
+  (85x)'
+content: cell:lgpmain stage='amenity' joins enums to dictionary using a disjunctive
+  predicate (raw | label | flag) with low-cardinality equi-keys (so -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:56:51.519451+00:00'

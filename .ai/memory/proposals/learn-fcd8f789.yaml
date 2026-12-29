@@ -1,0 +1,11 @@
+id: learn-fcd8f789
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-standardize-gold-init-environment
+  (116x)'
+content: The cover_conflict_n guard (L892) has no targeted way out. When it fires
+  on DEV, the only parameter that unblocks RUN is p_prune_missing=tru -> retire_in_source
+  runs before write_insert_only on MEDIA_FQ, retiring replaced LEGACY_INIT covers
+  of
+trigger: task_harvest_20261229-standardize-gold-init-environment
+status: pending
+created_at: '2026-12-29T08:56:09.006583+00:00'
