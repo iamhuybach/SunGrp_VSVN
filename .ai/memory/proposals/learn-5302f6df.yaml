@@ -1,0 +1,10 @@
+id: learn-5302f6df
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261230-add-source-id-srv-poi-info
+  (142x)'
+content: '`test_source_id_pg_migration_note_present()` (lines 773-799) checks token
+  presence and `alter_idx < copy_idx < parity_idx < api_idx`, so it  -> Strengthened
+  test_source_id_pg_migration_note_present to assert step 5 freeze window, reset watermar'
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T04:16:20.519645+00:00'

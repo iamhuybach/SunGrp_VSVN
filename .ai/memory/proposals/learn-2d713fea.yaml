@@ -1,0 +1,10 @@
+id: learn-2d713fea
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261230-add-source-id-srv-poi-info
+  (129x)'
+content: Step 5's P6 post-check asserts all 6 PG-only CDN columns and `ingestion_ts`
+  are unchanged (exempting only CDN uploader writes if unpaused),  -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T03:29:29.016685+00:00'

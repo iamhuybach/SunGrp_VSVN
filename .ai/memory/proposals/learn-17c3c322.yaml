@@ -1,0 +1,11 @@
+id: learn-17c3c322
+kind: project_memory
+title: '[P1][merge_uniqueness_or_idempotency] Guard from 20261230-add-source-id-srv-poi-info
+  (140x)'
+content: Copy Job freeze window ends prematurely at step 3 ("giữ dừng cho tới khi
+  hoàn tất bước 3"), directly contradicting step 5 (line 108, "trước  -> Fixed Copy
+  Job freeze window to remain paused until step 5 completes (P9 and P6 verified),
+  with no c
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T04:16:00.147912+00:00'

@@ -1,0 +1,10 @@
+id: learn-135108e7
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261230-add-source-id-srv-poi-info
+  (97x)'
+content: P9 row-level parity is not executable as written. The runbook gives only
+  a PostgreSQL-side query and digest; there is no Gold-side counterpa -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T03:29:49.386308+00:00'

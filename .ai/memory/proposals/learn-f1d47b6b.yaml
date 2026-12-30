@@ -1,0 +1,10 @@
+id: learn-f1d47b6b
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261230-add-source-id-srv-poi-info
+  (27x)'
+content: 'Operational write-amplification and bloat risk during the mandatory source_id
+  full re-read backfill (note: DB đã có bảng trước 20261230-add- -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T04:16:30.950146+00:00'

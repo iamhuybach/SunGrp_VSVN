@@ -35,6 +35,9 @@ public class SrvPoiInfo {
     @Column(name = "source_name")
     private String sourceName;
 
+    @Column(name = "source_id")
+    private String sourceId;
+
     @Column(name = "business_sector")
     private String businessSector;
 

@@ -243,7 +243,7 @@ INFO_SOURCES = ("slv_poi_entity_non_enrich", "slv_enr_poi_destination", "slv_enr
                 "slv_3p_poi_rating", "slv_3p_poi_review")
 COVER_EDGE = (1, "slv_poi_media_info", "lh_vv_gold.dbo", "gld_srv_poi_info", "RECOMPUTE", "NB_GLD_SRV_POI_INFO", 1)
 GOLD_ONLY = {
-    "srv_poi_info": {"source_id", "old_address", "price_level", "price_min", "price_max"},
+    "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
     "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
 }
 
@@ -620,7 +620,7 @@ def test_destination_portal_id_across_serving_layers():
     silver_portal = next((col for col in silver_yaml["columns"] if col["name"] == "destination_portal_id"), None)
     assert silver_portal is not None and silver_portal["spark_type"] == "STRING" and silver_portal["nullable"] is True
     assert GOLD_ONLY == {
-        "srv_poi_info": {"source_id", "old_address", "price_level", "price_min", "price_max"},
+        "srv_poi_info": {"old_address", "price_level", "price_min", "price_max"},
         "srv_poi_multi_lang": {"story", "local_tips", "review_summary"},
     }
 
@@ -654,9 +654,26 @@ def test_booking_fields_and_source_id_across_layers():
     for col in booking:
         assert gold["srv_poi_info"]["cols"][col] == "STRING"
 
+    info_yaml = yaml.safe_load((CATALOG_GOLD / "gld_srv_poi_info.yaml").read_text(encoding="utf-8"))
+    pg_spec_cols = info_yaml["postgres_serving"]["columns"]
+    pg_spec_names = [c["name"] for c in pg_spec_cols]
+    assert pg_spec_names[pg_spec_names.index("source_name") + 1] == "source_id"
+    src_id_spec = next(c for c in pg_spec_cols if c["name"] == "source_id")
+    assert src_id_spec["pg_type"] == "text" and src_id_spec["nullable"] is True
+
     pg = pg_tables()
-    assert "source_id" not in pg["srv_poi_info"]["cols"]
     pg_cols = list(pg["srv_poi_info"]["cols"])
+    assert pg["srv_poi_info"]["cols"]["source_id"] == "text"
+    assert pg_cols[pg_cols.index("source_name") + 1] == "source_id"
+    # INV-A: raw DDL nullability/no-default/no-index checks (pg_tables strips NOT NULL).
+    legacy_info_body = re.search(
+        r"CREATE TABLE apps\.srv_poi_info \((.*?)\n\);", PG_DDL.read_text(encoding="utf-8"), re.S
+    ).group(1)
+    assert "    source_name text,\n    source_id text,\n    business_sector text,\n" in legacy_info_body
+    gen_ddl_text = (SERVICE / "db" / "generated" / "srv_poi_tables.pg.sql").read_text(encoding="utf-8")
+    gen_info_body = re.search(r"CREATE TABLE apps\.srv_poi_info \((.*?)\n\);", gen_ddl_text, re.S).group(1)
+    assert "    source_name text,\n    source_id text,\n    business_sector text,\n" in gen_info_body
+    assert not re.search(r"CREATE\s+(?:UNIQUE\s+)?INDEX\b[^\n;]*\bsource_id\b", gen_ddl_text, re.I)
     active_at = pg_cols.index("is_active")
     assert tuple(pg_cols[active_at + 1:active_at + 4]) == booking
     for col in booking:
@@ -686,16 +703,23 @@ def test_booking_fields_and_source_id_across_layers():
 
     if SERVICE.is_dir():
         entities = entity_tables()
-        assert "source_id" not in entities["srv_poi_info"]["cols"]
         ent_java_cols = list(entities["srv_poi_info"]["cols"])
+        assert entities["srv_poi_info"]["cols"]["source_id"] == "String"
+        assert ent_java_cols[ent_java_cols.index("source_name") + 1] == "source_id"
+        # INV-A: raw JPA @Column check (entity_tables ignores nullable/length/columnDefinition attributes).
+        entity_src = (ENTITY_DIR / "SrvPoiInfo.java").read_text(encoding="utf-8")
+        assert '    @Column(name = "source_id")\n    private String sourceId;\n' in entity_src
         java_active_at = ent_java_cols.index("is_active")
         assert tuple(ent_java_cols[java_active_at + 1:java_active_at + 4]) == booking
         for col in booking:
             assert entities["srv_poi_info"]["cols"][col] == "String"
         java_main = SERVICE / "src" / "main" / "java" / "vn" / "visitvietnam" / "dataserving"
         for folder in ("api", "service"):
-            for path in (java_main / folder).rglob("*.java"):
-                assert "source_id" not in path.read_text(encoding="utf-8"), path
+            for path in (java_main / folder).rglob("*"):
+                if path.is_file():
+                    content = path.read_text(encoding="utf-8")
+                    for token in ("source_id", "sourceId", "getSourceId"):
+                        assert token not in content, f"{path}: {token}"
 
 
 
@@ -756,4 +780,51 @@ def test_d13_pg_migration_note_present():
     # Ghi chú cũ của cutover (ADD COLUMN business_category_code, khoá enum_*) đã được thay.
     assert "ADD COLUMN business_category_code" not in text
     assert "enum_group_code" not in text
+    assert not re.search(r"(?m)^\s*(ALTER|DROP)\b", text)
+
+
+def test_source_id_pg_migration_note_present():
+    text = PG_DDL.read_text(encoding="utf-8")
+    lines = text.split("-- DB đã có bảng trước 20261230-add-source-id-srv-poi-info:", 1)[1].splitlines()
+    end = next(i for i, line in enumerate(lines[1:], 1) if not line.startswith("--"))
+    note = "\n".join(lines[:end])
+    assert "hoàn tất bước 3" not in note
+    for token in (
+        "hoàn tất bước 5",
+        "PL_VV_TRANS_SLV_TO_GLD_30M",
+        "SET LOCAL lock_timeout = '5s';",
+        "ALTER TABLE apps.srv_poi_info ADD COLUMN IF NOT EXISTS source_id text;",
+        "data_type = 'text'",
+        "is_nullable = 'YES'",
+        "column_default IS NULL",
+        "trg_srv_poi_info_invalidate_cdn",
+        "CREATE TABLE IF NOT EXISTS apps.srv_poi_info_bak_20261230 AS TABLE apps.srv_poi_info;",
+        "cover_cdn_url",
+        "cover_file_id",
+        "cover_blur_hash",
+        "cover_width_px",
+        "cover_height_px",
+        "cover_mime_type",
+        "ingestion_ts",
+        "old_address",
+        "price_level",
+        "price_min",
+        "price_max",
+        "load_origin",
+        "KHÔNG truncate, overwrite",
+        "reset watermark",
+        "VACUUM (ANALYZE) apps.srv_poi_info;",
+        "IS NOT DISTINCT FROM",
+        "0 == 0",
+        "KHÔNG chạy `DROP COLUMN`",
+        "lặp lại bước 4",
+    ):
+        assert token in note, token
+    alter_idx = note.index("ALTER TABLE apps.srv_poi_info ADD COLUMN IF NOT EXISTS source_id text;")
+    copy_idx = note.index("Cập nhật & kiểm tra Copy Job")
+    reset_idx = note.index("reset watermark")
+    run_copy_idx = note.index("Chạy 1 chu kỳ Copy Job")
+    parity_idx = note.index("đối chiếu parity")
+    api_idx = note.index("Chỉ deploy image API mới")
+    assert alter_idx < copy_idx < reset_idx < run_copy_idx < parity_idx < api_idx
     assert not re.search(r"(?m)^\s*(ALTER|DROP)\b", text)

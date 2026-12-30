@@ -1,0 +1,10 @@
+id: learn-ff810dee
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261230-add-source-id-srv-poi-info
+  (144x)'
+content: 'Two edge-case gaps in watermark reset and parity verification: (a) Step
+  4 does not specify handling for `updated_at IS NULL` (or `deleted_at -> Enforce
+  via Level 3 check/test'
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T04:16:59.451224+00:00'

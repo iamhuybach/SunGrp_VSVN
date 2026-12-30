@@ -1,0 +1,10 @@
+id: learn-e2b4d877
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261230-add-source-id-srv-poi-info
+  (96x)'
+content: Rollback note (a) recommends selective restore of the 6 PG-only CDN columns
+  from `apps.srv_poi_info_bak_20261230` (`chỉ khôi phục chọn lọc 6 -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T03:29:21.743498+00:00'
