@@ -1,0 +1,10 @@
+id: learn-bdf02fa8
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261230-add-source-id-srv-poi-info
+  (95x)'
+content: Step 4 advises `ưu tiên upsert theo lô / điều kiện IS DISTINCT FROM nếu sink
+  hỗ trợ` without naming the comparison columns or warning agains -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T03:29:12.864671+00:00'

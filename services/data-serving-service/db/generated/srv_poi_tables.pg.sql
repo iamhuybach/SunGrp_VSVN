@@ -24,6 +24,7 @@ CREATE TABLE apps.srv_poi_info (
     poi_id text NOT NULL,
     poi_name text,
     source_name text,
+    source_id text,
     business_sector text,
     business_category text,
     subcategory_tags text,

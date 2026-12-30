@@ -1,0 +1,10 @@
+id: learn-5e505560
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261230-add-source-id-srv-poi-info
+  (132x)'
+content: 'The P6 gate (all 6 CDN columns, ingestion_ts and pg_only_digest identical
+  before/after) will false-fail in two expected situations: (a) Gold -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T04:17:09.822187+00:00'

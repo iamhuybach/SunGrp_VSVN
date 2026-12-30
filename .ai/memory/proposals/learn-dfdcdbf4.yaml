@@ -1,0 +1,10 @@
+id: learn-dfdcdbf4
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261230-add-source-id-srv-poi-info
+  (24x)'
+content: Pre-existing missing search/filter indexes on apps.srv_poi_info (unrelated
+  to source_id; do NOT index source_id per INV-A/INV-F). LegacyAndP -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T03:28:58.564530+00:00'

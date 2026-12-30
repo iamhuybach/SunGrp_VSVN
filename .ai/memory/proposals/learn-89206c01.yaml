@@ -1,0 +1,10 @@
+id: learn-89206c01
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261230-add-source-id-srv-poi-info (60x)'
+content: 'Non-idempotent backup DDL: `CREATE TABLE apps.srv_poi_info_bak_20261230
+  AS TABLE apps.srv_poi_info;` fails with "already exists" if step 1 i -> Made backup
+  DDL retry-safe with IF NOT EXISTS, row-count check, AS TABLE caveat, and rollback
+  overwr'
+trigger: task_harvest_20261230-add-source-id-srv-poi-info
+status: pending
+created_at: '2026-12-30T04:16:09.840665+00:00'

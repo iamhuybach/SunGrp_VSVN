@@ -163,6 +163,9 @@ postgres_serving:
   - name: source_name
     pg_type: text
     nullable: true
+  - name: source_id
+    pg_type: text
+    nullable: true
   - name: business_sector
     pg_type: text
     nullable: true
