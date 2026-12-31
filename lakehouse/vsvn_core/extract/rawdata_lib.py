@@ -52,6 +52,19 @@ SNAPSHOT_TECH_COLUMNS = (("_crawled_at", "timestamp"), ("_event_id", "string"), 
                          ("_last_seen_at", "timestamp")) + AUDIT_COLUMNS
 PATH_SCOPES = ("_doc", "_root", "_align", "_lang", "_pos", "_langs")
 
+MICRO_BATCH_MAX_ROWS = 50000
+LATEST_COALESCE_MAX_ROWS = 10000
+FAST_LOG_MAX_COMMITS = 512
+FAST_LOG_HEAD_BYTES = 65536
+FAST_LOG_SAFE_UTF8_BYTES = 48000
+FAST_VERSION_MAX_STEP = 65536
+FAST_POST_CKPT_MAX_COMMITS = 512
+_CACHE_LOCK = threading.Lock()
+_SELF_CHECK_CACHE = set()
+_CTRL_SCHEMA_CACHE = {}
+_MERGE_DIRECT_METRICS_OK = set()
+_RAW_SCHEMA_CACHE = {}
+
 # %% cell id=146e9a83
 def utc_now() -> datetime:
     """Thời điểm hiện tại theo UTC, bỏ thông tin múi giờ.
@@ -312,16 +325,27 @@ def unset_raw_sql(c) -> str:
 
 def assert_utc_format() -> None:
     """Tự kiểm tra dạng UTC trên hằng số, trước khi đọc bảng. Sai -> ConfigError, không ghi gì."""
-    parts = []
-    for i, (raw, rule, expected) in enumerate(UTC_SELF_CHECK):
+    tz = spark.conf.get("spark.sql.session.timeZone")
+    cache_key = ("utc", id(spark), tz, CAST_FN)
+    with _CACHE_LOCK:
+        if cache_key in _SELF_CHECK_CACHE:
+            return
+    exprs = []
+    for i, (raw, rule, _expected) in enumerate(UTC_SELF_CHECK):
         lit = "'" + raw.replace("'", "''") + "'"
-        exp = "CAST(NULL AS BIGINT)" if expected is None else str(expected)
-        parts.append(f"SELECT {i} AS i, unix_millis(({time_rule_sql(lit, rule)})) AS got, {exp} AS expected")
-    rows = spark.sql(" UNION ALL ".join(parts)).collect()
-    bad = [f"case {r['i']}: got={r['got']!r} expected={r['expected']!r}" for r in rows if r["got"] != r["expected"]]
+        exprs.append(f"unix_millis(({time_rule_sql(lit, rule)})) AS c_{i}")
+    row = spark.sql("SELECT " + ", ".join(exprs)).first()
+    values = row.asDict() if row is not None else {}
+    bad = []
+    for i, (_raw, _rule, expected) in enumerate(UTC_SELF_CHECK):
+        got = values.get(f"c_{i}")
+        if got != expected:
+            bad.append(f"case {i}: got={got!r} expected={expected!r}")
     if bad:
         raise ConfigError("UTC format self-check FAIL:\n  - " + "\n  - ".join(bad))
-    log(f"UTC format self-check PASS timezone={spark.conf.get('spark.sql.session.timeZone')}")
+    with _CACHE_LOCK:
+        _SELF_CHECK_CACHE.add(cache_key)
+    log(f"UTC format self-check PASS timezone={tz}")
 
 def derived_sql(raw_cols: list, rule: str) -> str:
     """[03/10 3P] Biểu thức SQL khoá suy ra từ nhiều cột chuỗi. Có phần NULL hoặc rỗng (sau trim) -> NULL,
@@ -655,6 +679,11 @@ def assert_rule_sql() -> None:
     Output: None. Lệch kết quả -> ConfigError
     Ví dụ : ARRAY_PICK street_number -> 12 ; ENUM_MAP FREE -> 0 ; POS 0 -> 1
     """
+    tz = spark.conf.get("spark.sql.session.timeZone")
+    cache_key = ("rule", id(spark), tz, CAST_FN)
+    with _CACHE_LOCK:
+        if cache_key in _SELF_CHECK_CACHE:
+            return
     pick_arg = parse_convert_arg("ARRAY_PICK", '{"match":"types","values":["street_number"],"take":"longText"}')
     at_arg = parse_convert_arg("ARRAY_AT", '{"index":0,"take":"displayName"}')
     enum_arg = parse_convert_arg("ENUM_MAP", '{"map":{"PRICE_LEVEL_FREE":0,"OTHER":9}}')
@@ -679,67 +708,55 @@ def assert_rule_sql() -> None:
     bad_sql = bad_sql.replace("`takeout_raw`", "takeout_raw").replace("`parking_raw`", "parking_raw")
     whole_sql = json_pick_sql(["takeout_raw", "parking_raw"], flag_arg)
     whole_sql = whole_sql.replace("`takeout_raw`", "takeout_raw").replace("`parking_raw`", "parking_raw")
-    query = """
-        SELECT 'pick_hit' AS name, CAST(pick_value AS STRING) AS got, '12' AS expected FROM (
-            SELECT """ + pick_sql + """ AS pick_value
-            FROM (SELECT '[{"types":["street_number"],"longText":"12"},{"types":["route"],"longText":"x"}]' AS raw_json) s
-        )
-        UNION ALL
-        SELECT 'pick_miss', CAST(pick_value AS STRING), CAST(NULL AS STRING) FROM (
-            SELECT """ + pick_sql + """ AS pick_value
-            FROM (SELECT '[{"types":["route"],"longText":"x"}]' AS raw_json) s
-        )
-        UNION ALL
-        SELECT 'pick_bad', CAST(""" + pick_cn + """ AS STRING), 'true' FROM (
-            SELECT 'not-array' AS raw_json
-        )
-        UNION ALL
-        SELECT 'at_hit', CAST(""" + at_sql + """ AS STRING), 'a' FROM (
-            SELECT '[{"displayName":"a"},{"displayName":"b"}]' AS raw_json
-        )
-        UNION ALL
-        SELECT 'at_miss', CAST(""" + at_sql + """ AS STRING), CAST(NULL AS STRING) FROM (
-            SELECT '[]' AS raw_json
-        )
-        UNION ALL
-        SELECT 'at_bad', CAST(""" + pick_cn + """ AS STRING), 'true' FROM (
-            SELECT 'not-array' AS raw_json
-        )
-        UNION ALL
-        SELECT 'enum_hit', CAST(enum_value AS STRING), '0' FROM (
-            SELECT """ + enum_sql + """ AS enum_value FROM (SELECT 'PRICE_LEVEL_FREE' AS raw_token) s
-        )
-        UNION ALL
-        SELECT 'enum_bad', CAST(""" + enum_cn + """ AS STRING), 'true' FROM (
-            SELECT """ + enum_sql + """ AS enum_value, raw_token FROM (SELECT 'UNKNOWN' AS raw_token) s
-        )
-        UNION ALL
-        SELECT 'pos', CAST(""" + pos_sql + """ AS STRING), '1' FROM (SELECT '0' AS raw_pos) s
-        UNION ALL
-        SELECT 'proj', proj_value, '[{"open_hour":9}]' FROM (
-            SELECT """ + proj_sql + """ AS proj_value
-            FROM (SELECT '[{"open":{"hour":9}}]' AS raw_json) s
-        )
-        UNION ALL
-        SELECT 'proj_bad_array', CAST(""" + proj_cn + """ AS STRING), 'true' FROM (
-            SELECT 'not-array' AS raw_json
-        )
-        UNION ALL
-        SELECT 'proj_bad_cast', CAST(""" + proj_cn + """ AS STRING), 'true' FROM (
-            SELECT '[{"open":{"hour":"xx"}}]' AS raw_json
-        )
-        UNION ALL
-        SELECT 'json_ok', CASE WHEN """ + bad_sql + """ THEN 'bad' ELSE """ + whole_sql + """ END,
-               '{"takeout":true}'
-        FROM (SELECT array('takeout') AS _top_keys, 'true' AS takeout_raw, CAST(NULL AS STRING) AS parking_raw) s
-        UNION ALL
-        SELECT 'json_bad', CAST(""" + bad_sql + """ AS STRING), 'true'
-        FROM (SELECT array('takeout') AS _top_keys, 'yes' AS takeout_raw, CAST(NULL AS STRING) AS parking_raw) s
-    """
-    rows = spark.sql(query).collect()
-    bad = [f"{r['name']}: got={r['got']!r} expected={r['expected']!r}" for r in rows if r["got"] != r["expected"]]
+    cases = [
+        ("pick_hit", "12",
+         "SELECT CAST(pick_value AS STRING) FROM (SELECT " + pick_sql
+         + " AS pick_value FROM (SELECT '[{\"types\":[\"street_number\"],\"longText\":\"12\"},{\"types\":[\"route\"],\"longText\":\"x\"}]' AS raw_json) s) q"),
+        ("pick_miss", None,
+         "SELECT CAST(pick_value AS STRING) FROM (SELECT " + pick_sql
+         + " AS pick_value FROM (SELECT '[{\"types\":[\"route\"],\"longText\":\"x\"}]' AS raw_json) s) q"),
+        ("pick_bad", "true",
+         "SELECT CAST(" + pick_cn + " AS STRING) FROM (SELECT 'not-array' AS raw_json) s"),
+        ("at_hit", "a",
+         "SELECT CAST(" + at_sql + " AS STRING) FROM (SELECT '[{\"displayName\":\"a\"},{\"displayName\":\"b\"}]' AS raw_json) s"),
+        ("at_miss", None,
+         "SELECT CAST(" + at_sql + " AS STRING) FROM (SELECT '[]' AS raw_json) s"),
+        ("at_bad", "true",
+         "SELECT CAST(" + pick_cn + " AS STRING) FROM (SELECT 'not-array' AS raw_json) s"),
+        ("enum_hit", "0",
+         "SELECT CAST(enum_value AS STRING) FROM (SELECT " + enum_sql
+         + " AS enum_value FROM (SELECT 'PRICE_LEVEL_FREE' AS raw_token) s) q"),
+        ("enum_bad", "true",
+         "SELECT CAST(" + enum_cn + " AS STRING) FROM (SELECT " + enum_sql
+         + " AS enum_value, raw_token FROM (SELECT 'UNKNOWN' AS raw_token) s) q"),
+        ("pos", "1",
+         "SELECT CAST(" + pos_sql + " AS STRING) FROM (SELECT '0' AS raw_pos) s"),
+        ("proj", '[{"open_hour":9}]',
+         "SELECT proj_value FROM (SELECT " + proj_sql
+         + " AS proj_value FROM (SELECT '[{\"open\":{\"hour\":9}}]' AS raw_json) s) q"),
+        ("proj_bad_array", "true",
+         "SELECT CAST(" + proj_cn + " AS STRING) FROM (SELECT 'not-array' AS raw_json) s"),
+        ("proj_bad_cast", "true",
+         "SELECT CAST(" + proj_cn + " AS STRING) FROM (SELECT '[{\"open\":{\"hour\":\"xx\"}}]' AS raw_json) s"),
+        ("json_ok", '{"takeout":true}',
+         "SELECT CASE WHEN " + bad_sql + " THEN 'bad' ELSE " + whole_sql
+         + " END FROM (SELECT array('takeout') AS _top_keys, 'true' AS takeout_raw, CAST(NULL AS STRING) AS parking_raw) s"),
+        ("json_bad", "true",
+         "SELECT CAST(" + bad_sql
+         + " AS STRING) FROM (SELECT array('takeout') AS _top_keys, 'yes' AS takeout_raw, CAST(NULL AS STRING) AS parking_raw) s"),
+    ]
+    select_sql = "SELECT " + ", ".join(f"({expr}) AS c_{i}" for i, (_name, _exp, expr) in enumerate(cases))
+    row = spark.sql(select_sql).first()
+    values = row.asDict() if row is not None else {}
+    bad = []
+    for i, (name, expected, _expr) in enumerate(cases):
+        got = values.get(f"c_{i}")
+        if got != expected:
+            bad.append(f"{name}: got={got!r} expected={expected!r}")
     if bad:
         raise ConfigError("rule self-check FAIL:\n  - " + "\n  - ".join(bad))
+    with _CACHE_LOCK:
+        _SELF_CHECK_CACHE.add(cache_key)
     log("rule self-check PASS")
 
 # %% cell id=b1fa6f87
@@ -932,6 +949,11 @@ class RunContext:
     read_note: Optional[str] = None
     cast_null_policy: str = "FAIL"
     lock_mode: Optional[str] = None
+    raw_empty: bool = False
+    raw_bytes: Optional[int] = None
+    _prefetched_lock: Optional[dict] = None
+    _prune_by_src: Optional[bool] = None
+    _prune_src_checked: Optional[tuple] = None
 
     @property
     def raw_fq(self) -> str:
@@ -1009,6 +1031,25 @@ class RunOutcome:
     extra: dict = field(default_factory=dict)
 
 # %% cell id=c07e92e4
+def _is_ctrl_table(table: str) -> bool:
+    """Bảng thuộc schema điều khiển CTRL_SCHEMA hay không."""
+    return isinstance(table, str) and table.startswith(f"{CTRL_SCHEMA}.")
+
+def _ctrl_table_schema(table: str, refresh: bool = False) -> StructType:
+    """Lấy StructType bảng ctrl có cache theo session; bảng ngoài CTRL_SCHEMA luôn đọc trực tiếp."""
+    if not _is_ctrl_table(table):
+        return spark.table(table).schema
+    key = (id(spark), table)
+    if not refresh:
+        with _CACHE_LOCK:
+            cached = _CTRL_SCHEMA_CACHE.get(key)
+        if cached is not None:
+            return cached
+    schema = spark.table(table).schema
+    with _CACHE_LOCK:
+        _CTRL_SCHEMA_CACHE[key] = schema
+    return schema
+
 def table_has(table: str, *cols: str) -> bool:
     """[03/10 3P] Bảng đã có đủ các cột này chưa (cột thêm dần bằng ALTER TABLE).
 
@@ -1016,7 +1057,13 @@ def table_has(table: str, *cols: str) -> bool:
     Output: bool
     Ví dụ : table_has(T_PIPELINE_CONFIG, "load_mode") -> False khi chưa chạy NB_CREATE_DDL bản 03/10
     """
-    existing = {c.lower() for c in spark.table(table).columns}
+    if not _is_ctrl_table(table):
+        existing = {c.lower() for c in spark.table(table).columns}
+        return all(c.lower() in existing for c in cols)
+    existing = {f.name.lower() for f in _ctrl_table_schema(table).fields}
+    if all(c.lower() in existing for c in cols):
+        return True
+    existing = {f.name.lower() for f in _ctrl_table_schema(table, refresh=True).fields}
     return all(c.lower() in existing for c in cols)
 
 def snapshot_path_error(path: str, mode: str, src_object: Optional[str], align_path: Optional[str]) -> Optional[str]:
@@ -1282,18 +1329,28 @@ def load_table_specs(ctx: RunContext, allowed_modes: Optional[tuple] = ("CDC",))
     convert_arg_sql = "convert_arg" if table_has(T_REGISTRY, "convert_arg") else "CAST(NULL AS STRING) AS convert_arg"
     optional = ", ".join(c if table_has(T_PIPELINE_CONFIG, c) else f"CAST(NULL AS STRING) AS {c}"
                          for c in PC_OPTIONAL_COLUMNS)
-    pc_rows = spark.sql(f"""
+    pc_sql = f"""
         SELECT trg_schema, trg_tbl, priority, {optional}
         FROM {T_PIPELINE_CONFIG}
         WHERE pl_name = :pl AND src_schema = :ss AND src_tbl = :st AND is_active = 1
-    """, args={"pl": ctx.pl_name, **src}).collect()
-    reg_rows = spark.sql(f"""
+    """
+    reg_sql = f"""
         SELECT src_object_schema, src_object, trg_schema, trg_tbl, trg_column, json_path, data_type,
                convert_rule, is_key, key_order, is_toast, column_order, is_active,
                {convert_arg_sql}
         FROM {T_REGISTRY}
         WHERE src_schema = :ss AND src_tbl = :st
-    """, args=src).collect()
+    """
+    pc_args = {"pl": ctx.pl_name, **src}
+    if _get_fabric_fs() is not None:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_pc = pool.submit(inheritable_thread_target(lambda: spark.sql(pc_sql, args=pc_args).collect()))
+            f_reg = pool.submit(inheritable_thread_target(lambda: spark.sql(reg_sql, args=src).collect()))
+            pc_rows = f_pc.result()
+            reg_rows = f_reg.result()
+    else:
+        pc_rows = spark.sql(pc_sql, args=pc_args).collect()
+        reg_rows = spark.sql(reg_sql, args=src).collect()
     return build_table_specs([r.asDict() for r in pc_rows], [r.asDict() for r in reg_rows], ctx.table_filter,
                              allowed_modes)
 
@@ -1341,11 +1398,15 @@ def ensure_target(spec: TableSpec, dry_run: bool, tech_columns: Optional[tuple] 
             bảng có id BIGINT, cấu hình id STRING -> ConfigError("lệch kiểu cột: id (bảng: bigint, cấu hình: string)")
     """
     tech_columns = spec.tech_columns if tech_columns is None else tech_columns
-    if not spark.catalog.tableExists(spec.fq_name):
+    try:
+        schema_fields = spark.table(spec.fq_name).schema.fields
+    except AnalysisException:
+        if spark.catalog.tableExists(spec.fq_name):
+            raise
         if not dry_run:
             spark.sql(target_ddl(spec, tech_columns))
         return "tạo bảng mới"
-    existing = {f.name.lower(): f.dataType.simpleString() for f in spark.table(spec.fq_name).schema.fields}
+    existing = {f.name.lower(): f.dataType.simpleString() for f in schema_fields}
     wanted = [(c.name, c.data_type) for c in spec.columns] + list(tech_columns)
     mismatched = [f"{n} (bảng: {existing[n.lower()]}, cấu hình: {t})"
                   for n, t in wanted if n.lower() in existing and existing[n.lower()] != t]
@@ -1360,8 +1421,9 @@ def ensure_target(spec: TableSpec, dry_run: bool, tech_columns: Optional[tuple] 
 def run_merge(source: DataFrame, target_fq: str, build_sql: Callable, view_name: str) -> tuple:
     """Chạy MERGE (Spark SQL) từ DataFrame nguồn vào bảng Delta, trả số dòng insert/update.
     Nguồn được đăng ký thành temp view tên `view_name` (phải duy nhất giữa các luồng), xoá view khi xong.
-    Số dòng lấy từ kết quả MERGE; nếu không có thì đọc commit MERGE trong history
-    (auto compaction có thể tạo commit OPTIMIZE ngay sau MERGE nên không dùng history(1)).
+    Số dòng lấy từ kết quả MERGE; sau lần MERGE đầu tiên trong session xác nhận runtime trả trực tiếp
+    num_inserted_rows/num_updated_rows thì bỏ gọi current_version trước MERGE (nếu sau đó metrics bỗng vắng mặt,
+    xoá cờ, log WARN và đọc commit MERGE mới nhất từ history(10) mà không có mốc version_before).
     Yêu cầu: mỗi bảng đích chỉ 1 luồng ghi tại một thời điểm.
 
     Input : source — DataFrame nguồn, đã 1 dòng/khoá
@@ -1373,7 +1435,9 @@ def run_merge(source: DataFrame, target_fq: str, build_sql: Callable, view_name:
                       lambda t, v: f"MERGE INTO {t} AS t USING {v} AS s ON t.id = s.id WHEN MATCHED ...",
                       "_v_826b4120_slv_x") -> (12, 108)
     """
-    version_before = current_version(target_fq)
+    with _CACHE_LOCK:
+        proven = id(spark) in _MERGE_DIRECT_METRICS_OK
+    version_before = None if proven else current_version(target_fq)
     source.createOrReplaceTempView(view_name)
     try:
         result = spark.sql(build_sql(quote_name(target_fq), view_name)).first()
@@ -1381,21 +1445,41 @@ def run_merge(source: DataFrame, target_fq: str, build_sql: Callable, view_name:
         spark.catalog.dropTempView(view_name)
 
     metrics = result.asDict() if result is not None else {}
-    if "num_inserted_rows" in metrics:
+    if metrics.get("num_inserted_rows") is not None and metrics.get("num_updated_rows") is not None:
+        if not proven:
+            with _CACHE_LOCK:
+                _MERGE_DIRECT_METRICS_OK.add(id(spark))
         return int(metrics["num_inserted_rows"] or 0), int(metrics["num_updated_rows"] or 0)
-    merge_commit = (
-        DeltaTable.forName(spark, target_fq).history(10)
-        .where((F.col("operation") == "MERGE") & (F.col("version") > version_before))
-        .orderBy("version").select("operationMetrics").first()
-    )
+    if proven:
+        with _CACHE_LOCK:
+            _MERGE_DIRECT_METRICS_OK.discard(id(spark))
+        log(f"MERGE {target_fq} thiếu metrics trực tiếp sau khi đã xác nhận session -> đọc history(10)", "WARN")
+        merge_commit = with_retry(
+            lambda: (
+                DeltaTable.forName(spark, target_fq).history(10)
+                .where(F.col("operation") == "MERGE")
+                .orderBy(F.col("version").desc()).select("operationMetrics").first()
+            ),
+            target_fq,
+        )
+    else:
+        merge_commit = with_retry(
+            lambda: (
+                DeltaTable.forName(spark, target_fq).history(10)
+                .where((F.col("operation") == "MERGE") & (F.col("version") > version_before))
+                .orderBy("version").select("operationMetrics").first()
+            ),
+            target_fq,
+        )
     if merge_commit is None:
         return 0, 0
     om = merge_commit["operationMetrics"] or {}
-    return int(om.get("numTargetRowsInserted", 0)), int(om.get("numTargetRowsUpdated", 0))
+    return int(om.get("numTargetRowsInserted", 0) or 0), int(om.get("numTargetRowsUpdated", 0) or 0)
 
 def append_rows(table: str, rows: list) -> None:
     """Append danh sách dict vào bảng Delta theo đúng schema bảng (thứ tự + kiểu cột);
-    key thiếu trong dict -> NULL. Có thử lại khi xung đột ghi.
+    key thiếu trong dict -> NULL. Có thử lại khi xung đột ghi; nếu schema ctrl cache cũ gây AnalysisException
+    thì làm mới schema đúng 1 lần trước khi lỗi lan ra ngoài.
 
     Input : table — tên đầy đủ ; rows — list[dict], key = tên cột
     Output: không
@@ -1404,9 +1488,21 @@ def append_rows(table: str, rows: list) -> None:
     """
     if not rows:
         return
-    schema = spark.table(table).schema
-    df = spark.createDataFrame([tuple(r.get(f.name) for f in schema.fields) for r in rows], schema)
-    with_retry(lambda: df.write.format("delta").mode("append").saveAsTable(table), table)
+
+    def _make_df(refresh: bool = False) -> DataFrame:
+        schema = _ctrl_table_schema(table, refresh=refresh)
+        return spark.createDataFrame(
+            [tuple(r.get(f.name) for f in schema.fields) for r in rows], schema
+        ).coalesce(1)
+
+    df = _make_df(refresh=False)
+    try:
+        with_retry(lambda: df.write.format("delta").mode("append").saveAsTable(table), table)
+    except AnalysisException:
+        if not _is_ctrl_table(table):
+            raise
+        df_fresh = _make_df(refresh=True)
+        with_retry(lambda: df_fresh.write.format("delta").mode("append").saveAsTable(table), table)
 
 class DeltaReadUnsupported(Exception):
     """Không đọc theo version được: log đã bị dọn, file đã bị VACUUM, bảng không còn append-only,
@@ -1436,6 +1532,193 @@ DELTA_LOG_SCHEMA = StructType([
     ])),
     StructField("protocol", StructType([StructField("minReaderVersion", IntegerType())])),
 ])
+
+DELTA_META_ONLY_SCHEMA = StructType([
+    StructField("metaData", StructType([
+        StructField("id", StringType()),
+        StructField("schemaString", StringType()),
+        StructField("partitionColumns", ArrayType(StringType())),
+        StructField("configuration", MapType(StringType(), StringType())),
+    ])),
+    StructField("protocol", StructType([StructField("minReaderVersion", IntegerType())])),
+])
+
+def _get_fabric_nbu():
+    """Mô-đun notebookutils hoặc mssparkutils của Fabric runtime nếu sẵn có; môi trường test trả None.
+
+    Input : không
+    Output: object | None
+    Ví dụ : trên Fabric -> notebookutils ; chạy pytest local -> None
+    """
+    nbu = globals().get("notebookutils") or globals().get("mssparkutils")
+    if nbu is not None:
+        return nbu
+    try:
+        import notebookutils as nbu_mod
+        return nbu_mod
+    except Exception:
+        return None
+
+def _get_fabric_fs():
+    """Đối tượng fs của Fabric runtime nếu hỗ trợ đủ exists và head; ngược lại trả None.
+
+    Input : không
+    Output: object | None
+    Ví dụ : trên Fabric -> notebookutils.fs ; môi trường local -> None
+    """
+    nbu = _get_fabric_nbu()
+    fs_obj = getattr(nbu, "fs", None) if nbu is not None else None
+    if fs_obj is None:
+        return None
+    if not callable(getattr(fs_obj, "exists", None)) or not callable(getattr(fs_obj, "head", None)):
+        return None
+    return fs_obj
+
+def _row_to_plain_dict(obj) -> Optional[dict]:
+    """Chuyển Row PySpark hoặc dict lồng nhau về dict Python thuần.
+
+    Input : obj — Row | dict | None
+    Output: dict | None
+    Ví dụ : Row(id="a", partitionColumns=[]) -> {"id": "a", "partitionColumns": []}
+    """
+    if obj is None:
+        return None
+    if isinstance(obj, dict):
+        return obj
+    as_dict = getattr(obj, "asDict", None)
+    if callable(as_dict):
+        try:
+            return as_dict(recursive=True)
+        except TypeError:
+            raw = as_dict()
+            return {k: (_row_to_plain_dict(v) if hasattr(v, "asDict") else v) for k, v in raw.items()}
+    return None
+
+def _fetch_delta_log_jsons(fs_ops, log_dir: str, v_start: int, v_end: int,
+                           prefetched: Optional[dict] = None) -> Optional[dict]:
+    """Đọc song song nội dung các file _delta_log/<v>.json kích thước nhỏ qua fs_ops.head, phát hiện cắt cụt EOF.
+
+    Input : fs_ops — notebookutils.fs ; log_dir — thư mục _delta_log ; v_start..v_end — dải version ; prefetched — cache sẵn
+    Output: dict[int, str] | None nếu có file thiếu, lỗi IO hoặc vượt ngưỡng an toàn FAST_LOG_SAFE_UTF8_BYTES
+    Ví dụ : _fetch_delta_log_jsons(fs, ".../_delta_log", 101, 102) -> {101: "{...}\n", 102: "{...}\n"}
+    """
+    if v_end < v_start:
+        return {}
+    out = {}
+    missing = []
+    pre = prefetched or {}
+    for v in range(v_start, v_end + 1):
+        if v in pre and isinstance(pre[v], str):
+            out[v] = pre[v]
+        else:
+            missing.append(v)
+    if not missing:
+        return out
+
+    def _read_one(ver: int):
+        txt = fs_ops.head(f"{log_dir}/{ver:020d}.json", FAST_LOG_HEAD_BYTES)
+        if not isinstance(txt, str) or len(txt.encode("utf-8")) >= FAST_LOG_SAFE_UTF8_BYTES:
+            return None
+        return txt
+
+    try:
+        workers = min(len(missing), 16)
+        if workers <= 1:
+            txt0 = _read_one(missing[0])
+            if txt0 is None:
+                return None
+            out[missing[0]] = txt0
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = {v: pool.submit(_read_one, v) for v in missing}
+                for v, fut in futs.items():
+                    txt_v = fut.result()
+                    if txt_v is None:
+                        return None
+                    out[v] = txt_v
+    except Exception:
+        return None
+    return out
+
+def _parse_delta_log_commits(commits_by_v: dict, v_from: int, v_to: int,
+                             expected_id: Optional[str] = None) -> Optional[list]:
+    """Giải mã danh sách file add(dataChange=true) từ JSON _delta_log theo đúng quy tắc kiểm tra của delta_added_files.
+
+    Input : commits_by_v — dict[int, str] ; v_from — version cũ ; v_to — version mới ; expected_id — table id đối chiếu
+    Output: list[(path, size)] | None nếu JSON bất thường cần rơi về Spark reader ; vi phạm append-only -> DeltaReadUnsupported
+    Ví dụ : _parse_delta_log_commits({11: '{"add":{"path":"a.parquet","size":10,"dataChange":true}}'}, 10, 11)
+            -> [("a.parquet", 10)]
+    """
+    files = []
+    for v in range(v_from + 1, v_to + 1):
+        txt = commits_by_v.get(v)
+        if not isinstance(txt, str):
+            return None
+        for raw_line in txt.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except (ValueError, TypeError):
+                return None
+            if not isinstance(obj, dict):
+                return None
+            add = obj.get("add")
+            remove = obj.get("remove")
+            meta = obj.get("metaData")
+            proto = obj.get("protocol")
+            if add is None and remove is None and meta is None and proto is None:
+                continue
+            if (add is not None and not isinstance(add, dict)) or (remove is not None and not isinstance(remove, dict)):
+                return None
+            if (meta is not None and not isinstance(meta, dict)) or (proto is not None and not isinstance(proto, dict)):
+                return None
+            if isinstance(remove, dict):
+                rm_dc = remove.get("dataChange")
+                if rm_dc not in (None, True, False):
+                    return None
+                if rm_dc is True:
+                    raise DeltaReadUnsupported(
+                        f"v{int(v)} xoá/sửa dữ liệu (remove dataChange=true): bảng không còn append-only"
+                    )
+            if isinstance(add, dict) and (add.get("deletionVector") is not None):
+                raise DeltaReadUnsupported(f"v{int(v)} có deletion vector")
+            rv = proto.get("minReaderVersion") if isinstance(proto, dict) else None
+            if isinstance(rv, bool):
+                return None
+            try:
+                rv_int = int(rv) if rv is not None else 1
+            except (ValueError, TypeError):
+                return None
+            if rv_int > 1:
+                raise DeltaReadUnsupported(f"v{int(v)} nâng minReaderVersion = {rv}")
+            if isinstance(meta, dict):
+                mid = meta.get("id")
+                if mid is not None and expected_id and mid != expected_id:
+                    raise DeltaReadUnsupported(f"v{int(v)} đổi table id ({expected_id} -> {mid})")
+            pcols = meta.get("partitionColumns") if isinstance(meta, dict) else None
+            if pcols:
+                raise DeltaReadUnsupported(f"v{int(v)} đổi partition {pcols}")
+            cfg = (meta.get("configuration") if isinstance(meta, dict) else None) or {}
+            if not isinstance(cfg, dict):
+                return None
+            if cfg.get("delta.columnMapping.mode", "none") != "none":
+                raise DeltaReadUnsupported(f"v{int(v)} bật column mapping")
+            if isinstance(add, dict):
+                ad_dc = add.get("dataChange")
+                if ad_dc not in (None, True, False):
+                    return None
+                if (add.get("path") is not None) and (ad_dc is True):
+                    raw_sz = add.get("size")
+                    if isinstance(raw_sz, bool):
+                        return None
+                    try:
+                        sz_int = int(raw_sz or 0)
+                    except (ValueError, TypeError):
+                        return None
+                    files.append((str(add["path"]), sz_int))
+    return files
 
 def table_detail(table: str) -> dict:
     """Thông tin bảng Delta từ DESCRIBE DETAIL.
@@ -1467,13 +1750,26 @@ def delta_added_files(detail: dict, v_from: int, v_to: int) -> list:
     if (detail.get("minReaderVersion") or 1) > 1:
         raise DeltaReadUnsupported(f"minReaderVersion = {detail['minReaderVersion']} (có thể dùng deletion vector / column mapping)")
     location = detail["location"].rstrip("/")
-    log_paths = [f"{location}/_delta_log/{v:020d}.json" for v in range(v_from + 1, v_to + 1)]
+    expected_id = detail.get("id")
+    log_dir = f"{location}/_delta_log"
+    if (v_to - v_from) <= FAST_LOG_MAX_COMMITS:
+        fs_ops = _get_fabric_fs()
+        if fs_ops is not None:
+            commits = _fetch_delta_log_jsons(fs_ops, log_dir, v_from + 1, v_to, detail.get("_prefetched_logs"))
+            if commits is not None:
+                parsed_files = _parse_delta_log_commits(commits, v_from, v_to, expected_id=expected_id)
+                if parsed_files is not None:
+                    return parsed_files
+    log_paths = [f"{log_dir}/{v:020d}.json" for v in range(v_from + 1, v_to + 1)]
     try:
-        actions = spark.read.schema(DELTA_LOG_SCHEMA).json(log_paths)
+        reader = spark.read.schema(DELTA_LOG_SCHEMA)
+        if hasattr(reader, "option"):
+            reader = reader.option("basePath", log_dir)
+        actions = reader.json(log_paths)
     except AnalysisException as e:
         raise DeltaReadUnsupported(
             f"thiếu file _delta_log trong khoảng v{v_from + 1}..v{v_to} (đã bị dọn?): {short_error(e, 300)}") from e
-    rows = (
+    projected = (
         actions.where("add IS NOT NULL OR remove IS NOT NULL OR metaData IS NOT NULL OR protocol IS NOT NULL")
         .select(
             F.input_file_name().alias("log_file"),
@@ -1481,12 +1777,15 @@ def delta_added_files(detail: dict, v_from: int, v_to: int) -> list:
             F.col("add.dataChange").alias("data_change"),
             F.col("add.deletionVector").isNotNull().alias("has_dv"),
             F.col("remove.dataChange").alias("remove_data_change"),
+            F.col("metaData.id").alias("meta_id"),
             F.col("metaData.partitionColumns").alias("partition_columns"),
             F.col("metaData.configuration").alias("configuration"),
             F.col("protocol.minReaderVersion").alias("reader_version"),
         )
-        .collect()
     )
+    if len(log_paths) <= 64:
+        projected = projected.coalesce(min(len(log_paths), 4))
+    rows = projected.collect()
     files = []
     for r in sorted(rows, key=lambda x: x["log_file"]):
         version = r["log_file"].rsplit("/", 1)[-1][:20]
@@ -1496,6 +1795,8 @@ def delta_added_files(detail: dict, v_from: int, v_to: int) -> list:
             raise DeltaReadUnsupported(f"v{int(version)} có deletion vector")
         if (r["reader_version"] or 1) > 1:
             raise DeltaReadUnsupported(f"v{int(version)} nâng minReaderVersion = {r['reader_version']}")
+        if r["meta_id"] is not None and expected_id and r["meta_id"] != expected_id:
+            raise DeltaReadUnsupported(f"v{int(version)} đổi table id ({expected_id} -> {r['meta_id']})")
         if r["partition_columns"]:
             raise DeltaReadUnsupported(f"v{int(version)} đổi partition {r['partition_columns']}")
         if (r["configuration"] or {}).get("delta.columnMapping.mode", "none") != "none":
@@ -1504,39 +1805,116 @@ def delta_added_files(detail: dict, v_from: int, v_to: int) -> list:
             files.append((r["path"], int(r["size"] or 0)))
     return files
 
-def read_delta_files(table: str, location: str, paths: list) -> DataFrame:
+def _cached_raw_struct_type(table: str, table_id: Optional[str] = None, needed_cols: Optional[list] = None,
+                            wm_col: Optional[str] = None, wm_alias: Optional[str] = None,
+                            for_empty: bool = False):
+    """Dựng StructType từ schemaString đã chốt trong _RAW_SCHEMA_CACHE (cắt gọn đúng cột cần đọc hoặc tạo frame rỗng).
+
+    Input : table — tên bảng raw ; table_id — id bảng ; needed_cols — danh sách cột cần đọc ; wm_col/wm_alias/for_empty
+    Output: StructType | None nếu chưa cache hoặc thiếu cột
+    Ví dụ : _cached_raw_struct_type("lh_vv_bronze.dbo.partner_raw_data", tid, ["before", "after"]) -> StructType(...)
+    """
+    if not hasattr(StructType, "fromJson"):
+        return None
+    key = (id(spark), table)
+    with _CACHE_LOCK:
+        entry = _RAW_SCHEMA_CACHE.get(key)
+    if entry is None:
+        return None
+    cached_tid, schema_json = entry
+    if table_id and cached_tid != table_id:
+        return None
+    fields = schema_json.get("fields") or []
+    by_lower = {str(f["name"]).lower(): f for f in fields if isinstance(f, dict) and "name" in f}
+    if for_empty:
+        if needed_cols is None or not wm_col or not wm_alias:
+            return None
+        if any(c.lower() not in by_lower for c in needed_cols) or (wm_col.lower() not in by_lower):
+            with _CACHE_LOCK:
+                _RAW_SCHEMA_CACHE.pop(key, None)
+            return None
+        empty_fields = [dict(by_lower[c.lower()]) for c in needed_cols]
+        empty_fields.append({"name": wm_alias, "type": "timestamp", "nullable": True, "metadata": {}})
+        return StructType.fromJson({"type": "struct", "fields": empty_fields})
+    if needed_cols:
+        uniq = []
+        seen = set()
+        for c in needed_cols:
+            cl = c.lower()
+            if cl not in seen:
+                seen.add(cl)
+                uniq.append(c)
+        if any(c.lower() not in by_lower for c in uniq):
+            with _CACHE_LOCK:
+                _RAW_SCHEMA_CACHE.pop(key, None)
+            return None
+        return StructType.fromJson({"type": "struct", "fields": [dict(by_lower[c.lower()]) for c in uniq]})
+    return StructType.fromJson(schema_json)
+
+def read_delta_files(table: str, location: str, paths: list, needed_cols: Optional[list] = None,
+                     table_id: Optional[str] = None) -> DataFrame:
     """Đọc trực tiếp các file parquet của bảng Delta (không qua Delta reader) theo schema hiện tại của bảng.
     Chỉ đúng khi delta_added_files đã kiểm tra (không deletion vector, column mapping, partition).
     File thiếu cột mới thêm sau này -> cột đó NULL.
 
-    Input : table — tên đầy đủ (lấy schema) ; location — table_detail()["location"] ; paths — path từ delta_added_files
-    Output: DataFrame đủ cột của bảng
+    Input : table — tên đầy đủ (lấy schema) ; location — table_detail()["location"] ; paths — path từ delta_added_files ;
+            needed_cols — danh sách cột tùy chọn để cắt đọc cột Parquet ; table_id — id bảng để đối chiếu cache
+    Output: DataFrame các cột cần đọc hoặc đủ cột của bảng
     Ví dụ : read_delta_files("lh_vv_bronze.dbo.partner_raw_data", loc, ["part-00000-1a2b...parquet"])
             -> DataFrame(before, after, source, op, ..., EventProcessedUtcTime, ...)
             File đã bị VACUUM -> DeltaReadUnsupported
     """
     base = location.rstrip("/")
     full = [p if "://" in p else f"{base}/{unquote(p)}" for p in paths]
+    read_schema = _cached_raw_struct_type(table, table_id=table_id, needed_cols=needed_cols)
+    if read_schema is None:
+        read_schema = spark.table(table).schema
     try:
-        return spark.read.schema(spark.table(table).schema).parquet(*full)
+        reader = spark.read.schema(read_schema)
+        if hasattr(reader, "option"):
+            reader = reader.option("basePath", base).option("mergeSchema", "false")
+        return reader.parquet(*full)
     except AnalysisException as e:
         raise DeltaReadUnsupported(f"file dữ liệu không còn (đã VACUUM?): {short_error(e, 300)}") from e
 
+_BUILTIN_READ_DELTA_FILES = read_delta_files
+
 # %% cell id=6c9f44c8
+def optimal_input_partitions(raw_bytes: Optional[int]) -> Optional[int]:
+    """Số partition mục tiêu khi coalesce dữ liệu raw đọc theo VERSION từ tổng dung lượng byte.
+
+    Input : raw_bytes — tổng kích thước byte các file parquet mới (None khi FULL)
+    Output: int | None
+    Ví dụ : optimal_input_partitions(500_000) -> 1 ; optimal_input_partitions(20_000_000) -> 4
+    """
+    if raw_bytes is None:
+        return None
+    size_b = int(raw_bytes)
+    if size_b <= 8 * 1024 * 1024:
+        return 1
+    if size_b <= 64 * 1024 * 1024:
+        return 4
+    chunk = 32 * 1024 * 1024
+    return max(4, (size_b + chunk - 1) // chunk)
+
 def load_watermark(ctx: RunContext) -> None:
     """Đọc đúng 1 dòng watermark cấp nguồn (trg_tbl IS NULL) và điền vào ctx:
     watermark_id, watermark_column, watermark_from, src_version_from, src_table_id_from.
     src_version_from (last_src_version) là con trỏ đọc chính; last_src_table_id dùng phát hiện raw bị tạo lại
-    (cột thêm 02/10 — bảng chưa có cột thì bỏ qua).
+    (cột thêm 02/10 — bảng chưa có cột thì bỏ qua). Nếu có cột khoá thì đọc kèm trạng thái khoá tư vấn.
 
     Input : ctx — RunContext (src_schema, src_tbl)
     Output: không (cập nhật ctx). Không đúng 1 dòng hoặc watermark_column không hợp lệ -> ConfigError
     Ví dụ : -> ctx.src_version_from = 18543, ctx.src_table_id_from = "65f3fbf1-...", ctx.watermark_column = "EventProcessedUtcTime"
     """
+    ctx._prefetched_lock = None
     has_tid = watermark_has("last_src_table_id")
+    has_lock = watermark_has(*LOCK_COLUMNS)
+    tid_sql = "last_src_table_id" if has_tid else "CAST(NULL AS STRING)"
+    lock_sql = f", lock_exec_id, lock_at, {_lock_expired_sql(ctx)} AS _lock_expired" if has_lock else ""
     rows = spark.sql(f"""
         SELECT watermark_id, watermark_column, watermark_value, last_src_version,
-               {"last_src_table_id" if has_tid else "CAST(NULL AS STRING)"} AS last_src_table_id
+               {tid_sql} AS last_src_table_id{lock_sql}
         FROM {T_WATERMARK}
         WHERE src_schema = :ss AND src_tbl = :st AND trg_tbl IS NULL
     """, args={"ss": ctx.src_schema, "st": ctx.src_tbl}).collect()
@@ -1550,6 +1928,230 @@ def load_watermark(ctx: RunContext) -> None:
     ctx.watermark_from = wm["watermark_value"]
     ctx.src_version_from = wm["last_src_version"]
     ctx.src_table_id_from = wm["last_src_table_id"]
+    if has_lock:
+        ctx._prefetched_lock = {
+            "lock_exec_id": wm["lock_exec_id"],
+            "lock_at": wm["lock_at"],
+            "expired": wm["_lock_expired"],
+        }
+
+def _resolve_raw_location_fast(raw_fq: str, v_from: int, fs_ops) -> Optional[str]:
+    """Xác định đường dẫn OneLake hiện hành của bảng raw từ catalog DESCRIBE TABLE EXTENDED mà không kích hoạt
+    DESCRIBE DETAIL quét stateReconstruction toàn bộ AddFile; từ chối bảng có partition hoặc không phải provider delta.
+
+    Input : raw_fq — tên bảng 3 phần ; v_from — version đã xử lý ; fs_ops — notebookutils.fs
+    Output: str URI thư mục bảng (không có '/' cuối) | None nếu không xác minh được
+    Ví dụ : _resolve_raw_location_fast("lh_vv_bronze.dbo.partner_raw_data", 59564, fs) -> "abfss://.../partner_raw_data"
+    """
+    if not is_fq_name(raw_fq) or not spark.catalog.tableExists(raw_fq):
+        return None
+    ext_rows = spark.sql(f"DESCRIBE TABLE EXTENDED {quote_name(raw_fq)}").collect()
+    in_detail = False
+    loc_cand = None
+    provider = None
+    for r in ext_rows:
+        rd = _row_to_plain_dict(r) or {}
+        cn = str(rd.get("col_name") or "").strip()
+        dt = str(rd.get("data_type") or "").strip()
+        if cn == "# Partition Information":
+            return None
+        if cn == "# Detailed Table Information":
+            in_detail = True
+            continue
+        if in_detail:
+            if cn.lower() == "provider":
+                provider = dt.lower()
+            elif cn.lower() == "location" and "://" in dt:
+                loc_cand = dt.rstrip("/")
+    if not in_detail or provider != "delta" or not loc_cand:
+        return None
+    if not fs_ops.exists(f"{loc_cand}/_delta_log/{v_from:020d}.json"):
+        return None
+    return loc_cand
+
+def _probe_latest_delta_version(fs_ops, log_dir: str, v_anchor: int) -> Optional[int]:
+    """Dò nhị phân version commit mới nhất trong _delta_log từ mốc v_anchor đã tồn tại bằng HEAD request.
+
+    Input : fs_ops — notebookutils.fs ; log_dir — thư mục _delta_log ; v_anchor — mốc commit đã có mặt
+    Output: int version mới nhất | None nếu vượt quá bước nhảy FAST_VERSION_MAX_STEP
+    Ví dụ : v_anchor=59564, commit mới nhất 59567 -> 59567
+    """
+    if not fs_ops.exists(f"{log_dir}/{v_anchor + 1:020d}.json"):
+        return v_anchor
+    lo = v_anchor
+    step = 1
+    while True:
+        if step > FAST_VERSION_MAX_STEP:
+            return None
+        probe_v = lo + step
+        if fs_ops.exists(f"{log_dir}/{probe_v:020d}.json"):
+            lo = probe_v
+            step *= 2
+        else:
+            hi = probe_v
+            break
+    while lo + 1 < hi:
+        mid = (lo + hi) // 2
+        if fs_ops.exists(f"{log_dir}/{mid:020d}.json"):
+            lo = mid
+        else:
+            hi = mid
+    return lo
+
+def _replay_meta_and_protocol(commits_by_v: dict, v_start: int, v_end: int,
+                              meta_dict: Optional[dict], proto_dict: Optional[dict]) -> Optional[tuple]:
+    """Cập nhật metaData và protocol mới nhất theo chuỗi commit JSON [v_start..v_end].
+
+    Input : commits_by_v — dict[int, str] ; v_start..v_end — dải version ; meta_dict/proto_dict — trạng thái nền
+    Output: (meta_dict, proto_dict) | None nếu JSON không hợp lệ
+    Ví dụ : replay qua commit ALTER TABLE -> meta_dict có schemaString mới nhất
+    """
+    cur_meta = dict(meta_dict) if isinstance(meta_dict, dict) else None
+    cur_proto = dict(proto_dict) if isinstance(proto_dict, dict) else None
+    for v in range(v_start, v_end + 1):
+        txt = commits_by_v.get(v)
+        if not isinstance(txt, str):
+            return None
+        for raw_line in txt.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except (ValueError, TypeError):
+                return None
+            if not isinstance(obj, dict):
+                return None
+            m = obj.get("metaData")
+            if m is not None:
+                if not isinstance(m, dict):
+                    return None
+                cur_meta = m
+            p = obj.get("protocol")
+            if p is not None:
+                if not isinstance(p, dict):
+                    return None
+                cur_proto = p
+    return cur_meta, cur_proto
+
+def _fast_pin_incremental_snapshot(ctx: RunContext) -> bool:
+    """Chốt nhanh version, table id, cấu hình Delta và schema bảng raw trực tiếp từ _last_checkpoint + _delta_log JSON,
+    tránh quét stateReconstruction hàng chục nghìn file của DESCRIBE DETAIL và history(1). Bất kỳ điểm bất thường nào
+    đều trả False để rơi về current_version + table_detail chuẩn.
+
+    Input : ctx — RunContext đã qua load_watermark
+    Output: bool (True nếu đã chốt đầy đủ vào ctx; False nếu cần đường chuẩn)
+    Ví dụ : partner_raw_data ở v59567 -> chốt version, id, schema trong ~1.5s thay vì ~45s
+    """
+    if ctx.full_reload or ctx.src_version_from is None or int(ctx.src_version_from) < 0 or not ctx.src_table_id_from:
+        return False
+    if not hasattr(StructType, "fromJson"):
+        return False
+    fs_ops = _get_fabric_fs()
+    if fs_ops is None:
+        return False
+    try:
+        v_from = int(ctx.src_version_from)
+        loc = _resolve_raw_location_fast(ctx.raw_fq, v_from, fs_ops)
+        if not loc:
+            return False
+        log_dir = f"{loc}/_delta_log"
+        ckpt = None
+        try:
+            ckpt_raw = fs_ops.head(f"{log_dir}/_last_checkpoint", 65536)
+            if isinstance(ckpt_raw, str) and ckpt_raw.strip():
+                ckpt = json.loads(ckpt_raw)
+        except Exception:
+            ckpt = None
+        ckpt_v = None
+        anchor_v = v_from
+        if ckpt is not None:
+            ver_val = ckpt.get("version") if isinstance(ckpt, dict) else None
+            if not isinstance(ckpt, dict) or isinstance(ver_val, bool) or not isinstance(ver_val, int) or ver_val < 0:
+                return False
+            if any(k in ckpt for k in ("checkpointMetadata", "v2Checkpoint", "sidecars")):
+                return False
+            ckpt_v = int(ver_val)
+            if ckpt_v > anchor_v and fs_ops.exists(f"{log_dir}/{ckpt_v:020d}.json"):
+                anchor_v = ckpt_v
+        v_to = _probe_latest_delta_version(fs_ops, log_dir, anchor_v)
+        if v_to is None or v_to < v_from:
+            return False
+        if ckpt_v is not None:
+            if v_to < ckpt_v or (v_to - ckpt_v) > FAST_POST_CKPT_MAX_COMMITS:
+                return False
+            parts = ckpt.get("parts")
+            if parts is None:
+                ckpt_paths = [f"{log_dir}/{ckpt_v:020d}.checkpoint.parquet"]
+            elif not isinstance(parts, bool) and isinstance(parts, int) and 1 <= parts <= 32:
+                ckpt_paths = [f"{log_dir}/{ckpt_v:020d}.checkpoint.{i:010d}.{parts:010d}.parquet"
+                              for i in range(1, parts + 1)]
+            else:
+                return False
+            reader = spark.read.schema(DELTA_META_ONLY_SCHEMA)
+            if hasattr(reader, "option"):
+                reader = reader.option("basePath", log_dir).option("mergeSchema", "false")
+            meta_rows = reader.parquet(*ckpt_paths).where("metaData IS NOT NULL OR protocol IS NOT NULL").collect()
+            meta_dict, proto_dict = None, None
+            for r in meta_rows:
+                rd = _row_to_plain_dict(r) or {}
+                if rd.get("metaData") is not None:
+                    meta_dict = _row_to_plain_dict(rd["metaData"])
+                if rd.get("protocol") is not None:
+                    proto_dict = _row_to_plain_dict(rd["protocol"])
+            if not meta_dict or not proto_dict:
+                return False
+            post_logs = _fetch_delta_log_jsons(fs_ops, log_dir, ckpt_v + 1, v_to)
+            if post_logs is None:
+                return False
+            replayed = _replay_meta_and_protocol(post_logs, ckpt_v + 1, v_to, meta_dict, proto_dict)
+            if replayed is None:
+                return False
+            meta_dict, proto_dict = replayed
+            prefetched_logs = post_logs
+        else:
+            if v_to >= FAST_LOG_MAX_COMMITS:
+                return False
+            all_logs = _fetch_delta_log_jsons(fs_ops, log_dir, 0, v_to)
+            if all_logs is None:
+                return False
+            replayed = _replay_meta_and_protocol(all_logs, 0, v_to, None, None)
+            if replayed is None:
+                return False
+            meta_dict, proto_dict = replayed
+            prefetched_logs = all_logs
+        if not meta_dict or not proto_dict:
+            return False
+        table_id = meta_dict.get("id")
+        if not isinstance(table_id, str) or not table_id or table_id != ctx.src_table_id_from:
+            return False
+        schema_str = meta_dict.get("schemaString")
+        if not isinstance(schema_str, str) or not schema_str:
+            return False
+        schema_json = json.loads(schema_str)
+        if not isinstance(schema_json, dict) or not isinstance(schema_json.get("fields"), list):
+            return False
+        StructType.fromJson(schema_json)
+        part_cols = list(meta_dict.get("partitionColumns") or [])
+        cfg = dict(meta_dict.get("configuration") or {})
+        if cfg.get("delta.columnMapping.mode", "none") != "none":
+            return False
+        min_reader = int(proto_dict.get("minReaderVersion") or 1)
+        with _CACHE_LOCK:
+            _RAW_SCHEMA_CACHE[(id(spark), ctx.raw_fq)] = (table_id, schema_json)
+        ctx.src_version_to = int(v_to)
+        ctx.src_table_id = table_id
+        ctx.src_detail = {
+            "id": table_id,
+            "location": loc,
+            "partitionColumns": part_cols,
+            "minReaderVersion": min_reader,
+            "properties": cfg,
+            "_prefetched_logs": prefetched_logs,
+        }
+        return True
+    except Exception:
+        return False
 
 def pin_snapshot(ctx: RunContext) -> None:
     """Chốt version hiện tại + Delta table id của bảng raw vào ctx.
@@ -1560,6 +2162,10 @@ def pin_snapshot(ctx: RunContext) -> None:
     Output: không (ctx.src_version_to, ctx.src_table_id, ctx.src_detail)
     Ví dụ : pin_snapshot(ctx) -> ctx.src_version_to = 18543, ctx.src_table_id = "65f3fbf1-a67f-4580-9e87-00cd798a2196"
     """
+    if _fast_pin_incremental_snapshot(ctx):
+        return
+    with _CACHE_LOCK:
+        _RAW_SCHEMA_CACHE.pop((id(spark), ctx.raw_fq), None)
     ctx.src_version_to = current_version(ctx.raw_fq)
     ctx.src_detail = table_detail(ctx.raw_fq)
     ctx.src_table_id = ctx.src_detail.get("id")
@@ -1627,23 +2233,52 @@ def read_incremental(ctx: RunContext, columns: list, wm_alias: str = "_wm") -> D
         return df.select(*[F.col(c) for c in columns],
                          F.col(ctx.watermark_column).cast("timestamp").alias(wm_alias))
 
+    ctx.raw_empty = False
+    ctx.raw_bytes = None
     mode, note = choose_read_mode(ctx)
     if mode == "VERSION":
         try:
             detail = ctx.src_detail or table_detail(ctx.raw_fq)
-            files = delta_added_files(detail, ctx.src_version_from, ctx.src_version_to)
+            try:
+                files = delta_added_files(detail, ctx.src_version_from, ctx.src_version_to)
+            finally:
+                if isinstance(detail, dict):
+                    detail.pop("_prefetched_logs", None)
+            total_bytes = sum(sz for _, sz in files)
             note = (f"v{ctx.src_version_from + 1}..v{ctx.src_version_to}: "
                     f"{ctx.src_version_to - ctx.src_version_from} commit, {len(files)} file, "
-                    f"{sum(sz for _, sz in files) / 1e6:.1f} MB"
+                    f"{total_bytes / 1e6:.1f} MB"
                     if ctx.src_version_to > ctx.src_version_from
                     else f"không có commit mới (v{ctx.src_version_to})")
             if files:
-                df = project(read_delta_files(ctx.raw_fq, detail["location"], [p for p, _ in files]))
+                file_paths = [p for p, _ in files]
+                if read_delta_files is _BUILTIN_READ_DELTA_FILES:
+                    raw_df = read_delta_files(
+                        ctx.raw_fq, detail["location"], file_paths,
+                        needed_cols=[*columns, ctx.watermark_column], table_id=ctx.src_table_id,
+                    )
+                else:
+                    raw_df = read_delta_files(ctx.raw_fq, detail["location"], file_paths)
+                part_k = optimal_input_partitions(total_bytes)
+                if part_k is not None:
+                    raw_df = raw_df.coalesce(part_k)
+                df = project(raw_df)
             else:
-                df = spark.createDataFrame([], project(spark.table(ctx.raw_fq)).schema)
+                empty_schema = _cached_raw_struct_type(
+                    ctx.raw_fq, table_id=ctx.src_table_id, needed_cols=list(columns),
+                    wm_col=ctx.watermark_column, wm_alias=wm_alias, for_empty=True,
+                )
+                if empty_schema is not None:
+                    df = spark.createDataFrame([], empty_schema)
+                else:
+                    df = spark.createDataFrame([], project(spark.table(ctx.raw_fq)).schema)
+            ctx.raw_bytes = total_bytes
+            ctx.raw_empty = len(files) == 0
             ctx.read_mode, ctx.read_note = "VERSION", note
             return df
         except DeltaReadUnsupported as e:
+            ctx.raw_empty = False
+            ctx.raw_bytes = None
             mode, note = _gap(ctx, f"không đọc theo version được: {e}")
             log(f"đọc FULL: {note}", "WARN")
 
@@ -1659,7 +2294,10 @@ def watermark_has(*cols: str) -> bool:
     Output: bool
     Ví dụ : watermark_has("lock_exec_id", "lock_at") -> False khi chưa chạy ALTER TABLE ... ADD COLUMNS
     """
-    existing = set(spark.table(T_WATERMARK).columns)
+    existing = {f.name for f in _ctrl_table_schema(T_WATERMARK).fields}
+    if all(c in existing for c in cols):
+        return True
+    existing = {f.name for f in _ctrl_table_schema(T_WATERMARK, refresh=True).fields}
     return all(c in existing for c in cols)
 
 def _abandon_stale_runs(ctx: RunContext) -> list:
@@ -1744,6 +2382,7 @@ def acquire_lock(ctx: RunContext, extra: Optional[dict] = None) -> tuple:
             exec_id "9f1c..." giữ từ 08:00, timeout 60, bây giờ 08:20 -> (False, "exec_id 9f1c... đang giữ khoá từ ...")
     """
     if not watermark_has(*LOCK_COLUMNS):
+        ctx._prefetched_lock = None
         ctx.lock_mode = "RUN_LOG"
         log(f"{T_WATERMARK} chưa có cột {', '.join(LOCK_COLUMNS)} -> chống chạy chồng bằng run log (không nguyên tử). "
             f"Thêm cột: ALTER TABLE {T_WATERMARK} ADD COLUMNS (lock_exec_id STRING, lock_at TIMESTAMP)", "WARN")
@@ -1754,7 +2393,9 @@ def acquire_lock(ctx: RunContext, extra: Optional[dict] = None) -> tuple:
         return True, None
 
     ctx.lock_mode = "WATERMARK"
-    before = read_lock(ctx)
+    prefetched = ctx._prefetched_lock
+    ctx._prefetched_lock = None
+    before = prefetched if prefetched is not None else read_lock(ctx)
     if before["lock_exec_id"] and not before["expired"]:
         return False, f"exec_id {before['lock_exec_id']} đang giữ khoá từ {before['lock_at']}"
     free = F.col("lock_exec_id").isNull() | F.expr(_lock_expired_sql(ctx))
@@ -1764,9 +2405,9 @@ def acquire_lock(ctx: RunContext, extra: Optional[dict] = None) -> tuple:
         return False, f"exec_id {after['lock_exec_id']} nhận khoá trước (từ {after['lock_at']})"
     if before["lock_exec_id"]:
         log(f"Lấy lại khoá quá hạn của exec_id {before['lock_exec_id']} (giữ từ {before['lock_at']})", "WARN")
-    active = _abandon_stale_runs(ctx)
-    if active:
-        log(f"Run log còn RUNNING trong hạn nhưng không giữ khoá: {active}", "WARN")
+        active = _abandon_stale_runs(ctx)
+        if active:
+            log(f"Run log còn RUNNING trong hạn nhưng không giữ khoá: {active}", "WARN")
     return True, None
 
 def release_lock(ctx: RunContext) -> None:
@@ -1879,21 +2520,28 @@ def run_log_row(ctx: RunContext, status: str, profile: Optional[Profile] = None,
 
 def write_run_log(row: dict) -> None:
     """Ghi dòng run log bằng MERGE theo exec_id: lần đầu insert (RUNNING), lần sau update cùng dòng.
+    Nếu schema cache cũ gây AnalysisException thì làm mới schema đúng 1 lần trước khi lỗi lan ra ngoài.
 
     Input : row — dict từ run_log_row
     Output: không
     Ví dụ : write_run_log(run_log_row(ctx, "RUNNING")) ... write_run_log(run_log_row(ctx, "SUCCESS", ...))
             -> ctrl_log_run chỉ có 1 dòng cho exec_id này, status cuối = SUCCESS
     """
-    schema = spark.table(T_LOG_RUN).schema
-    df = spark.createDataFrame([tuple(row.get(f.name) for f in schema.fields)], schema)
-    with_retry(lambda: (
-        DeltaTable.forName(spark, T_LOG_RUN).alias("t")
-        .merge(df.alias("s"), "t.exec_id = s.exec_id")
-        .whenMatchedUpdateAll()
-        .whenNotMatchedInsertAll()
-        .execute()
-    ), "ctrl_log_run")
+    def _merge_once(refresh: bool = False) -> None:
+        schema = _ctrl_table_schema(T_LOG_RUN, refresh=refresh)
+        df = spark.createDataFrame([tuple(row.get(f.name) for f in schema.fields)], schema).coalesce(1)
+        with_retry(lambda: (
+            DeltaTable.forName(spark, T_LOG_RUN).alias("t")
+            .merge(df.alias("s"), "t.exec_id = s.exec_id")
+            .whenMatchedUpdateAll()
+            .whenNotMatchedInsertAll()
+            .execute()
+        ), "ctrl_log_run")
+
+    try:
+        _merge_once(refresh=False)
+    except AnalysisException:
+        _merge_once(refresh=True)
 
 def table_log_row(res: TableResult, ctx: RunContext) -> dict:
     """Dựng 1 dòng ctrl_log_table_run từ kết quả 1 bảng. Bảng thành công có NULL do chuyển kiểu
@@ -2022,17 +2670,98 @@ def event_order() -> Column:
         F.col("_is_delete").cast("int").alias("del"),
     )
 
-def load_state(specs: list) -> DataFrame:
+def _state_target_cond(specs: list) -> Column:
+    """Điều kiện lọc trực tiếp theo (trg_schema, trg_tbl) để tận dụng Parquet min-max skipping."""
+    by_schema = {}
+    for s in specs:
+        by_schema.setdefault(s.trg_schema, []).append(s.trg_tbl)
+    clauses = [
+        (F.col("trg_schema") == F.lit(sch)) & F.col("trg_tbl").isin(sorted(set(tbls)))
+        for sch, tbls in sorted(by_schema.items())
+    ]
+    return reduce(lambda a, b: a | b, clauses) if clauses else F.lit(False)
+
+def _can_prune_state_by_src(specs: list, src_tbl: Optional[str], ctx: Optional[RunContext] = None) -> bool:
+    """Kiểm tra theo từng lần chạy xem ctrl_cdc_state của các bảng đích có dòng nào ngoài partition src_tbl không.
+    Chỉ tái sử dụng kết quả True khi tập (trg_schema, trg_tbl) yêu cầu là tập con của tập đã kiểm tra sạch trên ctx;
+    có dòng ngoài partition hoặc probe lỗi -> WARN, chốt False cho cả lần chạy để bỏ điều kiện lọc src_tbl."""
+    if not src_tbl or not specs:
+        return False
+    if not is_identifier(src_tbl):
+        raise ValueError(f"src_tbl không hợp lệ: {src_tbl!r}")
+    req_targets = frozenset((s.trg_schema, s.trg_tbl) for s in specs)
+    prev_clean = frozenset()
+    probe_specs = specs
+    if ctx is not None:
+        with _CACHE_LOCK:
+            if ctx._prune_by_src is False:
+                return False
+            if (
+                ctx._prune_by_src is True
+                and ctx._prune_src_checked is not None
+                and ctx._prune_src_checked[0] == src_tbl
+            ):
+                prev_clean = ctx._prune_src_checked[1]
+                if req_targets.issubset(prev_clean):
+                    return True
+                probe_specs = [s for s in specs if (s.trg_schema, s.trg_tbl) not in prev_clean]
+    try:
+        cross = (
+            spark.table(T_CDC_STATE)
+            .where((F.col("src_tbl").isNull() | (F.col("src_tbl") != F.lit(src_tbl))) & _state_target_cond(probe_specs))
+            .limit(1)
+            .count()
+            > 0
+        )
+        if cross:
+            log(f"ctrl_cdc_state có dòng ngoài partition src_tbl={src_tbl} -> bỏ điều kiện lọc src_tbl", "WARN")
+            ok = False
+        else:
+            ok = True
+    except Exception as e:
+        log(f"không kiểm tra được partition ctrl_cdc_state ({short_error(e, 200)}) -> bỏ điều kiện lọc src_tbl", "WARN")
+        ok = False
+    if ctx is not None:
+        with _CACHE_LOCK:
+            if ctx._prune_by_src is False:
+                return False
+            if ok:
+                cur_clean = (
+                    ctx._prune_src_checked[1]
+                    if (ctx._prune_src_checked is not None and ctx._prune_src_checked[0] == src_tbl)
+                    else frozenset()
+                )
+                ctx._prune_by_src = True
+                ctx._prune_src_checked = (src_tbl, cur_clean | prev_clean | req_targets)
+            else:
+                ctx._prune_by_src = False
+                ctx._prune_src_checked = None
+    return ok
+
+def _apply_state_key_filter(df: DataFrame, key_filter: Optional[DataFrame]) -> DataFrame:
+    """Áp left_semi theo key_filter (_st_key hoặc trg_schema, trg_tbl, _st_key) không gắn broadcast hint."""
+    if key_filter is None:
+        return df
+    cols = ["trg_schema", "trg_tbl", "_st_key"] if "trg_tbl" in key_filter.columns else ["_st_key"]
+    return df.join(key_filter, cols, "left_semi")
+
+def load_state(specs: list, src_tbl: Optional[str] = None, key_filter: Optional[DataFrame] = None,
+               ctx: Optional[RunContext] = None) -> DataFrame:
     """State (entity_key + thứ tự event đã áp dụng) của các bảng trong phạm vi chạy.
 
-    Input : specs — list[TableSpec]
+    Input : specs — list[TableSpec] ; src_tbl — nguồn tùy chọn để cắt partition ; key_filter — tập khoá batch tùy chọn
     Output: DataFrame(trg_schema, trg_tbl, _st_key, _st_order) — lazy, hàm gọi tự persist
     Ví dụ : load_state(specs).where("trg_tbl = 'slv_pn_products'")
     """
-    targets = [f"{s.trg_schema}|{s.trg_tbl}" for s in specs]
-    return (
-        spark.table(T_CDC_STATE)
-        .where(F.concat_ws("|", "trg_schema", "trg_tbl").isin(targets))
+    base = spark.table(T_CDC_STATE)
+    if not specs:
+        cond = F.lit(False)
+    else:
+        cond = _state_target_cond(specs)
+        if src_tbl and _can_prune_state_by_src(specs, src_tbl, ctx):
+            cond = (F.col("src_tbl") == F.lit(src_tbl)) & cond
+    projected = (
+        base.where(cond)
         .select(
             "trg_schema", "trg_tbl",
             F.col("entity_key").alias("_st_key"),
@@ -2044,6 +2773,135 @@ def load_state(specs: list) -> DataFrame:
             ).alias("_st_order"),
         )
     )
+    return _apply_state_key_filter(projected, key_filter)
+
+def load_enrichment_state(specs: list, src_tbl: Optional[str] = None, key_filter: Optional[DataFrame] = None,
+                          ctx: Optional[RunContext] = None) -> DataFrame:
+    """State enrichment theo đúng các cột _st_key, _st_version, _st_time, _st_event_id."""
+    base = spark.table(T_CDC_STATE)
+    if not specs:
+        cond = F.lit(False)
+    else:
+        cond = _state_target_cond(specs)
+        if src_tbl and _can_prune_state_by_src(specs, src_tbl, ctx):
+            cond = (F.col("src_tbl") == F.lit(src_tbl)) & cond
+    projected = (
+        base.where(cond)
+        .select(
+            "trg_schema", "trg_tbl",
+            F.col("entity_key").alias("_st_key"),
+            F.col("cdc_ts_ms").alias("_st_version"),
+            F.col("raw_ingested_at").alias("_st_time"),
+            F.col("cdc_op").alias("_st_event_id"),
+        )
+    )
+    return _apply_state_key_filter(projected, key_filter)
+
+def prune_table_state(spec: TableSpec, typed_df: DataFrame, state_df: Optional[DataFrame],
+                      cached: list, row_bound: Optional[int]) -> Optional[DataFrame]:
+    """Lọc state riêng cho 1 bảng trong _run_table: khi số dòng bảng <= MICRO_BATCH_MAX_ROWS thì trích distinct
+    _entity_key khác NULL, persist + count, rồi left_semi state và persist + count để join không shuffle."""
+    if state_df is None:
+        return None
+    st_spec = (
+        state_df.where((F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl))
+        .drop("trg_schema", "trg_tbl")
+    )
+    if row_bound is None or row_bound > MICRO_BATCH_MAX_ROWS:
+        return st_spec
+    keys_df = (
+        typed_df.where(F.col("_entity_key").isNotNull())
+        .select(F.col("_entity_key").alias("_st_key"))
+        .distinct()
+        .coalesce(1)
+        .persist(StorageLevel.MEMORY_AND_DISK)
+    )
+    cached.append(keys_df)
+    key_n = keys_df.count()
+    if key_n == 0:
+        return st_spec.where(F.lit(False))
+    if key_n > MICRO_BATCH_MAX_ROWS:
+        return st_spec
+    pruned = st_spec.join(keys_df, "_st_key", "left_semi").persist(StorageLevel.MEMORY_AND_DISK)
+    cached.append(pruned)
+    pruned.count()
+    return pruned
+
+def release_cached_frames(cached: list, keep: tuple = ()) -> None:
+    """Giải phóng sớm các DataFrame trung gian đã dùng xong khỏi bộ nhớ cache của bảng, giữ lại các frame trong keep."""
+    keep_ids = {id(df) for df in keep if df is not None}
+    remaining = []
+    for df in cached:
+        if id(df) in keep_ids:
+            remaining.append(df)
+        else:
+            try:
+                df.unpersist()
+            except Exception as e:
+                log(f"unpersist lỗi ({short_error(e, 120)})", "WARN")
+    cached[:] = remaining
+
+def check_nonempty_targets(specs: list, src_tbl: Optional[str] = None,
+                           ctx: Optional[RunContext] = None) -> dict:
+    """Kiểm tra theo lô các bảng đích có dữ liệu hay không (1 truy vấn UNION ALL LIMIT 1 cho các bảng tồn tại).
+     Khoá kết quả theo cặp (trg_schema, trg_tbl). Chỉ truy vấn ctrl_cdc_state khi có bảng thiếu hoặc rỗng.
+    Lỗi bất ngờ -> trả marker None để _run_table tự kiểm tra."""
+    if not specs:
+        return {}
+    try:
+        for s in specs:
+            if not is_fq_name(s.trg_schema) or not is_identifier(s.trg_tbl):
+                raise ValueError(f"định danh bảng đích không hợp lệ: {s.trg_schema}.{s.trg_tbl}")
+        all_union_sql = " UNION ALL ".join(
+            f"SELECT '{s.trg_schema}' AS trg_schema, '{s.trg_tbl}' AS trg_tbl "
+            f"FROM (SELECT 1 AS x FROM {quote_name(s.fq_name)} LIMIT 1) q"
+            for s in specs
+        )
+        try:
+            nonempty = {
+                (str(r["trg_schema"]).lower(), str(r["trg_tbl"]).lower())
+                for r in spark.sql(all_union_sql).collect()
+            }
+            exists_map = {(s.trg_schema, s.trg_tbl): True for s in specs}
+        except AnalysisException:
+            exists_map = {(s.trg_schema, s.trg_tbl): bool(spark.catalog.tableExists(s.fq_name)) for s in specs}
+            existing_specs = [s for s in specs if exists_map[(s.trg_schema, s.trg_tbl)]]
+            nonempty = set()
+            if existing_specs:
+                union_sql = " UNION ALL ".join(
+                    f"SELECT '{s.trg_schema}' AS trg_schema, '{s.trg_tbl}' AS trg_tbl "
+                    f"FROM (SELECT 1 AS x FROM {quote_name(s.fq_name)} LIMIT 1) q"
+                    for s in existing_specs
+                )
+                nonempty = {
+                    (str(r["trg_schema"]).lower(), str(r["trg_tbl"]).lower())
+                    for r in spark.sql(union_sql).collect()
+                }
+        missing_or_empty = [
+            s for s in specs
+            if (not exists_map[(s.trg_schema, s.trg_tbl)])
+            or ((s.trg_schema.lower(), s.trg_tbl.lower()) not in nonempty)
+        ]
+        if not missing_or_empty:
+            return {(s.trg_schema, s.trg_tbl): (True, False, False) for s in specs}
+        cond = _state_target_cond(missing_or_empty)
+        if src_tbl and _can_prune_state_by_src(specs, src_tbl, ctx):
+            cond = (F.col("src_tbl") == F.lit(src_tbl)) & cond
+        held_pairs = {
+            (str(r["trg_schema"]).lower(), str(r["trg_tbl"]).lower())
+            for r in spark.table(T_CDC_STATE).where(cond).select("trg_schema", "trg_tbl").distinct().collect()
+        }
+        return {
+            (s.trg_schema, s.trg_tbl): (
+                exists_map[(s.trg_schema, s.trg_tbl)],
+                exists_map[(s.trg_schema, s.trg_tbl)] and ((s.trg_schema.lower(), s.trg_tbl.lower()) not in nonempty),
+                (s.trg_schema.lower(), s.trg_tbl.lower()) in held_pairs,
+            )
+            for s in specs
+        }
+    except Exception as e:
+        log(f"kiểm tra lô bảng đích lỗi ({short_error(e, 200)}) -> kiểm tra riêng từng bảng", "WARN")
+        return {(s.trg_schema, s.trg_tbl): None for s in specs}
 
 def state_rows(spec: TableSpec, latest: DataFrame, ctx: RunContext) -> DataFrame:
     """Dòng ctrl_cdc_state mới cho các entity vừa áp dụng (lazy, chỉ commit nếu bảng SUCCESS).
@@ -2097,21 +2955,33 @@ def commit_state(results: list, src_tbl: Optional[str] = None) -> None:
     Input : results — list[TableResult] (dùng state_df của bảng SUCCESS) ; src_tbl — nguồn của lần chạy
     Output: không
     """
-    parts = [r.state_df for r in results if r.status == "SUCCESS" and r.state_df is not None]
-    if not parts:
+    ok_results = [r for r in results if r.status == "SUCCESS" and r.state_df is not None]
+    if not ok_results:
         return
+    parts = [r.state_df for r in ok_results]
+    total_rows = sum((r.entity_rows if r.entity_rows > 0 else max(r.applicable_rows, 1)) for r in ok_results)
     source = reduce(DataFrame.unionByName, parts).select(*STATE_COLUMNS)
+    if total_rows <= LATEST_COALESCE_MAX_ROWS:
+        source = source.coalesce(1)
+    elif total_rows <= MICRO_BATCH_MAX_ROWS:
+        source = source.coalesce(2)
+    source = source.persist(StorageLevel.MEMORY_AND_DISK)
     cond = "t.trg_schema = s.trg_schema AND t.trg_tbl = s.trg_tbl AND t.entity_key = s.entity_key" + src_partition_cond(src_tbl)
-    with_retry(lambda: (
-        DeltaTable.forName(spark, T_CDC_STATE).alias("t")
-        .merge(source.alias("s"), cond)
-        .whenMatchedUpdateAll(condition=STATE_NOT_OLDER)
-        .whenNotMatchedInsertAll()
-        .execute()
-    ), "ctrl_cdc_state")
+    try:
+        source.count()
+        with_retry(lambda: (
+            DeltaTable.forName(spark, T_CDC_STATE).alias("t")
+            .merge(source.alias("s"), cond)
+            .whenMatchedUpdateAll(condition=STATE_NOT_OLDER)
+            .whenNotMatchedInsertAll()
+            .execute()
+        ), "ctrl_cdc_state")
+    finally:
+        source.unpersist()
     log(f"ctrl_cdc_state: MERGE {len(parts)} bảng")
 
-def merge_rejects(parts: list, note: str = "", src_tbl: Optional[str] = None) -> None:
+def merge_rejects(parts: list, note: str = "", src_tbl: Optional[str] = None,
+                  row_bound: Optional[int] = None) -> None:
     """[03/10 3P] MERGE event lỗi vào ctrl_cdc_reject theo event_hash (phần dùng chung của commit_rejects partner).
     Event đã có (đọc lại) -> reject_count + 1, cập nhật lần gần nhất/lý do; không sinh dòng trùng.
     src_tbl: thêm điều kiện partition (src_partition_cond); None = chỉ theo event_hash.
@@ -2124,19 +2994,26 @@ def merge_rejects(parts: list, note: str = "", src_tbl: Optional[str] = None) ->
     if not parts:
         return
     source = reduce(DataFrame.unionByName, parts).dropDuplicates(["event_hash"])
-    with_retry(lambda: (
-        DeltaTable.forName(spark, T_CDC_REJECT).alias("t")
-        .merge(source.alias("s"), "t.event_hash = s.event_hash" + src_partition_cond(src_tbl))
-        .whenMatchedUpdate(set={
-            "last_run_id": "s.last_run_id",
-            "reject_count": "t.reject_count + 1",
-            "last_rejected_at": "s.last_rejected_at",
-            "reject_reason": "s.reject_reason",
-            "reject_detail": "s.reject_detail",
-        })
-        .whenNotMatchedInsertAll()
-        .execute()
-    ), "ctrl_cdc_reject")
+    if row_bound is not None and row_bound <= LATEST_COALESCE_MAX_ROWS:
+        source = source.coalesce(1)
+    source = source.persist(StorageLevel.MEMORY_AND_DISK)
+    try:
+        source.count()
+        with_retry(lambda: (
+            DeltaTable.forName(spark, T_CDC_REJECT).alias("t")
+            .merge(source.alias("s"), "t.event_hash = s.event_hash" + src_partition_cond(src_tbl))
+            .whenMatchedUpdate(set={
+                "last_run_id": "s.last_run_id",
+                "reject_count": "t.reject_count + 1",
+                "last_rejected_at": "s.last_rejected_at",
+                "reject_reason": "s.reject_reason",
+                "reject_detail": "s.reject_detail",
+            })
+            .whenNotMatchedInsertAll()
+            .execute()
+        ), "ctrl_cdc_reject")
+    finally:
+        source.unpersist()
     log(f"ctrl_cdc_reject: MERGE ({note})" if note else "ctrl_cdc_reject: MERGE")
 
 # %% cell id=b8ace127
@@ -2212,6 +3089,43 @@ def run_tables(specs: list, events_for: Callable, worker: Callable, ctx: RunCont
         label=lambda spec: spec.trg_tbl,
     )
 
+def _open_run_and_pin(ctx: RunContext) -> None:
+    """Ghi dòng RUNNING vào ctrl_log_run và chốt snapshot bảng raw; trên Fabric chạy song song hai bảng độc lập
+    để ẩn độ trễ commit OneLake của ctrl_log_run, hoàn tác thông tin snapshot nếu ghi run log thất bại.
+
+    Input : ctx — RunContext đã nhận khoá (hoặc dry_run)
+    Output: không
+    Ví dụ : _open_run_and_pin(ctx) -> ctrl_log_run có dòng RUNNING, ctx.src_version_to được chốt
+    """
+    if ctx.dry_run:
+        pin_snapshot(ctx)
+        return
+    running_row = run_log_row(ctx, "RUNNING")
+    if _get_fabric_fs() is None:
+        write_run_log(running_row)
+        pin_snapshot(ctx)
+        return
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_log = pool.submit(inheritable_thread_target(lambda: write_run_log(running_row)))
+        f_pin = pool.submit(inheritable_thread_target(lambda: pin_snapshot(ctx)))
+        log_err = None
+        try:
+            f_log.result()
+        except Exception as exc:
+            log_err = exc
+        pin_err = None
+        try:
+            f_pin.result()
+        except Exception as exc:
+            pin_err = exc
+    if log_err is not None:
+        ctx.src_version_to = None
+        ctx.src_detail = None
+        ctx.src_table_id = None
+        raise log_err
+    if pin_err is not None:
+        raise pin_err
+
 def run_controlled(ctx: RunContext, body: Callable) -> dict:
     """Luồng điều khiển 1 lần chạy (gọi sau load_table_specs + load_watermark):
     nhận khoá -> run log RUNNING -> chốt version raw (pin_snapshot) -> body(out) -> finalize_watermark -> run log
@@ -2240,9 +3154,7 @@ def run_controlled(ctx: RunContext, body: Callable) -> dict:
     out = RunOutcome()
     t0 = time.time()
     try:
-        if not ctx.dry_run:
-            write_run_log(run_log_row(ctx, "RUNNING"))
-        pin_snapshot(ctx)
+        _open_run_and_pin(ctx)
         log(f"mở run log, chốt version {ctx.src_version_to} ({time.time() - t0:.0f}s)")
         body(out)
         failed = [r for r in out.results if r.status in ("FAILED", "SKIPPED")]

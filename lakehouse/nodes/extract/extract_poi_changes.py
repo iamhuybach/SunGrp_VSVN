@@ -535,7 +535,7 @@ def _type_valid_expr(val_col_name: str, is_null_col: Column, type_col: Column) -
     )
     return F.coalesce(raw_ok, F.lit(False))
 
-def explode_and_validate_fields(valid_events: DataFrame, ctx: RunContext):
+def _explode_and_evaluate_fields(valid_events: DataFrame) -> DataFrame:
     # ADR-0010
     exploded = valid_events.select(
         "*",
@@ -558,12 +558,16 @@ def explode_and_validate_fields(valid_events: DataFrame, ctx: RunContext):
             .otherwise(F.col("_raw_field_value")),
         )
     )
-    allowed = typed.where(F.col("_target_type").isNotNull()).withColumn(
+    return typed.withColumn(
         "_type_ok",
-        _type_valid_expr("_field_value", F.col("_is_explicit_null"), F.col("_target_type")),
+        F.when(
+            F.col("_target_type").isNotNull(),
+            _type_valid_expr("_field_value", F.col("_is_explicit_null"), F.col("_target_type")),
+        ).otherwise(F.lit(False)),
     )
-    ignored_fields = typed.where(F.col("_target_type").isNull())
-    valid_fields = allowed.where(F.col("_type_ok")).select(
+
+def _project_valid_fields(evaluated: DataFrame, ctx: RunContext) -> DataFrame:
+    return evaluated.where(F.col("_target_type").isNotNull() & F.col("_type_ok")).select(
         F.col("_entity").alias("entity"),
         F.col("_record_key").alias("record_key"),
         F.col("_field_name").alias("field_name"),
@@ -587,7 +591,13 @@ def explode_and_validate_fields(valid_events: DataFrame, ctx: RunContext):
         F.col("_correlation_id").alias("correlation_id"),
         F.lit(ctx.src_version_to).cast("bigint").alias("_src_version"),
     )
-    bad_fields = allowed.where(~F.col("_type_ok"))
+
+def explode_and_validate_fields(valid_events: DataFrame, ctx: RunContext):
+    # ADR-0010
+    evaluated = _explode_and_evaluate_fields(valid_events)
+    ignored_fields = evaluated.where(F.col("_target_type").isNull()).drop("_type_ok")
+    valid_fields = _project_valid_fields(evaluated, ctx)
+    bad_fields = evaluated.where(F.col("_target_type").isNotNull() & (~F.col("_type_ok")))
     return valid_fields, bad_fields, ignored_fields
 
 def dedup_field_candidates(valid_fields: DataFrame) -> DataFrame:
@@ -699,29 +709,55 @@ def field_reject_rows(bad_fields: DataFrame, ctx: RunContext) -> DataFrame:
         F.lit(None).cast("timestamp").alias("resolved_at"),
     )
 
-def merge_overrides(candidates: DataFrame, ctx: RunContext) -> tuple:
-    null_grain = candidates.where(
-        F.col("entity").isNull() | F.col("record_key").isNull() | F.col("field_name").isNull()
-    ).limit(1).count()
-    if null_grain:
-        raise ConfigError(f"{TARGET_FQ}: phát hiện khoá grain NULL trong candidates")
-    spark.sql(build_override_ddl_sql(TARGET_FQ))
-    ver_before = current_version(TARGET_FQ)
+def merge_overrides(candidates: DataFrame, ctx: RunContext, skip_null_check: bool = False) -> tuple:
+    if not skip_null_check:
+        null_grain = candidates.where(
+            F.col("entity").isNull() | F.col("record_key").isNull() | F.col("field_name").isNull()
+        ).limit(1).count()
+        if null_grain:
+            raise ConfigError(f"{TARGET_FQ}: phát hiện khoá grain NULL trong candidates")
+    if not spark.catalog.tableExists(TARGET_FQ):
+        spark.sql(build_override_ddl_sql(TARGET_FQ))
+    with _CACHE_LOCK:
+        proven = id(spark) in _MERGE_DIRECT_METRICS_OK
+    ver_before = None if proven else current_version(TARGET_FQ)
     view = f"_v_poi_chg_ov_{ctx.exec_id.replace('-', '')[:12]}"
     candidates.createOrReplaceTempView(view)
     sql = build_override_merge_sql(TARGET_FQ, view)
+    holder = {}
+
+    def _exec_merge():
+        holder["row"] = spark.sql(sql).first()
+
     try:
-        with_retry(lambda: spark.sql(sql), TARGET_FQ)
+        with_retry(_exec_merge, TARGET_FQ)
     finally:
         spark.catalog.dropTempView(view)
+    res_row = holder.get("row")
+    direct = res_row.asDict() if res_row is not None else {}
+    if direct.get("num_inserted_rows") is not None and direct.get("num_updated_rows") is not None:
+        if not proven:
+            with _CACHE_LOCK:
+                _MERGE_DIRECT_METRICS_OK.add(id(spark))
+        return int(direct["num_inserted_rows"] or 0), int(direct["num_updated_rows"] or 0)
+    if proven:
+        with _CACHE_LOCK:
+            _MERGE_DIRECT_METRICS_OK.discard(id(spark))
+        log(f"MERGE {TARGET_FQ} thiếu metrics trực tiếp sau khi đã xác nhận session -> đọc DESCRIBE HISTORY", "WARN")
     hist_rows = with_retry(
         lambda: spark.sql(f"DESCRIBE HISTORY {quote_name(TARGET_FQ)} LIMIT 10").collect(),
         TARGET_FQ,
     )
-    merge_row = next(
-        (r for r in hist_rows if r["version"] > ver_before and str(r["operation"] or "").upper() == "MERGE"),
-        None,
-    )
+    if ver_before is None:
+        merge_row = next(
+            (r for r in hist_rows if str(r["operation"] or "").upper() == "MERGE"),
+            None,
+        )
+    else:
+        merge_row = next(
+            (r for r in hist_rows if r["version"] > ver_before and str(r["operation"] or "").upper() == "MERGE"),
+            None,
+        )
     metrics = (merge_row["operationMetrics"] or {}) if merge_row is not None else {}
     return int(metrics.get("numTargetRowsInserted", 0) or 0), int(metrics.get("numTargetRowsUpdated", 0) or 0)
 
@@ -798,9 +834,21 @@ def process_run(ctx: RunContext, out: RunOutcome) -> None:
         out.status = "NO_DATA"
         log(f"table_filter {ctx.table_filter} không chứa {TARGET_TABLE} -> NO_DATA")
         return
-    classified = classify_events(read_raw(ctx)).persist(StorageLevel.MEMORY_AND_DISK)
-    out.cached.append(classified)
+    raw = read_raw(ctx)
     log(f"đọc raw: {ctx.read_mode} | {ctx.read_note or ''}")
+    if ctx.raw_empty:
+        out.profile = Profile(read_rows=0, valid_rows=0, ignored_rows=0, rejected_rows=0, watermark_to=None)
+        log(f"đọc 0 | hợp lệ 0 | bỏ qua 0 | lỗi 0 | wm None ({time.time() - t0:.1f}s)")
+        res.status = "NO_DATA"
+        res.ended_at = utc_now()
+        out.results.append(res)
+        if not ctx.dry_run:
+            append_rows(T_LOG_TABLE_RUN, [table_log_row(res, ctx)])
+        out.status = "NO_DATA"
+        return
+
+    classified = classify_events(raw).persist(StorageLevel.MEMORY_AND_DISK)
+    out.cached.append(classified)
 
     stats = classified.agg(
         F.count(F.lit(1)).alias("read_rows"),
@@ -832,28 +880,51 @@ def process_run(ctx: RunContext, out: RunOutcome) -> None:
         out.results.append(res)
         if not ctx.dry_run:
             if reject_parts:
-                merge_rejects(reject_parts, f"event_rejected={rej_evt_n}", ctx.src_tbl)
+                merge_rejects(reject_parts, f"event_rejected={rej_evt_n}", ctx.src_tbl, row_bound=rej_evt_n)
             append_rows(T_LOG_TABLE_RUN, [table_log_row(res, ctx)])
         out.status = "NO_DATA" if rej_evt_n == 0 else "SUCCESS"
         return
 
     valid_events = classified.where(F.col("_status") == "VALID")
-    valid_fields, bad_fields, ignored_fields = explode_and_validate_fields(valid_events, ctx)
-    valid_fields = valid_fields.persist(StorageLevel.MEMORY_AND_DISK)
-    bad_fields = bad_fields.persist(StorageLevel.MEMORY_AND_DISK)
-    out.cached.extend([valid_fields, bad_fields])
-
-    in_fields_n = valid_fields.count()
-    bad_fields_n = bad_fields.count()
-    ignored_fields_n = ignored_fields.count()
-    out.extra["ignored_non_gold_fields"] = int(ignored_fields_n)
+    if valid_n <= 1000 and ctx.raw_bytes is not None and ctx.raw_bytes <= 8 * 1024 * 1024:
+        valid_events = valid_events.coalesce(1)
+    evaluated = _explode_and_evaluate_fields(valid_events).persist(StorageLevel.MEMORY_AND_DISK)
+    out.cached.append(evaluated)
+    fstats = evaluated.agg(
+        F.sum(F.when(F.col("_target_type").isNotNull() & F.col("_type_ok"), 1).otherwise(0)).alias("valid_n"),
+        F.sum(F.when(F.col("_target_type").isNotNull() & (~F.col("_type_ok")), 1).otherwise(0)).alias("bad_n"),
+        F.sum(F.when(F.col("_target_type").isNull(), 1).otherwise(0)).alias("ignored_n"),
+    ).first()
+    in_fields_n = int(fstats["valid_n"] or 0)
+    bad_fields_n = int(fstats["bad_n"] or 0)
+    ignored_fields_n = int(fstats["ignored_n"] or 0)
+    out.extra["ignored_non_gold_fields"] = ignored_fields_n
 
     if bad_fields_n > 0:
+        bad_fields = evaluated.where(F.col("_target_type").isNotNull() & (~F.col("_type_ok")))
         reject_parts.append(field_reject_rows(bad_fields, ctx))
 
-    candidates = dedup_field_candidates(valid_fields).persist(StorageLevel.MEMORY_AND_DISK)
-    out.cached.append(candidates)
-    cand_n = candidates.count()
+    candidates = None
+    cand_n = 0
+    null_grain = 0
+    if in_fields_n > 0:
+        valid_fields = _project_valid_fields(evaluated, ctx)
+        candidates = dedup_field_candidates(valid_fields)
+        if in_fields_n <= LATEST_COALESCE_MAX_ROWS:
+            candidates = candidates.coalesce(1)
+        candidates = candidates.persist(StorageLevel.MEMORY_AND_DISK)
+        out.cached.append(candidates)
+        cstats = candidates.agg(
+            F.count(F.lit(1)).alias("cand_n"),
+            F.sum(
+                F.when(
+                    F.col("entity").isNull() | F.col("record_key").isNull() | F.col("field_name").isNull(),
+                    1,
+                ).otherwise(0)
+            ).alias("null_grain_n"),
+        ).first()
+        cand_n = int(cstats["cand_n"] or 0)
+        null_grain = int(cstats["null_grain_n"] or 0)
 
     res.input_rows = in_fields_n
     res.applicable_rows = cand_n
@@ -861,7 +932,9 @@ def process_run(ctx: RunContext, out: RunOutcome) -> None:
     res.rejected_rows = bad_fields_n
 
     if cand_n > 0 and not ctx.dry_run:
-        ins_n, upd_n = merge_overrides(candidates, ctx)
+        if null_grain > 0:
+            raise ConfigError(f"{TARGET_FQ}: phát hiện khoá grain NULL trong candidates")
+        ins_n, upd_n = merge_overrides(candidates, ctx, skip_null_check=True)
         res.inserted_rows = ins_n
         res.updated_rows = upd_n
     res.status = "SUCCESS" if (cand_n > 0 or bad_fields_n > 0) else "NO_DATA"
@@ -870,7 +943,12 @@ def process_run(ctx: RunContext, out: RunOutcome) -> None:
 
     if not ctx.dry_run:
         if reject_parts:
-            merge_rejects(reject_parts, f"event_rejected={rej_evt_n}, field_rejected={bad_fields_n}", ctx.src_tbl)
+            merge_rejects(
+                reject_parts,
+                f"event_rejected={rej_evt_n}, field_rejected={bad_fields_n}",
+                ctx.src_tbl,
+                row_bound=rej_evt_n + bad_fields_n,
+            )
         append_rows(T_LOG_TABLE_RUN, [table_log_row(res, ctx)])
 
     out.status = decide_status(out.results)
