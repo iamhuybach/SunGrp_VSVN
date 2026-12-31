@@ -1,0 +1,10 @@
+id: learn-b60604f1
+kind: project_memory
+title: '[P2][missing_index_or_pk_order] Guard from 20261231-add-partner-id-poi-info
+  (27x)'
+content: 'Pre-existing (outside partner_id scope): apps.srv_poi_info has only PRIMARY
+  KEY (poi_id) (catalog/tables/gold/gld_srv_poi_info.yaml:307 decl -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:06:15.823676+00:00'

@@ -1,0 +1,10 @@
+id: learn-f7c64c8f
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (104x)'
+content: 'Legacy INIT coverage is unproven: gold holds 4,864 live LEGACY_INIT partner
+  rows (P5) but poi_master has only 460 vi partner_portal rows (P2 -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T07:22:04.890583+00:00'

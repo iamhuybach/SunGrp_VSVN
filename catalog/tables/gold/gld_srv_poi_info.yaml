@@ -102,6 +102,9 @@ columns:
 - name: booking_url
   spark_type: STRING
   nullable: true
+- name: partner_id
+  spark_type: STRING
+  nullable: true
 - name: operating_hours
   spark_type: STRING
   nullable: true
@@ -242,6 +245,9 @@ postgres_serving:
     pg_type: text
     nullable: true
   - name: booking_url
+    pg_type: text
+    nullable: true
+  - name: partner_id
     pg_type: text
     nullable: true
   - name: operating_hours

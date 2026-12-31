@@ -1,0 +1,10 @@
+id: learn-5cd397f6
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (108x)'
+content: to_target() (lines 515-522) computes row_hash using physical Delta column
+  order (biz = [c for c in table_columns(fq) if c not in TECH_NAMES] -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:06:10.944942+00:00'

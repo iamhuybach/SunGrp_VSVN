@@ -542,8 +542,52 @@ def _run_migration(
 def test_module_constants_and_sql_builders_match_contract() -> None:
     mod = _load_mod()
     node_out_cols = _parse_assign_literal(POI_INFO_NODE_PATH, "OUT_COLS")
-    assert mod.NODE_HASH_COLS == node_out_cols
+    frozen_backfill_hash_cols = (
+        "poi_id",
+        "poi_name",
+        "source_name",
+        "source_id",
+        "business_sector",
+        "business_category",
+        "subcategory_tags",
+        "destination_id",
+        "destination_portal_id",
+        "destination_name",
+        "full_address",
+        "old_address",
+        "street",
+        "ward",
+        "district",
+        "city",
+        "country_code",
+        "postal_code",
+        "lat",
+        "lng",
+        "phone",
+        "email",
+        "website_url",
+        "operating_status",
+        "is_verified",
+        "is_recommended",
+        "is_bookable",
+        "is_active",
+        "booking_status",
+        "booking_method",
+        "booking_url",
+        "operating_hours",
+        "holiday_exceptions",
+        "rating_overall",
+        "rating_count",
+        "review_count",
+        "price_level",
+        "price_min",
+        "price_max",
+        "cover_id",
+        "cover_blob_url",
+    )
+    assert mod.NODE_HASH_COLS == frozen_backfill_hash_cols
     assert len(mod.NODE_HASH_COLS) == 41
+    assert set(mod.NODE_HASH_COLS) <= set(node_out_cols)
     assert mod.LOCK_ID == "wm_flow__PL_VV_TRANS_SLV_TO_GLD_30M"
 
     dtypes = dict(_realistic_gld_dtypes(mod))

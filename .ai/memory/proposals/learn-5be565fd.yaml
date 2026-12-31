@@ -1,0 +1,10 @@
+id: learn-5be565fd
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (102x)'
+content: New gold block check `partner_id_other_source` (line 409) runs on the post-override
+  frame (slv_gld_lib.py:1550-1551), and `source_name` is a -> Enforce via Level 3
+  check/test
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T07:21:54.432996+00:00'

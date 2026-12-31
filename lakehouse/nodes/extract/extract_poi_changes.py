@@ -102,6 +102,7 @@ ENTITY_FIELD_TYPES = {
         "booking_status": "string",
         "booking_method": "string",
         "booking_url": "string",
+        "partner_id": "string",
         "operating_hours": "string",
         "holiday_exceptions": "string",
         "rating_overall": "decimal(4,2)",

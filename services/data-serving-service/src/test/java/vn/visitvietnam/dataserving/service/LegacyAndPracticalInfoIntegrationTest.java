@@ -768,4 +768,86 @@ class LegacyAndPracticalInfoIntegrationTest {
                 .doesNotContain(partnerSourceId.trim())
                 .doesNotContain(googleSourceId);
     }
+
+    @Test
+    @DisplayName("partner_id lưu trên apps.srv_poi_info và map vào entity SrvPoiInfo nhưng không lộ ra bất kỳ REST API nào (D-02)")
+    void partnerIdPersistsOnSrvPoiInfoAndStaysOutOfApiResponses() throws Exception {
+        String partnerPoiId = "poi-partnerid-partner";
+        String googlePoiId = "poi-partnerid-google";
+        String legacyForPartner = "legacy-partnerid-partner";
+        String rawPartnerId = "  Partner-UUID_8801  ";
+        jdbc.update(
+                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, partner_id, business_sector, is_recommended) VALUES (?,?,?,?,?,?)",
+                partnerPoiId, "Partner Sight", "partner", rawPartnerId, "attraction", true);
+        jdbc.update(
+                "INSERT INTO apps.srv_poi_info (poi_id, poi_name, source_name, partner_id, business_sector, is_recommended) VALUES (?,?,?,?,?,?)",
+                googlePoiId, "Google Sight", "google", null, "attraction", true);
+        insertMap(legacyForPartner, partnerPoiId, "OK");
+
+        SrvPoiInfo partnerEntity = srvPoiInfoRepository.findById(partnerPoiId).orElseThrow();
+        SrvPoiInfo googleEntity = srvPoiInfoRepository.findById(googlePoiId).orElseThrow();
+        SrvPoiInfo unseededEntity = srvPoiInfoRepository.findById(NEW_ID).orElseThrow();
+        assertThat(partnerEntity.getPartnerId()).isEqualTo(rawPartnerId);
+        assertThat(googleEntity.getPartnerId()).isNull();
+        assertThat(unseededEntity.getPartnerId()).isNull();
+
+        String getPartnerRaw = mockMvc.perform(get("/api/v1/pois/" + partnerPoiId + "/practical_info")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(getPartnerRaw)
+                .contains(partnerPoiId)
+                .doesNotContain("partner_id")
+                .doesNotContain("partnerId")
+                .doesNotContain(rawPartnerId.trim());
+
+        String getLegacyRaw = mockMvc.perform(get("/api/v1/pois/" + legacyForPartner + "/practical_info")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(getLegacyRaw)
+                .contains(legacyForPartner)
+                .contains(partnerPoiId)
+                .doesNotContain("partner_id")
+                .doesNotContain("partnerId")
+                .doesNotContain(rawPartnerId.trim());
+
+        String postAllRaw = mockMvc.perform(post("/api/v1/pois/practical_info")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[\"" + legacyForPartner + "\",\"" + googlePoiId + "\"]}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(postAllRaw)
+                .contains(legacyForPartner)
+                .contains(partnerPoiId)
+                .contains(googlePoiId)
+                .doesNotContain("partner_id")
+                .doesNotContain("partnerId")
+                .doesNotContain(rawPartnerId.trim());
+
+        String compactRaw = mockMvc.perform(post("/api/v1/pois/compact")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[\"" + partnerPoiId + "\",\"" + googlePoiId + "\"],\"lang\":\"vi\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(compactRaw)
+                .contains(partnerPoiId)
+                .contains(googlePoiId)
+                .doesNotContain("partner_id")
+                .doesNotContain("partnerId")
+                .doesNotContain(rawPartnerId.trim());
+
+        String featuresRaw = mockMvc.perform(get("/api/v1/pois/features?size=20&lang=vi")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(featuresRaw)
+                .contains(partnerPoiId)
+                .contains(googlePoiId)
+                .doesNotContain("partner_id")
+                .doesNotContain("partnerId")
+                .doesNotContain(rawPartnerId.trim());
+    }
 }

@@ -1,0 +1,9 @@
+id: learn-38a7080c
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261231-add-partner-id-poi-info
+  (38x)'
+content: The rollout pause checklist stops Copy Job, `PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00`,
+  `PL_VV_TRANS_SLV_TO_ENR_15M`, `PL_VV_TRANS_SLV_TO_GLD_ -> Enforce via Level 3 check/test
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T07:21:15.787924+00:00'

@@ -1,0 +1,9 @@
+id: learn-028e47e2
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-add-partner-id-poi-info (137x)'
+content: The source_name override probe (p10) is recorded as a one-off result but
+  is not listed in the section 2 per-environment preflight. In UAT/PR -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:06:30.472630+00:00'
