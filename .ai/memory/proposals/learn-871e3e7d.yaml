@@ -1,0 +1,10 @@
+id: learn-871e3e7d
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261229-optimize-bronze-silver-extract
+  (38x)'
+content: In micro-batch runs the shared state frame is left lazy (partner L521-531;
+  same pattern in 3P L915-929, CMS L780-789, enrichment L842-851),  -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-31T03:50:30.000406+00:00'

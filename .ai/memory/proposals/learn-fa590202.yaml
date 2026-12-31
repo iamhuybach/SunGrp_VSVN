@@ -1,0 +1,9 @@
+id: learn-fa590202
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261229-optimize-bronze-silver-extract
+  (34x)'
+content: test_review_r1_3p_large_batch_no_collect_set_enrichment_retry_and_poi_merge_overrides
+  sets unused tp_ns["allow_google_takeover"] = False (wh -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-30T03:24:19.227881+00:00'

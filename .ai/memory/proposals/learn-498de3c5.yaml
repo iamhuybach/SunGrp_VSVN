@@ -1,0 +1,10 @@
+id: learn-498de3c5
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-optimize-bronze-silver-extract
+  (80x)'
+content: pre.agg(...) evaluates F.size(F.collect_set(F.when(valid_google, F.col('_gpoi'))))
+  unconditionally even when raw_total > MICRO_BATCH_MAX_ROW -> Removed unconditional
+  collect_set from pre.agg; gated collect_set strictly behind google_valid <= MI
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:10.658690+00:00'

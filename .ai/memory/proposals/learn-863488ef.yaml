@@ -1,0 +1,9 @@
+id: learn-863488ef
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-optimize-bronze-silver-extract
+  (88x)'
+content: prune_table_state calls .distinct().coalesce(1).persist(StorageLevel.MEMORY_AND_DISK)
+  and .count() before checking `if key_n > MICRO_BATCH_M -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-31T03:49:37.966075+00:00'

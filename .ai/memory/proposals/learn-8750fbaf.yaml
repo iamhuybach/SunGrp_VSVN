@@ -1,0 +1,10 @@
+id: learn-8750fbaf
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-optimize-bronze-silver-extract
+  (112x)'
+content: release_cached_frames unpersists typed/pruned-state/latest while a dependent
+  cached frame (events/rows/latest) is kept. Spark's non-cascadin -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-30T03:24:25.701353+00:00'

@@ -1,0 +1,9 @@
+id: learn-551f6db9
+kind: project_memory
+title: '[P2][api_contract_or_pagination] Guard from 20261229-optimize-bronze-silver-extract
+  (10x)'
+content: Wave-3 cursor-path code (_fast_pin_incremental_snapshot, _probe_latest_delta_version,
+  _fetch_delta_log_jsons/_parse_delta_log_commits, proje -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-30T04:58:47.325804+00:00'

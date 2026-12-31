@@ -1,0 +1,10 @@
+id: learn-2b5218aa
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-optimize-bronze-silver-extract
+  (83x)'
+content: 'Lines 1549-1570 (`delta_added_files`): builds an unbounded `log_paths` list
+  for `(v_from, v_to]` and calls `projected.collect()` (with `coal -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:40.846550+00:00'
