@@ -1,0 +1,9 @@
+id: learn-925df8b9
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-optimize-bronze-silver-extract
+  (115x)'
+content: After _MERGE_DIRECT_METRICS_OK is set for id(spark), both run_merge (rawdata_lib.py:1453-1464)
+  and merge_overrides (extract_poi_changes.py:7 -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-31T03:49:27.307749+00:00'

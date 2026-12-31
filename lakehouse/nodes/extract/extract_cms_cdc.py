@@ -164,8 +164,8 @@ def bad_shape(spec: TableSpec) -> Column:
     block = doc_value(spec.src_object)
     return block.isNotNull() & F.from_json(block, ArrayType(StringType()), JSON_OPTIONS).isNull()
 
-def profile_docs(classified: DataFrame, specs: list) -> tuple:
-    """Đếm sau khi đọc raw. Trả (Profile, docs_by_table, watch, bad_shape). watch chỉ là số đếm và tên khoá."""
+def _profile_docs_impl(classified: DataFrame, specs: list, include_null_locale: bool = False) -> tuple:
+    """Đếm sau khi đọc raw, gộp presence + bad_shape + mapped_heads_missing (+ null_locale_rows khi cần) trong 1 job agg."""
     src_col = F.col(f"_doc__{RAW_DOC_ID[0]}")
     known = [name.lower() for name in TABLE_SOURCE.values()]
     src_key = F.when(F.lower(F.trim(src_col)).isin(known), F.lower(F.trim(src_col))).otherwise(F.lit("(other)"))
@@ -186,14 +186,14 @@ def profile_docs(classified: DataFrame, specs: list) -> tuple:
         else:
             p.rejected_rows += n
 
-    valid = classified.where("_status = 'VALID'")
-    aggs = [F.sum(F.when(presence(s), 1).otherwise(0)).alias(f"t{i}") for i, s in enumerate(specs)]
-    aggs += [F.sum(F.when(bad_shape(s), 1).otherwise(0)).alias(f"b{i}")
-             for i, s in enumerate(specs) if s.load_mode == "DOC_ARRAY"]
-    agg = valid.agg(*aggs).first() if aggs else None
-    counts = {s.trg_tbl: int((agg[f"t{i}"] if agg else 0) or 0) for i, s in enumerate(specs)}
-    shapes = {s.trg_tbl: int(agg[f"b{i}"] or 0) for i, s in enumerate(specs)
-              if s.load_mode == "DOC_ARRAY" and agg is not None and agg[f"b{i}"]}
+    locale_name = block_col("locale")
+    want_locale = include_null_locale and (locale_name in classified.columns)
+    if p.valid_rows == 0:
+        counts = {s.trg_tbl: 0 for s in specs}
+        watch = {"unmapped_top_keys": {}, "mapped_heads_missing": {}}
+        null_locale = {tbl: 0 for tbl in TABLE_SOURCE} if want_locale else None
+        return p, counts, watch, {}, null_locale
+
     heads = set()
     for spec in specs:
         if spec.load_mode == "DOC_ARRAY":
@@ -205,14 +205,38 @@ def profile_docs(classified: DataFrame, specs: list) -> tuple:
                     heads.add(part[len("_root."):].split(".", 1)[0])
                 elif root_doc and not part.startswith("_doc.") and part not in {"_pos", "$"}:
                     heads.add(part.split(".", 1)[0])
+    sorted_heads = sorted(heads)
+    table_sources = list(TABLE_SOURCE.items())
+
+    valid = classified.where("_status = 'VALID'")
+    aggs = [F.sum(F.when(presence(s), 1).otherwise(0)).alias(f"t{i}") for i, s in enumerate(specs)]
+    aggs += [F.sum(F.when(bad_shape(s), 1).otherwise(0)).alias(f"b{i}")
+             for i, s in enumerate(specs) if s.load_mode == "DOC_ARRAY"]
+    aggs += [F.sum(F.when(~F.array_contains(F.col("_top_keys"), F.lit(h)), 1).otherwise(0)).alias(f"m{i}")
+             for i, h in enumerate(sorted_heads)]
+    if want_locale:
+        norm_src = F.lower(F.trim(F.col("_doc__source_name")))
+        aggs += [
+            F.sum(F.when((norm_src == F.lit(src_val)) & F.col(locale_name).isNull(), 1).otherwise(0)).alias(f"nl{i}")
+            for i, (_tbl, src_val) in enumerate(table_sources)
+        ]
+    agg = valid.agg(*aggs).first() if aggs else None
+    counts = {s.trg_tbl: int((agg[f"t{i}"] if agg else 0) or 0) for i, s in enumerate(specs)}
+    shapes = {s.trg_tbl: int(agg[f"b{i}"] or 0) for i, s in enumerate(specs)
+              if s.load_mode == "DOC_ARRAY" and agg is not None and agg[f"b{i}"]}
+    missing = {h: int(agg[f"m{i}"] or 0) for i, h in enumerate(sorted_heads) if agg is not None and agg[f"m{i}"]}
+    null_locale = (
+        {tbl: int((agg[f"nl{i}"] if agg else 0) or 0) for i, (tbl, _src_val) in enumerate(table_sources)}
+        if want_locale else None
+    )
     key_rows = valid.select(F.explode_outer("_top_keys").alias("k")).where(F.col("k").isNotNull()).groupBy("k").count().collect()
     unmapped = {r["k"]: int(r["count"]) for r in key_rows if r["k"] not in heads}
-    missing = {}
-    if heads:
-        miss_aggs = [F.sum(F.when(~F.array_contains(F.col("_top_keys"), F.lit(h)), 1).otherwise(0)).alias(h) for h in sorted(heads)]
-        miss = valid.agg(*miss_aggs).first()
-        missing = {h: int(miss[h] or 0) for h in sorted(heads) if miss is not None and miss[h]}
     watch = {"unmapped_top_keys": unmapped, "mapped_heads_missing": missing}
+    return p, counts, watch, shapes, null_locale
+
+def profile_docs(classified: DataFrame, specs: list) -> tuple:
+    """Đếm sau khi đọc raw. Trả (Profile, docs_by_table, watch, bad_shape). watch chỉ là số đếm và tên khoá."""
+    p, counts, watch, shapes, _null_locale = _profile_docs_impl(classified, specs, include_null_locale=False)
     return p, counts, watch, shapes
 
 def reject_frame(df: DataFrame, ctx: RunContext, event_hash: Column, src_object: Column, trg_schema: Column,
@@ -323,12 +347,8 @@ def part_value(path: str) -> Column:
         return F.get_json_object(F.col("_align"), f"$.{rest}")
     return path_value(F.col("_e"), path)
 
-def build_table_rows(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFrame]) -> DataFrame:
-    """Dòng của 1 bảng với cột đã chuyển kiểu và các cờ:
-    _parse_failed (bảng cần trường của phần tử nhưng phần tử không phải JSON object), _key_null (thiếu khoá bảng hoặc
-    doc_key_column -> reject), _is_stale (tài liệu cũ hơn hoặc bằng state của _entity_key: poi_id khi state_key = "doc",
-    khoá bảng khi "row"), _applicable, _cn__<cột> (giá trị có ở raw nhưng thành NULL do chuyển kiểu).
-    _elem/_align chỉ giữ cho dòng reject."""
+def build_table_typed(spec: TableSpec, docs: DataFrame) -> DataFrame:
+    """Dòng của 1 bảng CMS sau khi chuyển kiểu, gắn _key_null/_entity_key/_row_key và xoá _elem/_align thừa."""
     rows = expand_rows(spec, docs)
     root_doc = spec.load_mode == "DOC" and spec.src_object == "$"
     elem_fields = sorted({p.split(".")[0] for p in spec_paths(spec) if not is_scoped(p)})
@@ -387,22 +407,38 @@ def build_table_rows(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFr
     rows = (rows.withColumn("_key_null", key_null)
                 .withColumn("_entity_key", F.when(~F.col("_key_null"), entity))
                 .withColumn("_row_key", F.when(~F.col("_key_null"), row_key)))
-
-    if state_df is None:
-        is_stale = F.lit(False)
-    else:
-        st = (state_df.where((F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl))
-                      .select("_st_key", "_st_order"))
-        rows = rows.join(st, F.col("_entity_key") == F.col("_st_key"), "left")
-        is_stale = F.col("_st_key").isNotNull() & ~(event_order() > F.col("_st_order"))
-    rows = (rows.withColumn("_is_stale", ~F.col("_key_null") & F.coalesce(is_stale, F.lit(False)))
-                .withColumn("_applicable", ~F.col("_key_null") & ~F.col("_is_stale")))
     for c in ("_elem", "_align"):
         if c in rows.columns:
             rows = rows.withColumn(c, F.when(F.col("_key_null"), F.col(c)))
+    return rows
+
+def attach_table_state(typed_rows: DataFrame, table_state_df: Optional[DataFrame]) -> DataFrame:
+    """Gắn cờ _is_stale và _applicable từ tập state đã lọc của bảng."""
+    if table_state_df is None:
+        rows = typed_rows
+        is_stale = F.lit(False)
+    else:
+        st = table_state_df.select("_st_key", "_st_order")
+        rows = typed_rows.join(st, F.col("_entity_key") == F.col("_st_key"), "left")
+        is_stale = F.col("_st_key").isNotNull() & ~(event_order() > F.col("_st_order"))
+    rows = (rows.withColumn("_is_stale", ~F.col("_key_null") & F.coalesce(is_stale, F.lit(False)))
+                .withColumn("_applicable", ~F.col("_key_null") & ~F.col("_is_stale")))
     return rows.drop("_st_key", "_st_order")
 
-def table_stats(spec: TableSpec, rows: DataFrame) -> dict:
+def build_table_rows(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFrame]) -> DataFrame:
+    """Dòng của 1 bảng với cột đã chuyển kiểu và các cờ:
+    _parse_failed (bảng cần trường của phần tử nhưng phần tử không phải JSON object), _key_null (thiếu khoá bảng hoặc
+    doc_key_column -> reject), _is_stale (tài liệu cũ hơn hoặc bằng state của _entity_key: poi_id khi state_key = "doc",
+    khoá bảng khi "row"), _applicable, _cn__<cột> (giá trị có ở raw nhưng thành NULL do chuyển kiểu).
+    _elem/_align chỉ giữ cho dòng reject."""
+    typed = build_table_typed(spec, docs)
+    st = None
+    if state_df is not None:
+        st = (state_df.where((F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl))
+                      .select("_st_key", "_st_order"))
+    return attach_table_state(typed, st)
+
+def table_stats(spec: TableSpec, rows: DataFrame, use_collect_set: bool = False) -> dict:
     """1 job cho toàn bộ số đếm của bảng. Với nguồn 3rd-party: input_rows = số dòng sau khi tách (phần tử),
     entity_rows = số khoá bảng đưa vào MERGE, upsert_event_rows = applicable_rows, delete_event_rows = 0."""
     applicable = F.col("_applicable")
@@ -410,12 +446,17 @@ def table_stats(spec: TableSpec, rows: DataFrame) -> dict:
     def as_int(cond: Column) -> Column:
         return F.sum(F.when(cond, 1).otherwise(0))
 
+    entity_expr = (
+        F.size(F.collect_set(F.when(applicable, F.col("_row_key"))))
+        if use_collect_set
+        else F.countDistinct(F.when(applicable, F.col("_row_key")))
+    )
     aggs = [
         F.count(F.lit(1)).alias("input_rows"),
         as_int(F.col("_key_null")).alias("rejected_rows"),
         as_int(F.col("_is_stale")).alias("stale_rows"),
         as_int(applicable).alias("applicable_rows"),
-        F.countDistinct(F.when(applicable, F.col("_row_key"))).alias("entity_rows"),
+        entity_expr.alias("entity_rows"),
     ]
     aggs += [as_int(applicable & F.col(f"_cn__{c.name}")).alias(f"_cn__{c.name}")
              for c in spec.columns if c.can_cast_null]
@@ -517,15 +558,20 @@ def element_reject_rows(spec: TableSpec, rows: DataFrame, ctx: RunContext) -> Da
         source_payload=doc_source_payload(extra),
     )
 
-def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame], ctx: RunContext) -> None:
+def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame], ctx: RunContext,
+               row_bound: Optional[int] = None, target_info: Optional[dict] = None) -> None:
     """Các bước của 1 bảng; ghi kết quả vào res. Lỗi -> raise cho process_with_retry xử lý."""
     spec = res.spec
     if not ctx.full_reload:
-        held = spark.table(T_CDC_STATE).where(
-            (F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl)
-        ).limit(1).count()
-        exists = spark.catalog.tableExists(spec.fq_name)
-        empty = exists and spark.table(spec.fq_name).limit(1).count() == 0
+        info = target_info.get((spec.trg_schema, spec.trg_tbl)) if target_info is not None else None
+        if info is None:
+            held = spark.table(T_CDC_STATE).where(
+                (F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl)
+            ).limit(1).count()
+            exists = spark.catalog.tableExists(spec.fq_name)
+            empty = exists and spark.table(spec.fq_name).limit(1).count() == 0
+        else:
+            exists, empty, held = info
         if held and (not exists or empty):
             raise ConfigError(
                 f"{spec.trg_tbl}: target missing or empty but ctrl_cdc_state has state; run full_reload")
@@ -533,9 +579,19 @@ def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame],
     if note:
         log(note, wave=res.wave, table=spec.trg_tbl)
 
-    rows = build_table_rows(spec, docs, state_df).persist(StorageLevel.MEMORY_AND_DISK)
+    typed = build_table_typed(spec, docs).persist(StorageLevel.MEMORY_AND_DISK)
+    res.cached.append(typed)
+    eff_bound = row_bound if spec.load_mode in ("CDC", "DOC") else None
+    table_st = prune_table_state(spec, typed, state_df, res.cached, eff_bound)
+    rows = attach_table_state(typed, table_st).persist(StorageLevel.MEMORY_AND_DISK)
     res.cached.append(rows)
-    stats = table_stats(spec, rows)
+    use_collect_set = (
+        spec.load_mode in ("CDC", "DOC")
+        and eff_bound is not None
+        and eff_bound <= MICRO_BATCH_MAX_ROWS
+    )
+    stats = table_stats(spec, rows, use_collect_set=use_collect_set)
+    release_cached_frames(res.cached, keep=(rows,))
     for k in ("input_rows", "rejected_rows", "stale_rows", "applicable_rows",
               "entity_rows", "upsert_event_rows", "delete_event_rows"):
         setattr(res, k, stats[k])
@@ -556,28 +612,51 @@ def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame],
         res.reject_df = element_reject_rows(spec, rows.where("_key_null"), ctx)
 
     if ctx.dry_run or res.applicable_rows == 0:
+        release_cached_frames(res.cached, keep=(rows,) if res.rejected_rows else ())
         return
 
+    eff_latest = res.entity_rows if res.entity_rows > 0 else res.applicable_rows
     applicable = rows.where("_applicable")
-    latest = resolve_latest(spec, applicable).persist(StorageLevel.MEMORY_AND_DISK)
+    latest = resolve_latest(spec, applicable)
+    if eff_latest <= LATEST_COALESCE_MAX_ROWS:
+        latest = latest.coalesce(1)
+    elif eff_latest <= MICRO_BATCH_MAX_ROWS:
+        latest = latest.coalesce(4)
+    latest = latest.persist(StorageLevel.MEMORY_AND_DISK)
     res.cached.append(latest)
+    if eff_latest <= MICRO_BATCH_MAX_ROWS:
+        latest.count()
     res.inserted_rows, res.updated_rows = merge_into_target(spec, latest, ctx)
-    res.state_df = state_rows(spec, doc_state_latest(applicable), ctx)
+    release_cached_frames(res.cached, keep=(rows,))
+    st_latest = doc_state_latest(applicable)
+    if eff_latest <= LATEST_COALESCE_MAX_ROWS:
+        st_latest = st_latest.coalesce(1)
+    elif eff_latest <= MICRO_BATCH_MAX_ROWS:
+        st_latest = st_latest.coalesce(2)
+    if eff_latest <= MICRO_BATCH_MAX_ROWS:
+        st_latest = st_latest.persist(StorageLevel.MEMORY_AND_DISK)
+        res.cached.append(st_latest)
+        st_latest.count()
+        release_cached_frames(res.cached, keep=(rows, st_latest) if res.rejected_rows else (st_latest,))
+    res.state_df = state_rows(spec, st_latest, ctx)
 
 def process_table(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFrame],
-                  ctx: RunContext, wave: int) -> TableResult:
+                  ctx: RunContext, wave: int, row_bound: Optional[int] = None,
+                  target_info: Optional[dict] = None) -> TableResult:
     """Chạy trong luồng của wave; retry lỗi tạm thời, không bao giờ raise (process_with_retry của lib §14)."""
-    return process_with_retry(spec, wave, ctx, lambda res: _run_table(res, docs, state_df, ctx))
+    return process_with_retry(spec, wave, ctx,
+                              lambda res: _run_table(res, docs, state_df, ctx, row_bound, target_info))
 
 # %% cell id=cms10
 def commit(classified: DataFrame, profile: Profile, results: list, ctx: RunContext) -> None:
     """Thứ tự: state -> reject -> table log. Chết giữa chừng: lần sau đọc lại, state lọc tài liệu đã áp dụng."""
     commit_state(results, ctx.src_tbl)
     parts = [r.reject_df for r in results if r.status == "SUCCESS" and r.reject_df is not None]
+    elem_rej = sum(r.rejected_rows for r in results if r.status == "SUCCESS")
     if profile.rejected_rows:
         parts.append(doc_reject_rows(classified.where("_status = 'REJECTED'"), ctx))
-    merge_rejects(parts, f"tài liệu lỗi={profile.rejected_rows}, "
-                         f"phần tử lỗi={sum(r.rejected_rows for r in results if r.status == 'SUCCESS')}", ctx.src_tbl)
+    merge_rejects(parts, f"tài liệu lỗi={profile.rejected_rows}, phần tử lỗi={elem_rej}",
+                  ctx.src_tbl, row_bound=profile.rejected_rows + elem_rej)
     append_rows(T_LOG_TABLE_RUN, [table_log_row(r, ctx) for r in results])
 
 # %% cell id=cms12
@@ -654,11 +733,32 @@ def process_run(ctx: RunContext, specs: list, out: RunOutcome) -> None:
     """Phần riêng của nguồn trong 1 lần chạy (bên trong run_controlled, sau khi nhận khoá + chốt version):
     đọc raw -> phân loại + parse -> profile -> state -> 1 wave các bảng -> trạng thái -> commit."""
     t0 = time.time()
-    classified = classify_docs(read_raw(ctx, doc_columns(specs)), top_fields(specs)) \
-        .persist(StorageLevel.MEMORY_AND_DISK)
-    out.cached.append(classified)
+    raw = read_raw(ctx, doc_columns(specs))
+    lazy_classified = classify_docs(raw, top_fields(specs))
+    has_locale_col = block_col("locale") in lazy_classified.columns
     log(f"đọc raw: {ctx.read_mode} | {ctx.read_note or ''}")
-    out.profile, counts, watch, shapes = profile_docs(classified, specs)
+    if ctx.raw_empty:
+        out.profile = Profile()
+        log(f"đọc 0 | hợp lệ 0 | bỏ qua 0 | lỗi 0 | watermark_to None ({time.time() - t0:.0f}s)")
+        out.extra["watch"] = {"unmapped_top_keys": {}, "mapped_heads_missing": {}}
+        out.extra["docs_by_table"] = {s.trg_tbl: 0 for s in specs}
+        out.extra["bad_shape"] = {}
+        if has_locale_col:
+            out.extra["null_locale_rows"] = {tbl: 0 for tbl in TABLE_SOURCE}
+        now = utc_now()
+        out.results.extend(TableResult(spec=s, status="NO_DATA", started_at=now, ended_at=now) for s in specs)
+        out.status = "NO_DATA"
+        if not ctx.dry_run:
+            t0 = time.time()
+            append_rows(T_LOG_TABLE_RUN, [table_log_row(r, ctx) for r in out.results])
+            log(f"commit xong ({time.time() - t0:.0f}s)")
+        return
+
+    classified = lazy_classified.persist(StorageLevel.MEMORY_AND_DISK)
+    out.cached.append(classified)
+    out.profile, counts, watch, shapes, null_locale = _profile_docs_impl(
+        classified, specs, include_null_locale=has_locale_col
+    )
     log(f"đọc {out.profile.read_rows} | hợp lệ {out.profile.valid_rows} | bỏ qua {out.profile.ignored_rows} "
         f"| lỗi {out.profile.rejected_rows} | watermark_to {out.profile.watermark_to} ({time.time() - t0:.0f}s)")
     if watch.get("unmapped_top_keys"):
@@ -670,22 +770,31 @@ def process_run(ctx: RunContext, specs: list, out: RunOutcome) -> None:
     out.extra["watch"] = watch
     out.extra["docs_by_table"] = counts
     out.extra["bad_shape"] = shapes
-    locale_name = block_col("locale")
-    if locale_name in classified.columns:
-        null_rows = (classified.where("_status = 'VALID'")
-                     .groupBy(F.lower(F.trim(F.col("_doc__source_name"))).alias("_src"))
-                     .agg(F.sum(F.when(F.col(locale_name).isNull(), 1).otherwise(0)).alias("n"))
-                     .collect())
-        by_src = {r["_src"]: int(r["n"] or 0) for r in null_rows}
-        out.extra["null_locale_rows"] = {tbl: by_src.get(name, 0) for tbl, name in TABLE_SOURCE.items()}
+    if null_locale is not None:
+        out.extra["null_locale_rows"] = null_locale
 
+    active_specs = [s for s in specs if counts[s.trg_tbl] > 0]
+    target_info = {}
+    if not ctx.full_reload and active_specs:
+        target_info = check_nonempty_targets(active_specs, ctx.src_tbl, ctx=ctx)
     state_df = None
-    if not ctx.full_reload:
-        state_df = load_state(specs).persist(StorageLevel.MEMORY_AND_DISK)
-        out.cached.append(state_df)
+    if not ctx.full_reload and active_specs:
+        state_df = load_state(active_specs, ctx.src_tbl, ctx=ctx)
+        if (
+            any(s.load_mode != "DOC" or counts[s.trg_tbl] > MICRO_BATCH_MAX_ROWS for s in active_specs)
+            or (ctx._prune_by_src is False and len(active_specs) > 1)
+        ):
+            state_df = state_df.persist(StorageLevel.MEMORY_AND_DISK)
+            out.cached.append(state_df)
+            state_df.count()
     docs = classified.where("_status = 'VALID'")
-    run_tables(specs, lambda s: counts[s.trg_tbl],
-               lambda s, wave: process_table(s, docs, state_df, ctx, wave), ctx, out.results)
+    run_tables(
+        specs,
+        lambda s: counts[s.trg_tbl],
+        lambda s, wave: process_table(s, docs, state_df, ctx, wave, counts[s.trg_tbl], target_info),
+        ctx,
+        out.results,
+    )
     out.status = decide_status(out.results)
     if not ctx.dry_run:
         t0 = time.time()

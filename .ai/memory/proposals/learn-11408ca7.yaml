@@ -1,0 +1,10 @@
+id: learn-11408ca7
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-optimize-bronze-silver-extract
+  (86x)'
+content: _can_prune_state_by_src executes a per-run .limit(1).count() probe scanning
+  sibling src_tbl partitions (src_tbl IS NULL OR src_tbl != :st) t -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-30T03:23:59.885748+00:00'

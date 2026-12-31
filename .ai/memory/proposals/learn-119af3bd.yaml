@@ -1,0 +1,10 @@
+id: learn-119af3bd
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-optimize-bronze-silver-extract
+  (119x)'
+content: prune_table_state (L2285-2310) makes every micro-batch table run its own
+  ctrl_cdc_state scan (keys job + left_semi state job) inside the wav -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-30T03:24:22.336354+00:00'

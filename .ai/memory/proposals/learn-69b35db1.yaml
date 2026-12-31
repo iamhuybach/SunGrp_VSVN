@@ -1,0 +1,10 @@
+id: learn-69b35db1
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-optimize-bronze-silver-extract
+  (84x)'
+content: 'All equivalence tests run on a hand-written fake Spark. Two spec Done-When
+  items have no test: partner build_table_typed + attach_table_stat -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:51:02.908549+00:00'

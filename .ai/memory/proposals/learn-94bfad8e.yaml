@@ -1,0 +1,10 @@
+id: learn-94bfad8e
+kind: project_memory
+title: '[P1][null_or_blank_semantics] Guard from 20261229-optimize-bronze-silver-extract
+  (79x)'
+content: ctx._prune_by_src is cached as a single unscoped bool without tracking which
+  (trg_schema, trg_tbl) targets were probed. check_nonempty_targe -> Tracked verified-clean
+  (src_tbl, frozenset((trg_schema, trg_tbl))) in ctx._prune_src_checked and pro
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:07.993711+00:00'

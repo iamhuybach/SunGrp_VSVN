@@ -1,0 +1,9 @@
+id: learn-97f4edd1
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-optimize-bronze-silver-extract
+  (130x)'
+content: _fast_pin_incremental_snapshot stores raw _delta_log JSON texts in ctx.src_detail['_prefetched_logs']
+  (rawdata_lib.py:2137), and delta_added -> Enforce via Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-31T03:51:04.306567+00:00'

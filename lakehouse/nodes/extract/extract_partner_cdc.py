@@ -174,11 +174,8 @@ def reject_rows(df: DataFrame, ctx: RunContext, reason: Column, detail: Column,
     )
 
 # %% cell id=c237e0de
-def build_table_events(spec: TableSpec, valid_df: DataFrame, state_df: Optional[DataFrame]) -> DataFrame:
-    """Event của 1 bảng -> 1 dòng/event với cột đã chuyển kiểu và các cờ:
-    _parse_failed (payload không phải JSON hợp lệ), _key_null (reject), _is_stale (cũ hơn hoặc bằng state),
-    _applicable (được áp dụng), _cn__<cột> (giá trị có ở raw nhưng thành NULL do chuyển kiểu),
-    _unavailable__<cột TOAST> (raw là giá trị thay thế __debezium_unavailable_value; luôn true/false, không NULL)."""
+def build_table_typed(spec: TableSpec, valid_df: DataFrame) -> DataFrame:
+    """Event của 1 bảng sau bước parse JSON, chuyển kiểu, gắn _key_null/_entity_key/_is_delete và xoá payload thừa."""
     payload = F.when(F.col("_op") == "d", F.col("_before")).otherwise(F.col("_after"))
     top_paths = [c.json_path for c in spec.columns if "." not in c.json_path]
 
@@ -231,30 +228,49 @@ def build_table_events(spec: TableSpec, valid_df: DataFrame, state_df: Optional[
           .withColumn("_entity_key", F.when(~F.col("_key_null"), entity_key))
           .withColumn("_is_delete", F.when(F.col("_op") == "d", 1).otherwise(0))
     )
+    for c in ("_before", "_after", "_source"):
+        df = df.withColumn(c, F.when(F.col("_key_null"), F.col(c)))
+    return df
 
-    if state_df is None:
+def attach_table_state(typed_df: DataFrame, table_state_df: Optional[DataFrame]) -> DataFrame:
+    """Gắn cờ _is_stale và _applicable từ tập state đã lọc theo bảng."""
+    if table_state_df is None:
+        df = typed_df
         is_stale = F.lit(False)
     else:
-        st = (state_df.where((F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl))
-                      .select("_st_key", "_st_order"))
-        df = df.join(st, F.col("_entity_key") == F.col("_st_key"), "left")
+        st = table_state_df.select("_st_key", "_st_order")
+        df = typed_df.join(st, F.col("_entity_key") == F.col("_st_key"), "left")
         is_stale = F.col("_st_key").isNotNull() & ~(event_order() > F.col("_st_order"))
-
     df = (
         df.withColumn("_is_stale", ~F.col("_key_null") & F.coalesce(is_stale, F.lit(False)))
           .withColumn("_applicable", ~F.col("_key_null") & ~F.col("_is_stale"))
     )
-    for c in ("_before", "_after", "_source"):
-        df = df.withColumn(c, F.when(F.col("_key_null"), F.col(c)))
     return df.drop("_st_key", "_st_order")
 
-def table_stats(spec: TableSpec, events: DataFrame) -> dict:
+def build_table_events(spec: TableSpec, valid_df: DataFrame, state_df: Optional[DataFrame]) -> DataFrame:
+    """Event của 1 bảng -> 1 dòng/event với cột đã chuyển kiểu và các cờ:
+    _parse_failed (payload không phải JSON hợp lệ), _key_null (reject), _is_stale (cũ hơn hoặc bằng state),
+    _applicable (được áp dụng), _cn__<cột> (giá trị có ở raw nhưng thành NULL do chuyển kiểu),
+    _unavailable__<cột TOAST> (raw là giá trị thay thế __debezium_unavailable_value; luôn true/false, không NULL)."""
+    typed = build_table_typed(spec, valid_df)
+    st = None
+    if state_df is not None:
+        st = (state_df.where((F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl))
+                      .select("_st_key", "_st_order"))
+    return attach_table_state(typed, st)
+
+def table_stats(spec: TableSpec, events: DataFrame, use_collect_set: bool = False) -> dict:
     """1 job cho toàn bộ số đếm của bảng (input, reject, cũ, áp dụng, upsert, xoá, entity, NULL do chuyển kiểu/cột)."""
     applicable = F.col("_applicable")
 
     def as_int(cond: Column) -> Column:
         return F.sum(F.when(cond, 1).otherwise(0))
 
+    entity_expr = (
+        F.size(F.collect_set(F.when(applicable, F.col("_entity_key"))))
+        if use_collect_set
+        else F.countDistinct(F.when(applicable, F.col("_entity_key")))
+    )
     aggs = [
         F.count(F.lit(1)).alias("input_rows"),
         as_int(F.col("_key_null")).alias("rejected_rows"),
@@ -262,7 +278,7 @@ def table_stats(spec: TableSpec, events: DataFrame) -> dict:
         as_int(applicable).alias("applicable_rows"),
         as_int(applicable & (F.col("_op") != "d")).alias("upsert_event_rows"),
         as_int(applicable & (F.col("_op") == "d")).alias("delete_event_rows"),
-        F.countDistinct(F.when(applicable, F.col("_entity_key"))).alias("entity_rows"),
+        entity_expr.alias("entity_rows"),
     ]
     aggs += [as_int(applicable & F.col(f"_cn__{c.name}")).alias(f"_cn__{c.name}")
              for c in spec.columns if c.can_cast_null]
@@ -333,16 +349,26 @@ def merge_into_target(spec: TableSpec, latest: DataFrame, ctx: RunContext) -> tu
     return run_merge(source, spec.fq_name, lambda target, view: build_merge_sql(spec, target, view, merge_clock),
                      f"_v_{ctx.exec_id[:8]}_{spec.trg_tbl}")
 
-def _run_table(res: TableResult, valid_df: DataFrame, state_df: Optional[DataFrame], ctx: RunContext) -> None:
+def _run_table(res: TableResult, valid_df: DataFrame, state_df: Optional[DataFrame], ctx: RunContext,
+               row_bound: Optional[int] = None) -> None:
     """Các bước của 1 bảng; ghi kết quả vào res. Lỗi -> raise cho process_table xử lý."""
     spec = res.spec
     note = ensure_target(spec, ctx.dry_run)
     if note:
         log(note, wave=res.wave, table=spec.trg_tbl)
 
-    events = build_table_events(spec, valid_df, state_df).persist(StorageLevel.MEMORY_AND_DISK)
+    typed = build_table_typed(spec, valid_df).persist(StorageLevel.MEMORY_AND_DISK)
+    res.cached.append(typed)
+    table_st = prune_table_state(spec, typed, state_df, res.cached, row_bound)
+    events = attach_table_state(typed, table_st).persist(StorageLevel.MEMORY_AND_DISK)
     res.cached.append(events)
-    stats = table_stats(spec, events)
+    use_collect_set = (
+        spec.load_mode in ("CDC", "DOC")
+        and row_bound is not None
+        and row_bound <= MICRO_BATCH_MAX_ROWS
+    )
+    stats = table_stats(spec, events, use_collect_set=use_collect_set)
+    release_cached_frames(res.cached, keep=(events,))
     for k in ("input_rows", "rejected_rows", "stale_rows", "applicable_rows",
               "entity_rows", "upsert_event_rows", "delete_event_rows"):
         setattr(res, k, stats[k])
@@ -371,19 +397,31 @@ def _run_table(res: TableResult, valid_df: DataFrame, state_df: Optional[DataFra
             spec.trg_schema, spec.trg_tbl,
         )
     if res.applicable_rows == 0 or ctx.dry_run:
+        release_cached_frames(res.cached, keep=(events,) if res.rejected_rows else ())
         return
 
-    latest = resolve_latest(spec, events.where("_applicable")).persist(StorageLevel.MEMORY_AND_DISK)
+    eff_latest = res.entity_rows if res.entity_rows > 0 else res.applicable_rows
+    applicable = events.where("_applicable")
+    latest = resolve_latest(spec, applicable)
+    if eff_latest <= LATEST_COALESCE_MAX_ROWS:
+        latest = latest.coalesce(1)
+    elif eff_latest <= MICRO_BATCH_MAX_ROWS:
+        latest = latest.coalesce(4)
+    latest = latest.persist(StorageLevel.MEMORY_AND_DISK)
     res.cached.append(latest)
+    if eff_latest <= MICRO_BATCH_MAX_ROWS:
+        latest.count()
     res.inserted_rows, res.updated_rows = merge_into_target(spec, latest, ctx)
+    if res.rejected_rows == 0:
+        release_cached_frames(res.cached, keep=(latest,))
     res.state_df = state_rows(spec, latest, ctx)
 
 def process_table(spec: TableSpec, valid_df: DataFrame, state_df: Optional[DataFrame],
-                  ctx: RunContext, wave: int) -> TableResult:
+                  ctx: RunContext, wave: int, row_bound: Optional[int] = None) -> TableResult:
     """Chạy trong luồng của wave. Lỗi tạm thời -> thử lại (max_retries); lỗi khác -> FAILED.
     Không bao giờ raise: bảng lỗi không làm dừng bảng khác.
     [03/10 → LIB] thân hàm (retry, log, setJobDescription) chuyển sang process_with_retry của lib §14, logic không đổi."""
-    return process_with_retry(spec, wave, ctx, lambda res: _run_table(res, valid_df, state_df, ctx))
+    return process_with_retry(spec, wave, ctx, lambda res: _run_table(res, valid_df, state_df, ctx, row_bound))
 
 # %% cell id=3ad7e33c
 def run_waves(specs: list, profile: Profile, valid_df: DataFrame, state_df: Optional[DataFrame],
@@ -392,7 +430,8 @@ def run_waves(specs: list, profile: Profile, valid_df: DataFrame, state_df: Opti
     [03/10 → LIB] thân hàm chuyển sang run_tables của lib §14 (NO_DATA, wave, stop_on_failure), logic không đổi.
     [03/10 → LIB] state_order_sql, STATE_NOT_OLDER, commit_state chuyển sang lib §13."""
     run_tables(specs, profile.events_for,
-               lambda spec, wave: process_table(spec, valid_df, state_df, ctx, wave), ctx, results)
+               lambda spec, wave: process_table(spec, valid_df, state_df, ctx, wave, profile.events_for(spec)),
+               ctx, results)
 
 def target_of(specs: list, field: str) -> Column:
     """Bảng đích của event theo bảng nguồn (_src_object_schema, _src_object). Không khớp spec nào -> NULL.
@@ -410,13 +449,14 @@ def commit_rejects(classified: DataFrame, profile: Profile, results: list, ctx: 
     """Event lỗi phân loại + thiếu khoá của bảng SUCCESS -> MERGE theo event_hash.
     Event đã có (đọc lại do overlap) -> reject_count + 1, không sinh dòng trùng."""
     parts = [r.reject_df for r in results if r.status == "SUCCESS" and r.reject_df is not None]
+    tbl_rejects = sum(r.rejected_rows for r in results if r.status == "SUCCESS")
     if profile.rejected_rows:
         specs = [r.spec for r in results]
         parts.append(reject_rows(classified.where("_status = 'REJECTED'"), ctx,
                                  F.col("_reason"), F.col("_reject_detail"),
                                  target_of(specs, "trg_schema"), target_of(specs, "trg_tbl")))
-    merge_rejects(parts, f"event lỗi phân loại={profile.rejected_rows}, "
-                         f"lỗi theo bảng={sum(r.rejected_rows for r in results if r.status == 'SUCCESS')}", ctx.src_tbl)
+    merge_rejects(parts, f"event lỗi phân loại={profile.rejected_rows}, lỗi theo bảng={tbl_rejects}",
+                  ctx.src_tbl, row_bound=profile.rejected_rows + tbl_rejects)
 
 def commit(classified: DataFrame, profile: Profile, results: list, ctx: RunContext) -> None:
     """Thứ tự: state -> reject -> table log. Chết giữa chừng: lần sau đọc lại, state lọc event đã áp dụng."""
@@ -457,18 +497,38 @@ def process_run(ctx: RunContext, specs: list, configured: set, out: RunOutcome) 
     đọc raw -> phân loại -> profile -> state -> wave -> trạng thái -> commit. Điền out để run_controlled ghi log/watermark.
     [03/10 → LIB] tách từ run_extract cũ; các bước và thứ tự giữ nguyên."""
     t0 = time.time()
-    classified = classify_events(read_raw(ctx), [s.src_ref for s in specs], configured) \
+    raw = read_raw(ctx)
+    log(f"đọc raw: {ctx.read_mode} | {ctx.read_note or ''}")
+    if ctx.raw_empty:
+        out.profile = Profile()
+        log(f"đọc 0 | hợp lệ 0 | bỏ qua 0 | lỗi 0 | watermark_to None ({time.time() - t0:.0f}s)")
+        now = utc_now()
+        out.results.extend(TableResult(spec=s, status="NO_DATA", started_at=now, ended_at=now) for s in specs)
+        out.status = "NO_DATA"
+        if not ctx.dry_run:
+            t0 = time.time()
+            append_rows(T_LOG_TABLE_RUN, [table_log_row(r, ctx) for r in out.results])
+            log(f"commit xong ({time.time() - t0:.0f}s)")
+        return
+
+    classified = classify_events(raw, [s.src_ref for s in specs], configured) \
         .persist(StorageLevel.MEMORY_AND_DISK)
     out.cached.append(classified)
-    log(f"đọc raw: {ctx.read_mode} | {ctx.read_note or ''}")
     out.profile = profile_events(classified)
     log(f"đọc {out.profile.read_rows} | hợp lệ {out.profile.valid_rows} | bỏ qua {out.profile.ignored_rows} "
         f"| lỗi {out.profile.rejected_rows} | watermark_to {out.profile.watermark_to} ({time.time() - t0:.0f}s)")
 
     state_df = None
-    if not ctx.full_reload:
-        state_df = load_state(specs).persist(StorageLevel.MEMORY_AND_DISK)
-        out.cached.append(state_df)
+    active_specs = [s for s in specs if out.profile.events_for(s) > 0]
+    if not ctx.full_reload and out.profile.valid_rows > 0 and active_specs:
+        state_df = load_state(active_specs, ctx.src_tbl, ctx=ctx)
+        if (
+            any(out.profile.events_for(s) > MICRO_BATCH_MAX_ROWS for s in active_specs)
+            or (ctx._prune_by_src is False and len(active_specs) > 1)
+        ):
+            state_df = state_df.persist(StorageLevel.MEMORY_AND_DISK)
+            out.cached.append(state_df)
+            state_df.count()
     run_waves(specs, out.profile, classified.where("_status = 'VALID'"), state_df, ctx, out.results)
     out.status = decide_status(out.results)
     if not ctx.dry_run:

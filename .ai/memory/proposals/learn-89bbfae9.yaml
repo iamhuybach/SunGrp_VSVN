@@ -1,0 +1,10 @@
+id: learn-89bbfae9
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261229-optimize-bronze-silver-extract
+  (36x)'
+content: state_df is lazy and re-resolved per table (partner:521, 3P:907, CMS:772,
+  enrichment:834) unless the shared-persist branch triggers, so tabl -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-30T04:58:51.724089+00:00'
