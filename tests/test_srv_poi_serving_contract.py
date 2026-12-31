@@ -633,7 +633,7 @@ def test_booking_fields_and_source_id_across_layers():
 
     ent_yaml = yaml.safe_load((ROOT / "catalog" / "tables" / "silver" / "slv_poi_entity_non_enrich.yaml").read_text(encoding="utf-8"))
     ent_names = [c["name"] for c in ent_yaml["columns"]]
-    assert tuple(ent_names[ent_names.index("holiday_exceptions") + 1:ent_names.index("row_hash")]) == booking
+    assert tuple(ent_names[ent_names.index("holiday_exceptions") + 1:ent_names.index("row_hash")]) == (*booking, "partner_id")
 
     ent_src = (ROOT / "lakehouse" / "nodes" / "silver" / "slv_poi_entity_non_enrich.py").read_text(encoding="utf-8")
     assert _literal(ent_src, "BOOKING_COLS") == booking
@@ -827,4 +827,123 @@ def test_source_id_pg_migration_note_present():
     parity_idx = note.index("đối chiếu parity")
     api_idx = note.index("Chỉ deploy image API mới")
     assert alter_idx < copy_idx < reset_idx < run_copy_idx < parity_idx < api_idx
+    assert not re.search(r"(?m)^\s*(ALTER|DROP)\b", text)
+
+
+def test_partner_id_across_layers():
+    reg = yaml.safe_load((ROOT / "catalog" / "registry" / "partner" / "slv_pn_business_services.yaml").read_text(encoding="utf-8"))
+    assert "partner_id" in reg["columns"]
+    assert "partner_id" not in reg.get("toast_columns", [])
+
+    ent_yaml = yaml.safe_load((ROOT / "catalog" / "tables" / "silver" / "slv_poi_entity_non_enrich.yaml").read_text(encoding="utf-8"))
+    ent_cols = {c["name"]: c for c in ent_yaml["columns"]}
+    ent_names = [c["name"] for c in ent_yaml["columns"]]
+    assert ent_cols["partner_id"]["spark_type"] == "STRING"
+    assert ent_cols["partner_id"]["nullable"] is True
+    assert ent_names[ent_names.index("booking_url") + 1] == "partner_id"
+    assert ent_names[ent_names.index("partner_id") + 1] == "row_hash"
+
+    ent_src = (ROOT / "lakehouse" / "nodes" / "silver" / "slv_poi_entity_non_enrich.py").read_text(encoding="utf-8")
+    assert _literal(ent_src, "PARTNER_REF_COLS") == ("partner_id",)
+    assert "partner_with_partner_id" in ent_src
+    assert "slv_pn_business_services.partner_id kiểu" in ent_src
+    assert "partner_id_other_source" in ent_src
+    assert "partner_id_toast_sentinel" in ent_src
+    assert "partner_partner_id_null" in ent_src
+    assert "json_ignore_null_fields" in ent_src
+    assert 'spark.sql.jsonGenerator.ignoreNullFields' in ent_src
+
+    gold = gold_tables()
+    assert gold["srv_poi_info"]["cols"]["partner_id"] == "STRING"
+    gold_names = list(gold["srv_poi_info"]["cols"])
+    assert gold_names[gold_names.index("booking_url") + 1] == "partner_id"
+
+    info_yaml = yaml.safe_load((CATALOG_GOLD / "gld_srv_poi_info.yaml").read_text(encoding="utf-8"))
+    pg_spec_cols = info_yaml["postgres_serving"]["columns"]
+    pg_spec_names = [c["name"] for c in pg_spec_cols]
+    assert pg_spec_names[pg_spec_names.index("booking_url") + 1] == "partner_id"
+    partner_id_spec = next(c for c in pg_spec_cols if c["name"] == "partner_id")
+    assert partner_id_spec["pg_type"] == "text" and partner_id_spec["nullable"] is True
+
+    pg = pg_tables()
+    pg_cols = list(pg["srv_poi_info"]["cols"])
+    assert pg["srv_poi_info"]["cols"]["partner_id"] == "text"
+    assert pg_cols[pg_cols.index("booking_url") + 1] == "partner_id"
+    legacy_info_body = re.search(
+        r"CREATE TABLE apps\.srv_poi_info \((.*?)\n\);", PG_DDL.read_text(encoding="utf-8"), re.S
+    ).group(1)
+    assert "    booking_url text,\n    partner_id text,\n    operating_hours text,\n" in legacy_info_body
+    gen_ddl_text = (SERVICE / "db" / "generated" / "srv_poi_tables.pg.sql").read_text(encoding="utf-8")
+    gen_info_body = re.search(r"CREATE TABLE apps\.srv_poi_info \((.*?)\n\);", gen_ddl_text, re.S).group(1)
+    assert "    booking_url text,\n    partner_id text,\n    operating_hours text,\n" in gen_info_body
+    assert not re.search(r"CREATE\s+(?:UNIQUE\s+)?INDEX\b[^\n;]*\bpartner_id\b", gen_ddl_text, re.I)
+
+    node_src = (GOLD_NODES / "gld_srv_poi_info.py").read_text(encoding="utf-8")
+    ent_cols_lit = _literal(node_src, "ENT_COLS")
+    assert ent_cols_lit[ent_cols_lit.index("source_id") - 1] == "partner_id"
+    assert _literal(node_src, "ENTITY_OUT_COLS")[-1] == "partner_id"
+    out_cols = _literal(node_src, "OUT_COLS")
+    assert out_cols[out_cols.index("booking_url") + 1] == "partner_id"
+    assert "partner_id_filled" in node_src
+    assert "override_partner_id_ignored" in node_src
+    assert 'F.lower(F.trim(F.col("field_name"))) == F.lit("partner_id")' in node_src
+    assert "partner_id bị đổi sau override" in node_src
+    assert "partner_id_other_source" in node_src
+    assert "partner_id_toast_sentinel" in node_src
+    assert "json_ignore_null_fields" in node_src
+    assert 'spark.sql.jsonGenerator.ignoreNullFields' in node_src
+
+    if SERVICE.is_dir():
+        entities = entity_tables()
+        ent_java_cols = list(entities["srv_poi_info"]["cols"])
+        assert entities["srv_poi_info"]["cols"]["partner_id"] == "String"
+        assert ent_java_cols[ent_java_cols.index("booking_url") + 1] == "partner_id"
+        entity_src = (ENTITY_DIR / "SrvPoiInfo.java").read_text(encoding="utf-8")
+        assert '    @Column(name = "partner_id")\n    private String partnerId;\n' in entity_src
+        java_main = SERVICE / "src" / "main" / "java" / "vn" / "visitvietnam" / "dataserving"
+        for folder in ("api", "service"):
+            for path in (java_main / folder).rglob("*"):
+                if path.is_file():
+                    content = path.read_text(encoding="utf-8")
+                    for token in ("partner_id", "partnerId", "getPartnerId"):
+                        assert token not in content, f"{path}: {token}"
+
+
+def test_partner_id_pg_migration_note_present():
+    text = PG_DDL.read_text(encoding="utf-8")
+    lines = text.split("-- DB đã có bảng trước 20261231-add-partner-id-poi-info:", 1)[1].splitlines()
+    end = next(i for i, line in enumerate(lines[1:], 1) if not line.startswith("--"))
+    note = "\n".join(lines[:end])
+    for token in (
+        "20261229_01_backfill_gld_srv_poi_info_source_id",
+        "PL_VV_TRANSFORM_BRONZE_TO_SILVER_FL_00",
+        "PL_VV_TRANS_SLV_TO_GLD_30M",
+        "external CDN uploader",
+        "SET LOCAL lock_timeout = '5s';",
+        "ALTER TABLE apps.srv_poi_info ADD COLUMN IF NOT EXISTS partner_id text;",
+        "data_type = 'text'",
+        "is_nullable = 'YES'",
+        "column_default IS NULL",
+        "trg_srv_poi_info_invalidate_cdn",
+        "CREATE TABLE IF NOT EXISTS apps.srv_poi_info_bak_20261231 AS TABLE apps.srv_poi_info;",
+        "NB_APPLY_CATALOG",
+        "NB_SLV_POI_ENTITY_NON_ENRICH",
+        "p_force = 'true'",
+        "NB_GLD_SRV_POI_INFO",
+        "NB_SETUP_LEGACY_GOLD_POI",
+        "partner_id_filled > 0",
+        "VACUUM (ANALYZE) apps.srv_poi_info;",
+        "NULLIF(btrim(partner_id",
+        "IS NOT DISTINCT FROM",
+        "KHÔNG chạy `DROP COLUMN`",
+        "KHÔNG khôi phục toàn bảng từ `apps.srv_poi_info_bak_20261231`",
+    ):
+        assert token in note, token
+    alter_idx = note.index("ALTER TABLE apps.srv_poi_info ADD COLUMN IF NOT EXISTS partner_id text;")
+    apply_idx = note.index("Chạy `NB_APPLY_CATALOG`")
+    copy_idx = note.index("Cập nhật & kiểm tra Copy Job")
+    node_idx = note.index("Chạy `NB_SLV_POI_ENTITY_NON_ENRICH`")
+    parity_idx = note.index("đối chiếu parity")
+    api_idx = note.index("Chỉ deploy image API mới")
+    assert alter_idx < apply_idx < copy_idx < node_idx < parity_idx < api_idx
     assert not re.search(r"(?m)^\s*(ALTER|DROP)\b", text)

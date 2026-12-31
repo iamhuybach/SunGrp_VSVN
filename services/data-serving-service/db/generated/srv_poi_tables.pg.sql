@@ -51,6 +51,7 @@ CREATE TABLE apps.srv_poi_info (
     booking_status text,
     booking_method text,
     booking_url text,
+    partner_id text,
     operating_hours text,
     holiday_exceptions text,
     rating_overall numeric(4, 2),

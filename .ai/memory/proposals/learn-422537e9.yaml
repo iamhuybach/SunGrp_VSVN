@@ -1,0 +1,10 @@
+id: learn-422537e9
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261231-add-partner-id-poi-info
+  (41x)'
+content: 'Broad side-effect blast radius under narrow Step 5 PLAN gate: Step 5 instructs
+  running NB_SETUP_LEGACY_GOLD_POI (p_mode=''PLAN'' then ''RUN'') s -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:05:56.569120+00:00'

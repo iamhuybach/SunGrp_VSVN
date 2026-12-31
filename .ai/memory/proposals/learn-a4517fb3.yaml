@@ -1,0 +1,9 @@
+id: learn-a4517fb3
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-add-partner-id-poi-info (136x)'
+content: 'Frozen 41-col hash compatibility risk with 20261229_01 backfill: NODE_HASH_COLS
+  in 20261229_01 excludes partner_id (asserted <= node_out_col -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:06:01.271941+00:00'

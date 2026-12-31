@@ -316,7 +316,7 @@ def test_init_destination_full_array_before_writes():
     assert 'F.to_json(F.from_json(F.col("_ids"), "array<string>"))' in main
     assert '.otherwise(F.col("_ids")))' in main
     assert main.index('stage = "destination"') < main.index("write_insert_only(MAP_FQ")
-    assert 'master_cols = ["is_recommended", "destination_name", *BOOKING_COLS]' in main
+    assert 'master_cols = ["is_recommended", "destination_name", *BOOKING_COLS, "partner_id"]' in main
     assert main.index('.join(dest_one, "legacy_poi_id", "left")') < main.index("n_before = info_src.count()")
 
 
@@ -714,7 +714,7 @@ def test_u6_is_recommended_old_flag_then_partner():
     line = '.withColumn("is_recommended", F.coalesce(F.col("is_recommended"), is_p))'
     metric = 'summary["info"]["recommended_from_old_n"] = info_src.where("is_recommended IS NOT NULL").count()'
     assert main.count(line) == 1 and main.index(metric) < main.index(line)
-    assert 'master_cols = ["is_recommended", "destination_name", *BOOKING_COLS]' in main
+    assert 'master_cols = ["is_recommended", "destination_name", *BOOKING_COLS, "partner_id"]' in main
 
 
 def test_u1_media_all_langs_cover_order():
@@ -984,7 +984,7 @@ def test_booking_and_destination_portal_id_invariants():
     assert "def clean_partner_booking(col, is_partner):" in pure
     # INV-08: fail-closed preflight schema checks before DICT read (targets) and before EXEC (pm_pin).
     dict_read = main.index("DICT = spark.sql(")
-    info_guard = main.index('for c in ("source_id", "destination_portal_id", *BOOKING_COLS)')
+    info_guard = main.index('for c in ("source_id", "destination_portal_id", *BOOKING_COLS, "partner_id")')
     enr_guard = main.index('for c in ("source_id", *BOOKING_COLS)')
     assert info_guard < dict_read and enr_guard < dict_read
     pm_guard = main.index("bad_pm_booking = {c: pm_dtypes.get(c) for c in BOOKING_COLS")
@@ -1024,6 +1024,38 @@ def test_booking_and_destination_portal_id_invariants():
         assert f'F.col("{col}").asc_nulls_last()' in det_w, col
     assert enr.index('spark.conf.set("spark.sql.session.timeZone", "UTC")') < enr.index("try_cast(review_date AS TIMESTAMP)")
     assert enr.index("write_insert_only(ENR_INFO_FQ") < enr.rindex('spark.conf.set("spark.sql.session.timeZone", _prev_tz)')
+
+
+def test_partner_id_legacy_init_invariants():
+    """20261231-add-partner-id-poi-info: legacy Gold INIT populates partner_id on gld_srv_poi_info with fail-closed guards."""
+    main = _legacy_main()
+    dict_read = main.index("DICT = spark.sql(")
+    first_write = main.index("write_insert_only(MAP_FQ")
+    info_guard = main.index('for c in ("source_id", "destination_portal_id", *BOOKING_COLS, "partner_id")')
+    pm_guard = main.index('if pm_dtypes.get("partner_id") != "string":')
+    assert info_guard < dict_read
+    assert main.index('pm_pin = old("poi_master")') < pm_guard < dict_read < main.index('EXEC = "lgp-"')
+
+    json_guard = main.index('if p_mode == "RUN" and ignore_null_fields != "true":')
+    sentinel_guard = main.index('if p_mode == "RUN" and partner_id_sentinel_n:')
+    assert json_guard < first_write
+    assert sentinel_guard < first_write
+
+    info = _between(main, 'stage = "info"', 'stage = "multi_lang"')
+    cmp_block = info[:info.index("rows = pm.join(")]
+    assert "partner_id" not in cmp_block
+    assert 'master_cols = ["is_recommended", "destination_name", *BOOKING_COLS, "partner_id"]' in info
+    assert 'for _bc in (*BOOKING_COLS, "partner_id"):' in info
+    assert 'summary["info"]["partner_id_filled_n"]' in info
+    assert 'summary["info"]["partner_id_non_partner_dropped_n"]' in info
+    assert 'summary["info"]["partner_id_sentinel_n"]' in info
+    assert 'summary["info"]["partner_id_not_partner_n"]' in info
+    not_partner_guard = 'if p_mode == "RUN" and summary["info"]["partner_id_not_partner_n"]:'
+    assert not_partner_guard in info
+    assert info.index(not_partner_guard) < info.index('info_out = to_target(info_src.drop("_inactive"), INFO_FQ, batch_ts)')
+
+    enr = _between(main, 'stage = "enr_info"', 'mark("end")')
+    assert "partner_id" not in enr
 
 
 def test_d12_survivors_locks_pins_parents_claim_and_commit_order():

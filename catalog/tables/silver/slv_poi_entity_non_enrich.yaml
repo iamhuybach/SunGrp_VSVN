@@ -90,6 +90,9 @@ columns:
 - name: booking_url
   spark_type: STRING
   nullable: true
+- name: partner_id
+  spark_type: STRING
+  nullable: true
 - name: row_hash
   spark_type: STRING
   nullable: true

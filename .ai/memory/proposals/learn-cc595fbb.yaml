@@ -1,0 +1,10 @@
+id: learn-cc595fbb
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (110x)'
+content: Rollout step 5 runs gold DRY_RUN/RUN before NB_SETUP_LEGACY_GOLD_POI, and
+  nothing re-validates gold afterwards. A LEGACY_INIT partner row ca -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:06:25.777346+00:00'
