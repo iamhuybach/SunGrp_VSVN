@@ -1,0 +1,10 @@
+id: learn-e7d7efc8
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-optimize-bronze-silver-extract
+  (119x)'
+content: In micro-batch runs (all active specs <= MICRO_BATCH_MAX_ROWS; also affects
+  extract_3p_cdc.py when state_key='doc', extract_cms_cdc.py, extr -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-30T04:57:55.421779+00:00'

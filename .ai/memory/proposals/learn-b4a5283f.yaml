@@ -1,0 +1,10 @@
+id: learn-b4a5283f
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-optimize-bronze-silver-extract
+  (129x)'
+content: Unconditional dual MEMORY_AND_DISK persist of typed and events/rows in _run_table
+  (partner:360-364, 3p:614-627, cms:582-586, enrichment:635- -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-31T03:50:58.866157+00:00'

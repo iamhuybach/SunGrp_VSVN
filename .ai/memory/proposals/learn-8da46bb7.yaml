@@ -1,0 +1,10 @@
+id: learn-8da46bb7
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-optimize-bronze-silver-extract
+  (107x)'
+content: Ordering satisfies I6 (legacy epoch-ms DELETE runs before check_nonempty_targets
+  and load_enrichment_state), but DELETE FROM {T_CDC_STATE} i -> Validated ctx.src_tbl
+  with is_identifier and wrapped legacy epoch-ms DELETE FROM ctrl_cdc_state in w
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:17.908989+00:00'

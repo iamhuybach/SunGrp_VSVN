@@ -1,0 +1,10 @@
+id: learn-e49fa301
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261229-optimize-bronze-silver-extract
+  (51x)'
+content: _RAW_SCHEMA_CACHE is session-global keyed by (id(spark), ctx.raw_fq) instead
+  of run-scoped on ctx.src_detail (read at rawdata_lib.py:1819-18 -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-31T03:07:17.327828+00:00'

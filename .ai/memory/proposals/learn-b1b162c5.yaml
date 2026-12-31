@@ -1,0 +1,10 @@
+id: learn-b1b162c5
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261229-optimize-bronze-silver-extract
+  (50x)'
+content: _CTRL_SCHEMA_CACHE only refreshes on missing columns in table_has (lines
+  1047-1061) and watermark_has (lines 1775-1785), and on write-path A -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:48.093380+00:00'

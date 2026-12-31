@@ -1,0 +1,10 @@
+id: learn-1dd860f5
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261229-optimize-bronze-silver-extract
+  (106x)'
+content: In both run_merge (rawdata_lib.py:1421-1450) and merge_overrides (extract_poi_changes.py:721-764),
+  when proven=True and direct MERGE metrics -> Wrapped DeltaTable.history(10) fallback
+  queries in with_retry inside run_merge.
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:14.418335+00:00'

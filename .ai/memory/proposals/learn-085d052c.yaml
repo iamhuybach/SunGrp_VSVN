@@ -1,0 +1,9 @@
+id: learn-085d052c
+kind: skill
+title: Synthesize skill `fix-pytest` (observed 2x)
+content: Recurring fix workflow for `pytest`.
+trigger: recurring_pattern_2x
+status: pending
+created_at: '2026-12-30T03:25:11.240086+00:00'
+skill_name: fix-pytest
+staged_path: .ai/memory/staged_skills/fix-pytest/SKILL.md

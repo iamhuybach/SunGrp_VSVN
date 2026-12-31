@@ -1,0 +1,10 @@
+id: learn-64168bc3
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261229-optimize-bronze-silver-extract
+  (113x)'
+content: check_nonempty_targets keys exists_map, nonempty, held_tbls, and its returned
+  target_info dict by s.trg_tbl instead of (s.trg_schema, s.trg_ -> Keyed check_nonempty_targets
+  exists_map, nonempty, held_pairs, and return dict by (trg_schema, trg_t
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:21.435425+00:00'

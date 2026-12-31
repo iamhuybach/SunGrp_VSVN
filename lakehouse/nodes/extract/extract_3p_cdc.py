@@ -40,6 +40,7 @@ IDENTITY_DOC_COL = "poi_source_name"
 TAKEOVER_DOC_COL = "poi_takeover"
 SYNTHETIC_DOC_COLS = (IDENTITY_DOC_COL, TAKEOVER_DOC_COL)
 IDENTITY_KEY_COLUMNS = ("poi_id", "review_id", "media_dedup_key")
+DOC_ARRAY_PRUNE_MAX_DOCS = 2000
 
 def identity_source(col: Column) -> Column:
     """sgm -> google. Giá trị khác giữ nguyên từng ký tự."""
@@ -205,14 +206,11 @@ def profile_docs(classified: DataFrame, specs: list) -> tuple:
         else:
             p.rejected_rows += n
 
-    valid = classified.where("_status = 'VALID'")
-    aggs = [F.sum(F.when(presence(s), 1).otherwise(0)).alias(f"t{i}") for i, s in enumerate(specs)]
-    aggs += [F.sum(F.when(bad_shape(s), 1).otherwise(0)).alias(f"b{i}")
-             for i, s in enumerate(specs) if s.load_mode == "DOC_ARRAY"]
-    agg = valid.agg(*aggs).first() if aggs else None
-    counts = {s.trg_tbl: int((agg[f"t{i}"] if agg else 0) or 0) for i, s in enumerate(specs)}
-    shapes = {s.trg_tbl: int(agg[f"b{i}"] or 0) for i, s in enumerate(specs)
-              if s.load_mode == "DOC_ARRAY" and agg is not None and agg[f"b{i}"]}
+    if p.valid_rows == 0:
+        counts = {s.trg_tbl: 0 for s in specs}
+        watch = {"unmapped_top_keys": {}, "mapped_heads_missing": {}}
+        return p, counts, watch, {}
+
     heads = set()
     for spec in specs:
         if spec.load_mode == "DOC_ARRAY":
@@ -224,13 +222,21 @@ def profile_docs(classified: DataFrame, specs: list) -> tuple:
                     heads.add(part[len("_root."):].split(".", 1)[0])
                 elif root_doc and not part.startswith("_doc.") and part not in {"_pos", "$"}:
                     heads.add(part.split(".", 1)[0])
+    sorted_heads = sorted(heads)
+
+    valid = classified.where("_status = 'VALID'")
+    aggs = [F.sum(F.when(presence(s), 1).otherwise(0)).alias(f"t{i}") for i, s in enumerate(specs)]
+    aggs += [F.sum(F.when(bad_shape(s), 1).otherwise(0)).alias(f"b{i}")
+             for i, s in enumerate(specs) if s.load_mode == "DOC_ARRAY"]
+    aggs += [F.sum(F.when(~F.array_contains(F.col("_top_keys"), F.lit(h)), 1).otherwise(0)).alias(f"m{i}")
+             for i, h in enumerate(sorted_heads)]
+    agg = valid.agg(*aggs).first() if aggs else None
+    counts = {s.trg_tbl: int((agg[f"t{i}"] if agg else 0) or 0) for i, s in enumerate(specs)}
+    shapes = {s.trg_tbl: int(agg[f"b{i}"] or 0) for i, s in enumerate(specs)
+              if s.load_mode == "DOC_ARRAY" and agg is not None and agg[f"b{i}"]}
+    missing = {h: int(agg[f"m{i}"] or 0) for i, h in enumerate(sorted_heads) if agg is not None and agg[f"m{i}"]}
     key_rows = valid.select(F.explode_outer("_top_keys").alias("k")).where(F.col("k").isNotNull()).groupBy("k").count().collect()
     unmapped = {r["k"]: int(r["count"]) for r in key_rows if r["k"] not in heads}
-    missing = {}
-    if heads:
-        miss_aggs = [F.sum(F.when(~F.array_contains(F.col("_top_keys"), F.lit(h)), 1).otherwise(0)).alias(h) for h in sorted(heads)]
-        miss = valid.agg(*miss_aggs).first()
-        missing = {h: int(miss[h] or 0) for h in sorted(heads) if miss is not None and miss[h]}
     watch = {"unmapped_top_keys": unmapped, "mapped_heads_missing": missing}
     return p, counts, watch, shapes
 
@@ -294,9 +300,12 @@ def doc_reject_rows(df: DataFrame, ctx: RunContext) -> DataFrame:
 def poi_owner_snapshot(specs: list) -> tuple:
     """(DataFrame _k, _owner của slv_3p_poi VERSION AS OF version lúc bắt đầu chạy, version)."""
     fq = f"{specs[0].trg_schema}.{POI_TABLE}"
-    if not spark.catalog.tableExists(fq):
-        return spark.createDataFrame([], "_k string, _owner string"), None
-    version = int(spark.sql(f"DESCRIBE HISTORY {fq} LIMIT 1").first()["version"])
+    try:
+        version = current_version(fq)
+    except AnalysisException:
+        if not spark.catalog.tableExists(fq):
+            return spark.createDataFrame([], "_k string, _owner string"), None
+        raise
     frame = spark.sql(
         f"SELECT poi_id AS _k, lower(trim(source_name)) AS _owner FROM {fq} VERSION AS OF {version}")
     return frame, version
@@ -374,12 +383,8 @@ def part_value(path: str) -> Column:
         return F.get_json_object(F.col("_align"), f"$.{rest}")
     return path_value(F.col("_e"), path)
 
-def build_table_rows(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFrame]) -> DataFrame:
-    """Dòng của 1 bảng với cột đã chuyển kiểu và các cờ:
-    _parse_failed (bảng cần trường của phần tử nhưng phần tử không phải JSON object), _key_null (thiếu khoá bảng hoặc
-    doc_key_column -> reject), _is_stale (tài liệu cũ hơn hoặc bằng state của _entity_key: poi_id khi state_key = "doc",
-    khoá bảng khi "row"), _applicable, _cn__<cột> (giá trị có ở raw nhưng thành NULL do chuyển kiểu).
-    _elem/_align chỉ giữ cho dòng reject."""
+def build_table_typed(spec: TableSpec, docs: DataFrame) -> DataFrame:
+    """Dòng của 1 bảng sau khi tách phần tử, chuyển kiểu, gắn _key_null/_entity_key/_row_key và xoá _elem/_align thừa."""
     rows = expand_rows(spec, docs)
     root_doc = spec.load_mode == "DOC" and spec.src_object == "$"
     elem_fields = sorted({p.split(".")[0] for p in spec_paths(spec) if not is_scoped(p)})
@@ -438,23 +443,39 @@ def build_table_rows(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFr
     rows = (rows.withColumn("_key_null", key_null)
                 .withColumn("_entity_key", F.when(~F.col("_key_null"), entity))
                 .withColumn("_row_key", F.when(~F.col("_key_null"), row_key)))
+    for c in ("_elem", "_align"):
+        if c in rows.columns:
+            rows = rows.withColumn(c, F.when(F.col("_key_null"), F.col(c)))
+    return rows
 
-    if state_df is None:
+def attach_table_state(typed_rows: DataFrame, table_state_df: Optional[DataFrame]) -> DataFrame:
+    """Gắn cờ _is_stale (bỏ qua dòng takeover) và _applicable từ tập state của bảng."""
+    if table_state_df is None:
+        rows = typed_rows
         is_stale = F.lit(False)
     else:
-        st = (state_df.where((F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl))
-                      .select("_st_key", "_st_order"))
-        rows = rows.join(st, F.col("_entity_key") == F.col("_st_key"), "left")
+        st = table_state_df.select("_st_key", "_st_order")
+        rows = typed_rows.join(st, F.col("_entity_key") == F.col("_st_key"), "left")
         is_stale = F.col("_st_key").isNotNull() & ~(event_order() > F.col("_st_order"))
     not_takeover = ~F.coalesce(F.col(f"_doc__{TAKEOVER_DOC_COL}"), F.lit(False))
     rows = (rows.withColumn("_is_stale", ~F.col("_key_null") & F.coalesce(is_stale, F.lit(False)) & not_takeover)
                 .withColumn("_applicable", ~F.col("_key_null") & ~F.col("_is_stale")))
-    for c in ("_elem", "_align"):
-        if c in rows.columns:
-            rows = rows.withColumn(c, F.when(F.col("_key_null"), F.col(c)))
     return rows.drop("_st_key", "_st_order")
 
-def table_stats(spec: TableSpec, rows: DataFrame) -> dict:
+def build_table_rows(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFrame]) -> DataFrame:
+    """Dòng của 1 bảng với cột đã chuyển kiểu và các cờ:
+    _parse_failed (bảng cần trường của phần tử nhưng phần tử không phải JSON object), _key_null (thiếu khoá bảng hoặc
+    doc_key_column -> reject), _is_stale (tài liệu cũ hơn hoặc bằng state của _entity_key: poi_id khi state_key = "doc",
+    khoá bảng khi "row"), _applicable, _cn__<cột> (giá trị có ở raw nhưng thành NULL do chuyển kiểu).
+    _elem/_align chỉ giữ cho dòng reject."""
+    typed = build_table_typed(spec, docs)
+    st = None
+    if state_df is not None:
+        st = (state_df.where((F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl))
+                      .select("_st_key", "_st_order"))
+    return attach_table_state(typed, st)
+
+def table_stats(spec: TableSpec, rows: DataFrame, use_collect_set: bool = False) -> dict:
     """1 job cho toàn bộ số đếm của bảng. Với nguồn 3rd-party: input_rows = số dòng sau khi tách (phần tử),
     entity_rows = số khoá bảng đưa vào MERGE, upsert_event_rows = applicable_rows, delete_event_rows = 0."""
     applicable = F.col("_applicable")
@@ -462,12 +483,17 @@ def table_stats(spec: TableSpec, rows: DataFrame) -> dict:
     def as_int(cond: Column) -> Column:
         return F.sum(F.when(cond, 1).otherwise(0))
 
+    entity_expr = (
+        F.size(F.collect_set(F.when(applicable, F.col("_row_key"))))
+        if use_collect_set
+        else F.countDistinct(F.when(applicable, F.col("_row_key")))
+    )
     aggs = [
         F.count(F.lit(1)).alias("input_rows"),
         as_int(F.col("_key_null")).alias("rejected_rows"),
         as_int(F.col("_is_stale")).alias("stale_rows"),
         as_int(applicable).alias("applicable_rows"),
-        F.countDistinct(F.when(applicable, F.col("_row_key"))).alias("entity_rows"),
+        entity_expr.alias("entity_rows"),
     ]
     aggs += [as_int(applicable & F.col(f"_cn__{c.name}")).alias(f"_cn__{c.name}")
              for c in spec.columns if c.can_cast_null]
@@ -564,15 +590,20 @@ def element_reject_rows(spec: TableSpec, rows: DataFrame, ctx: RunContext) -> Da
         source_payload=doc_source_payload(extra),
     )
 
-def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame], ctx: RunContext) -> None:
+def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame], ctx: RunContext,
+               row_bound: Optional[int] = None, target_info: Optional[dict] = None) -> None:
     """Các bước của 1 bảng; ghi kết quả vào res. Lỗi -> raise cho process_with_retry xử lý."""
     spec = res.spec
     if not ctx.full_reload:
-        held = spark.table(T_CDC_STATE).where(
-            (F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl)
-        ).limit(1).count()
-        exists = spark.catalog.tableExists(spec.fq_name)
-        empty = exists and spark.table(spec.fq_name).limit(1).count() == 0
+        info = target_info.get((spec.trg_schema, spec.trg_tbl)) if target_info is not None else None
+        if info is None:
+            held = spark.table(T_CDC_STATE).where(
+                (F.col("trg_schema") == spec.trg_schema) & (F.col("trg_tbl") == spec.trg_tbl)
+            ).limit(1).count()
+            exists = spark.catalog.tableExists(spec.fq_name)
+            empty = exists and spark.table(spec.fq_name).limit(1).count() == 0
+        else:
+            exists, empty, held = info
         if held and (not exists or empty):
             raise ConfigError(
                 f"{spec.trg_tbl}: target missing or empty but ctrl_cdc_state has state; run full_reload")
@@ -580,9 +611,28 @@ def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame],
     if note:
         log(note, wave=res.wave, table=spec.trg_tbl)
 
-    rows = build_table_rows(spec, docs, state_df).persist(StorageLevel.MEMORY_AND_DISK)
+    typed = build_table_typed(spec, docs).persist(StorageLevel.MEMORY_AND_DISK)
+    res.cached.append(typed)
+    prune_bound = (
+        row_bound
+        if (
+            spec.load_mode in ("CDC", "DOC")
+            or state_key == "doc"
+            or (row_bound is not None and row_bound <= DOC_ARRAY_PRUNE_MAX_DOCS)
+        )
+        else None
+    )
+    collect_bound = row_bound if spec.load_mode in ("CDC", "DOC") else None
+    table_st = prune_table_state(spec, typed, state_df, res.cached, prune_bound)
+    rows = attach_table_state(typed, table_st).persist(StorageLevel.MEMORY_AND_DISK)
     res.cached.append(rows)
-    stats = table_stats(spec, rows)
+    use_collect_set = (
+        spec.load_mode in ("CDC", "DOC")
+        and collect_bound is not None
+        and collect_bound <= MICRO_BATCH_MAX_ROWS
+    )
+    stats = table_stats(spec, rows, use_collect_set=use_collect_set)
+    release_cached_frames(res.cached, keep=(rows,))
     for k in ("input_rows", "rejected_rows", "stale_rows", "applicable_rows",
               "entity_rows", "upsert_event_rows", "delete_event_rows"):
         setattr(res, k, stats[k])
@@ -603,20 +653,43 @@ def _run_table(res: TableResult, docs: DataFrame, state_df: Optional[DataFrame],
         res.reject_df = element_reject_rows(spec, rows.where("_key_null"), ctx)
 
     if ctx.dry_run or res.applicable_rows == 0:
+        release_cached_frames(res.cached, keep=(rows,) if res.rejected_rows else ())
         return
 
+    eff_latest = res.entity_rows if res.entity_rows > 0 else res.applicable_rows
     applicable = rows.where("_applicable")
-    latest = resolve_latest(spec, applicable).persist(StorageLevel.MEMORY_AND_DISK)
+    latest = resolve_latest(spec, applicable)
+    if eff_latest <= LATEST_COALESCE_MAX_ROWS:
+        latest = latest.coalesce(1)
+    elif eff_latest <= MICRO_BATCH_MAX_ROWS:
+        latest = latest.coalesce(4)
+    latest = latest.persist(StorageLevel.MEMORY_AND_DISK)
     res.cached.append(latest)
+    if eff_latest <= MICRO_BATCH_MAX_ROWS:
+        latest.count()
     res.inserted_rows, res.updated_rows = merge_into_target(spec, latest, ctx)
-    res.state_df = state_rows(spec, doc_state_latest(applicable), ctx)
+    release_cached_frames(res.cached, keep=(rows,))
+    st_latest = doc_state_latest(applicable)
+    if eff_latest <= LATEST_COALESCE_MAX_ROWS:
+        st_latest = st_latest.coalesce(1)
+    elif eff_latest <= MICRO_BATCH_MAX_ROWS:
+        st_latest = st_latest.coalesce(2)
+    if eff_latest <= MICRO_BATCH_MAX_ROWS:
+        st_latest = st_latest.persist(StorageLevel.MEMORY_AND_DISK)
+        res.cached.append(st_latest)
+        st_latest.count()
+        release_cached_frames(res.cached, keep=(rows, st_latest) if res.rejected_rows else (st_latest,))
+    res.state_df = state_rows(spec, st_latest, ctx)
 
 def process_table(spec: TableSpec, docs: DataFrame, state_df: Optional[DataFrame],
-                  ctx: RunContext, wave: int) -> TableResult:
+                  ctx: RunContext, wave: int, row_bound: Optional[int] = None,
+                  target_info: Optional[dict] = None) -> TableResult:
     """Chạy trong luồng của wave; retry lỗi tạm thời, không bao giờ raise (process_with_retry của lib §14)."""
-    return process_with_retry(spec, wave, ctx, lambda res: _run_table(res, docs, state_df, ctx))
+    return process_with_retry(spec, wave, ctx,
+                              lambda res: _run_table(res, docs, state_df, ctx, row_bound, target_info))
 
-def reset_takeover_state(takeover_ids: DataFrame, specs: list, ctx: RunContext) -> int:
+def reset_takeover_state(takeover_ids: DataFrame, specs: list, ctx: RunContext,
+                         n_take: Optional[int] = None) -> int:
     """[THÊM 19/11] D-5: xoá ctrl_cdc_state của poi takeover trước load_state. Chỉ đúng src_tbl."""
     targets = spark.createDataFrame([(s.trg_schema, s.trg_tbl) for s in specs], "trg_schema string, trg_tbl string")
     keys = takeover_ids.crossJoin(targets).select(
@@ -625,17 +698,18 @@ def reset_takeover_state(takeover_ids: DataFrame, specs: list, ctx: RunContext) 
             + src_partition_cond(ctx.src_tbl))
     with_retry(lambda: DeltaTable.forName(spark, T_CDC_STATE).alias("t").merge(keys.alias("s"), cond)
                .whenMatchedDelete().execute(), "ctrl_cdc_state takeover")
-    return keys.count()
+    return int(n_take) * len(specs) if n_take is not None else keys.count()
 
 # %% cell id=029cb77f
 def commit(classified: DataFrame, profile: Profile, results: list, ctx: RunContext) -> None:
     """Thứ tự: state -> reject -> table log. Chết giữa chừng: lần sau đọc lại, state lọc tài liệu đã áp dụng."""
     commit_state(results, ctx.src_tbl)
     parts = [r.reject_df for r in results if r.status == "SUCCESS" and r.reject_df is not None]
+    elem_rej = sum(r.rejected_rows for r in results if r.status == "SUCCESS")
     if profile.rejected_rows:
         parts.append(doc_reject_rows(classified.where("_status = 'REJECTED'"), ctx))
-    merge_rejects(parts, f"tài liệu lỗi={profile.rejected_rows}, "
-                         f"phần tử lỗi={sum(r.rejected_rows for r in results if r.status == 'SUCCESS')}", ctx.src_tbl)
+    merge_rejects(parts, f"tài liệu lỗi={profile.rejected_rows}, phần tử lỗi={elem_rej}",
+                  ctx.src_tbl, row_bound=profile.rejected_rows + elem_rej)
     append_rows(T_LOG_TABLE_RUN, [table_log_row(r, ctx) for r in results])
 
 # %% cell id=84cc99f5
@@ -722,29 +796,104 @@ def process_run(ctx: RunContext, specs: list, out: RunOutcome) -> None:
     t0 = time.time()
     owners, poi_v = poi_owner_snapshot(specs)
     takeover_enabled = not ctx.table_filter and any(s.trg_tbl == POI_TABLE for s in specs)
-    raw_docs = classify_docs(read_raw(ctx, doc_columns(specs)), top_fields(specs)) \
-        .persist(StorageLevel.MEMORY_AND_DISK)
+    raw = read_raw(ctx, doc_columns(specs))
+    log(f"đọc raw: {ctx.read_mode} | {ctx.read_note or ''}")
+    if ctx.raw_empty:
+        out.extra["sgm_valid"] = 0
+        out.extra["google_owned_stored"] = owners.where(F.col("_owner") == PRIORITY_SOURCE).count()
+        out.extra["google_owned_in_run"] = 0
+        out.extra["google_priority_skipped"] = 0
+        out.extra["takeover_enabled"] = takeover_enabled
+        out.extra["takeover_poi"] = 0
+        out.extra["poi_owner_version"] = poi_v
+        out.extra["takeover_deferred"] = 0
+        out.extra["watch"] = {"unmapped_top_keys": {}, "mapped_heads_missing": {}}
+        out.extra["docs_by_table"] = {s.trg_tbl: 0 for s in specs}
+        out.extra["bad_shape"] = {}
+        out.profile = Profile()
+        log(f"đọc 0 | hợp lệ 0 | bỏ qua 0 | lỗi 0 | watermark_to None ({time.time() - t0:.0f}s)")
+        poi_first = [s for s in specs if s.trg_tbl == POI_TABLE]
+        children = [s for s in specs if s.trg_tbl != POI_TABLE]
+        ordered = (poi_first + children) if poi_first else list(specs)
+        now = utc_now()
+        out.results.extend(TableResult(spec=s, status="NO_DATA", started_at=now, ended_at=now) for s in ordered)
+        out.status = "NO_DATA"
+        if not ctx.dry_run:
+            t0 = time.time()
+            append_rows(T_LOG_TABLE_RUN, [table_log_row(r, ctx) for r in out.results])
+            log(f"commit xong ({time.time() - t0:.0f}s)")
+        return
+
+    raw_docs = classify_docs(raw, top_fields(specs)).persist(StorageLevel.MEMORY_AND_DISK)
     out.cached.append(raw_docs)
     src_name = F.lower(F.trim(F.col(f"_doc__{RAW_DOC_ID[0]}")))
-    out.extra["sgm_valid"] = raw_docs.where((F.col("_status") == "VALID") & (src_name == "sgm")).count()
-    out.extra["google_owned_stored"] = owners.where(F.col("_owner") == PRIORITY_SOURCE).count()
-    valid_google = (F.col("_status") == "VALID") & (src_name == F.lit(PRIORITY_SOURCE))
+    valid_cond = F.col("_status") == "VALID"
+    valid_google = valid_cond & (src_name == F.lit(PRIORITY_SOURCE))
     pre = raw_docs.withColumn("_gid", F.col(f"_doc__{RAW_DOC_ID[1]}").cast("string"))
-    pre = pre.withColumn("_gpoi", F.when(F.col("_status") == "VALID", F.expr(
+    pre = pre.withColumn("_gpoi", F.when(valid_cond, F.expr(
         derived_sql([f"_doc__{IDENTITY_DOC_COL}", "_gid"], "HASH_MD5_UUID"))))
-    out.extra["google_owned_in_run"] = pre.where(valid_google).select("_gpoi").distinct().count()
-    classified, takeover_ids = apply_source_priority(raw_docs, owners, takeover_enabled)
-    classified = classified.persist(StorageLevel.MEMORY_AND_DISK)
-    takeover_ids = takeover_ids.persist(StorageLevel.MEMORY_AND_DISK)
-    out.cached += [classified, takeover_ids]
-    n_take = takeover_ids.count()
-    out.extra["google_priority_skipped"] = classified.where(F.col("_reason") == "GOOGLE_PRIORITY").count()
+    pre_stats = pre.agg(
+        F.count(F.lit(1)).alias("raw_total"),
+        F.sum(F.when(valid_cond, 1).otherwise(0)).alias("valid_total"),
+        F.sum(F.when(valid_cond & src_name.isin(sorted(IDENTITY_SOURCE.keys())), 1).otherwise(0)).alias("sgm_valid"),
+        F.sum(F.when(valid_google, 1).otherwise(0)).alias("google_valid"),
+    ).first()
+    valid_total = int(pre_stats["valid_total"] or 0)
+    sgm_valid = int(pre_stats["sgm_valid"] or 0)
+    google_valid = int(pre_stats["google_valid"] or 0)
+    out.extra["sgm_valid"] = sgm_valid
+    out.extra["google_owned_stored"] = owners.where(F.col("_owner") == PRIORITY_SOURCE).count()
+    if google_valid == 0:
+        out.extra["google_owned_in_run"] = 0
+    elif google_valid <= MICRO_BATCH_MAX_ROWS:
+        g_row = pre.where(valid_google).agg(F.size(F.collect_set("_gpoi")).alias("n")).first()
+        out.extra["google_owned_in_run"] = int((g_row["n"] if g_row is not None else 0) or 0)
+    else:
+        g_row = pre.where(valid_google).agg(F.countDistinct("_gpoi").alias("n")).first()
+        out.extra["google_owned_in_run"] = int((g_row["n"] if g_row is not None else 0) or 0)
+
+    joined_owners = False
+    if sgm_valid == 0 and (google_valid == 0 or not takeover_enabled):
+        classified = raw_docs.withColumn(f"_doc__{TAKEOVER_DOC_COL}", F.lit(False))
+        takeover_ids = spark.createDataFrame([], "_k string")
+        n_take = 0
+    else:
+        joined_owners = True
+        owners_for_join = owners
+        if valid_total <= MICRO_BATCH_MAX_ROWS:
+            batch_pois = (
+                pre.where(valid_cond & F.col("_gpoi").isNotNull())
+                .select(F.col("_gpoi").alias("_k"))
+                .distinct()
+                .coalesce(1)
+                .persist(StorageLevel.MEMORY_AND_DISK)
+            )
+            out.cached.append(batch_pois)
+            if batch_pois.count() > 0:
+                owners_for_join = (
+                    owners.join(batch_pois, "_k", "left_semi")
+                    .persist(StorageLevel.MEMORY_AND_DISK)
+                )
+                out.cached.append(owners_for_join)
+                owners_for_join.count()
+            else:
+                owners_for_join = spark.createDataFrame([], "_k string, _owner string")
+        classified, takeover_ids = apply_source_priority(raw_docs, owners_for_join, takeover_enabled)
+        classified = classified.persist(StorageLevel.MEMORY_AND_DISK)
+        takeover_ids = takeover_ids.persist(StorageLevel.MEMORY_AND_DISK)
+        out.cached += [classified, takeover_ids]
+        n_take = takeover_ids.count()
+
     out.extra["takeover_enabled"] = takeover_enabled
     out.extra["takeover_poi"] = n_take
     out.extra["poi_owner_version"] = poi_v
     out.extra["takeover_deferred"] = 0
-    log(f"đọc raw: {ctx.read_mode} | {ctx.read_note or ''}")
     out.profile, counts, watch, shapes = profile_docs(classified, specs)
+    if joined_owners:
+        release_cached_frames(out.cached, keep=(classified, takeover_ids))
+    out.extra["google_priority_skipped"] = int(
+        sum((out.profile.ignored_detail.get("GOOGLE_PRIORITY") or {}).values())
+    )
     log(f"đọc {out.profile.read_rows} | hợp lệ {out.profile.valid_rows} | bỏ qua {out.profile.ignored_rows} "
         f"| lỗi {out.profile.rejected_rows} | watermark_to {out.profile.watermark_to} ({time.time() - t0:.0f}s)")
     if watch.get("unmapped_top_keys"):
@@ -758,13 +907,32 @@ def process_run(ctx: RunContext, specs: list, out: RunOutcome) -> None:
     out.extra["bad_shape"] = shapes
 
     if n_take and not ctx.dry_run:
-        out.extra["takeover_state_keys"] = reset_takeover_state(takeover_ids, specs, ctx)
+        out.extra["takeover_state_keys"] = reset_takeover_state(takeover_ids, specs, ctx, n_take=n_take)
+    active_specs = [s for s in specs if counts[s.trg_tbl] > 0]
+    target_info = {}
+    if not ctx.full_reload and active_specs:
+        target_info = check_nonempty_targets(active_specs, ctx.src_tbl, ctx=ctx)
     state_df = None
-    if not ctx.full_reload:
-        state_df = load_state(specs).persist(StorageLevel.MEMORY_AND_DISK)
-        out.cached.append(state_df)
+    if not ctx.full_reload and active_specs:
+        state_df = load_state(active_specs, ctx.src_tbl, ctx=ctx)
+        needs_shared_state = (
+            any(
+                (counts[s.trg_tbl] > MICRO_BATCH_MAX_ROWS)
+                or (s.load_mode != "DOC" and state_key != "doc" and counts[s.trg_tbl] > DOC_ARRAY_PRUNE_MAX_DOCS)
+                for s in active_specs
+            )
+            or (ctx._prune_by_src is False and len(active_specs) > 1)
+        )
+        if needs_shared_state:
+            state_df = state_df.persist(StorageLevel.MEMORY_AND_DISK)
+            out.cached.append(state_df)
+            state_df.count()
     docs = classified.where("_status = 'VALID'")
-    worker = lambda frame: (lambda spec, wave: process_table(spec, frame, state_df, ctx, wave))
+    worker = lambda frame: (
+        lambda spec, wave: process_table(
+            spec, frame, state_df, ctx, wave, counts[spec.trg_tbl], target_info
+        )
+    )
     if not n_take:
         poi_first = [s for s in specs if s.trg_tbl == POI_TABLE]
         children = [s for s in specs if s.trg_tbl != POI_TABLE]

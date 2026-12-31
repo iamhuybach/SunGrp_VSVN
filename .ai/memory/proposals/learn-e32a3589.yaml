@@ -1,0 +1,10 @@
+id: learn-e32a3589
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261229-optimize-bronze-silver-extract
+  (81x)'
+content: test_i2_i3_i8_i12_state_pruning_target_batch_check_and_control_merge_unpersist
+  never reuses the same ctx from check_nonempty_targets into lo -> Added row-evaluating
+  _FakeDF predicates and regression tests for subset-probe shared ctx, large-batc
+trigger: task_harvest_20261229-optimize-bronze-silver-extract
+status: pending
+created_at: '2026-12-29T09:50:26.285614+00:00'
