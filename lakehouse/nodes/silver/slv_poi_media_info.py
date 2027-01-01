@@ -57,28 +57,27 @@ def partner_media(i18n, services, ctx=None):
             .select("poi_id", F.when(empty_i, arr_s).otherwise(arr_i).alias("_arr"), empty_i.alias("_fallback"),
                     F.when(empty_i, bad_s).otherwise(bad_i).alias("_bad"),
                     F.when(empty_i, F.col("_us")).otherwise(F.col("_ui")).alias("_src_ts")))
+    if ctx is not None:
+        docs = docs.persist(StorageLevel.MEMORY_AND_DISK)
+        ctx.cached.append(docs)
     elems = docs.select("poi_id", "_src_ts", F.posexplode("_arr").alias("_pos", "_e"))
     url = F.col("_e.url")
     kept = elems.where(url.isNotNull() & (F.trim(url) != ""))
     if ctx is not None:
-        cached = docs.persist()
-        try:
-            stats = cached.agg(
-                F.sum(F.when(F.col("_bad"), 1).otherwise(0)).alias("unparsed"),
-                F.sum(F.when(F.col("_fallback") & (F.size(F.col("_arr")) > 0), 1).otherwise(0)).alias("fallback"),
-            ).first()
-            ctx.warn("partner_media_unparsed", stats["unparsed"])
-            ctx.metrics["partner_fallback_docs"] = int(stats["fallback"] or 0)
-            exprs = [F.sum(F.when(url.isNotNull() & (F.trim(url) != ""), 0).otherwise(1)).alias("n")]
-            if ctx.mode == "DRY_RUN":
-                key = F.when(url.isNotNull() & (F.trim(url) != ""), F.concat_ws("|", F.col("poi_id"), F.trim(url)))
-                exprs.append((F.count(key) - F.countDistinct(key)).alias("dup"))
-            elem = cached.select("poi_id", F.posexplode("_arr").alias("_pos", "_e")).agg(*exprs).first()
-            ctx.warn("partner_url_dropped", elem["n"])
-            if ctx.mode == "DRY_RUN":
-                ctx.metrics["partner_media_collapsed"] = int(elem["dup"] or 0)
-        finally:
-            cached.unpersist()
+        stats = docs.agg(
+            F.sum(F.when(F.col("_bad"), 1).otherwise(0)).alias("unparsed"),
+            F.sum(F.when(F.col("_fallback") & (F.size(F.col("_arr")) > 0), 1).otherwise(0)).alias("fallback"),
+        ).first()
+        ctx.warn("partner_media_unparsed", stats["unparsed"])
+        ctx.metrics["partner_fallback_docs"] = int(stats["fallback"] or 0)
+        exprs = [F.sum(F.when(url.isNotNull() & (F.trim(url) != ""), 0).otherwise(1)).alias("n")]
+        if ctx.mode == "DRY_RUN":
+            key = F.when(url.isNotNull() & (F.trim(url) != ""), F.concat_ws("|", F.col("poi_id"), F.trim(url)))
+            exprs.append((F.count(key) - F.countDistinct(key)).alias("dup"))
+        elem = docs.select("poi_id", F.posexplode("_arr").alias("_pos", "_e")).agg(*exprs).first()
+        ctx.warn("partner_url_dropped", elem["n"])
+        if ctx.mode == "DRY_RUN":
+            ctx.metrics["partner_media_collapsed"] = int(elem["dup"] or 0)
     return kept.select(
         F.sha2(F.concat_ws("|", F.lit(PARTNER), F.col("poi_id"), F.trim(url)), 256).alias("media_id"), "poi_id",
         F.lit(PARTNER).alias("source_name"), F.lit(None).cast("string").alias("photo_api_uri"),
@@ -98,11 +97,13 @@ def with_cover(df):
     return df.withColumn("is_cover", F.row_number().over(order) == 1)
 
 def gate_parent(df, poi, ctx):
-    """Giữ dòng có poi_id trong slv_3p_poi (left_semi). Đếm poi_id mồ côi bị bỏ vào qg_json."""
-    keys = poi.select("poi_id").where(F.col("poi_id").isNotNull()).distinct()
-    dropped = df.join(keys, "poi_id", "left_anti").agg(F.countDistinct("poi_id").alias("n")).first()["n"]
+    """Giữ dòng có poi_id trong slv_3p_poi. Đếm poi_id mồ côi bị bỏ vào qg_json."""
+    keys = poi.select("poi_id").where(F.col("poi_id").isNotNull()).distinct().withColumn("_in_poi", F.lit(1))
+    tagged = df.join(keys, "poi_id", "left").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(tagged)
+    dropped = tagged.where(F.col("_in_poi").isNull()).agg(F.countDistinct("poi_id").alias("n")).first()["n"]
     ctx.warn("orphan_poi_dropped", dropped)
-    return df.join(keys, "poi_id", "left_semi")
+    return tagged.where(F.col("_in_poi").isNotNull()).drop("_in_poi")
 
 def build(ctx):
     media, i18n, services = ctx.input("media_3p"), ctx.input("i18n"), ctx.input("services")

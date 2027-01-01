@@ -63,28 +63,60 @@ def _require(ctx):
 
 def build(ctx: NodeContext) -> DataFrame:
     _require(ctx)
-    spine = ctx.input("entity")
-    keys = _keys(spine, "poi_id").persist(StorageLevel.MEMORY_AND_DISK)
-    ctx.cached.append(keys)
-    dropped = _keys(ctx.input("review"), "poi_id").join(keys, "poi_id", "left_anti").count()
-    ctx.warn("review_poi_not_in_entity", dropped)
-    for role in ("multi_lang", "destination"):
-        ctx.warn(f"{role}_key_not_in_entity", ctx.input(role).select("poi_id").distinct().join(keys, "poi_id", "left_anti").count())
+    spine = ctx.input("entity").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(spine)
+    bkeys = _keys(spine, "poi_id").withColumn("_in_ent", F.lit(1)).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(bkeys)
+
+    rv_tagged = (
+        ctx.input("review")
+        .select("poi_id", "review_id", "text", "time", "published_at")
+        .join(bkeys, "poi_id", "left")
+        .persist(StorageLevel.MEMORY_AND_DISK)
+    )
+    ctx.cached.append(rv_tagged)
+    ml_tagged = ctx.input("multi_lang").select("poi_id").distinct().join(bkeys, "poi_id", "left").persist(
+        StorageLevel.MEMORY_AND_DISK
+    )
+    ctx.cached.append(ml_tagged)
+    dest_tagged = ctx.input("destination").select("poi_id").distinct().join(bkeys, "poi_id", "left").persist(
+        StorageLevel.MEMORY_AND_DISK
+    )
+    ctx.cached.append(dest_tagged)
+
+    orphan_rows = (
+        rv_tagged.where(F.col("poi_id").isNotNull() & F.col("_in_ent").isNull())
+        .agg(F.lit("rv").alias("k"), F.countDistinct("poi_id").cast("bigint").alias("n"))
+        .unionByName(
+            ml_tagged.where(F.col("_in_ent").isNull())
+            .agg(F.lit("ml").alias("k"), F.count(F.lit(1)).cast("bigint").alias("n"))
+        )
+        .unionByName(
+            dest_tagged.where(F.col("_in_ent").isNull())
+            .agg(F.lit("dest").alias("k"), F.count(F.lit(1)).cast("bigint").alias("n"))
+        )
+        .collect()
+    )
+    orphan_map = {r["k"]: int(r["n"] or 0) for r in orphan_rows}
+    ctx.warn("review_poi_not_in_entity", orphan_map.get("rv", 0))
+    ctx.warn("multi_lang_key_not_in_entity", orphan_map.get("ml", 0))
+    ctx.warn("destination_key_not_in_entity", orphan_map.get("dest", 0))
+
     e = spine.alias("e")
     r = ctx.input("rating").alias("r")
     pr = ctx.input("price").alias("pr")
-    rj = _review_json(ctx.input("review").join(keys, "poi_id", "left_semi")).alias("rj")
+    rj = _review_json(rv_tagged.where(F.col("_in_ent").isNotNull()).drop("_in_ent")).alias("rj")
     base = (e.join(r, F.col("e.poi_id") == F.col("r.poi_id"), "left")
              .join(pr, F.col("e.poi_id") == F.col("pr.poi_id"), "left")
              .join(rj, F.col("e.poi_id") == F.col("rj.poi_id"), "left"))
-    ml = _present(ctx, "multi_lang", "poi_id", keys).alias("ml")
-    dest = _present(ctx, "destination", "poi_id", keys).alias("dest")
+    ml = ml_tagged.where(F.col("poi_id").isNotNull() & F.col("_in_ent").isNotNull()).select("poi_id").alias("ml")
+    dest = dest_tagged.where(F.col("poi_id").isNotNull() & F.col("_in_ent").isNotNull()).select("poi_id").alias("dest")
     base = (base.join(ml, F.col("e.poi_id") == F.col("ml.poi_id"), "left")
             .join(dest, F.col("e.poi_id") == F.col("dest.poi_id"), "left"))
     source = F.lower(F.trim(F.col("e.source_name")))
     google = source == F.lit(GOOGLE)
     cost = _cost(F.col("pr.price_min"), F.col("pr.price_max"))
-    out = base.select(
+    out_with_soh = base.select(
         F.col("e.poi_id").alias("poi_id"),
         F.col("e.source_name").alias("source_name"),
         F.col("e.source_id").alias("source_id"),
@@ -116,16 +148,14 @@ def build(ctx: NodeContext) -> DataFrame:
         F.col("e.booking_status").alias("booking_status"),
         F.col("e.booking_method").alias("booking_method"),
         F.col("e.booking_url").alias("booking_url"),
-    )
-    out = out.persist(StorageLevel.MEMORY_AND_DISK)
-    ctx.cached.append(out)
-    mismatch = (out.select("poi_id", "opening_hours_text").alias("g")
-                .join(spine.select("poi_id", "opening_hours_text").alias("s"), "poi_id", "left")
-                .where(~F.col("g.opening_hours_text").eqNullSafe(F.col("s.opening_hours_text"))).count())
+        F.col("e.opening_hours_text").alias("_s_oh"),
+    ).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(out_with_soh)
+    mismatch = out_with_soh.where(~F.col("opening_hours_text").eqNullSafe(F.col("_s_oh"))).count()
     ctx.metrics.update(opening_hours_text_mismatch=mismatch)
     if mismatch:
         raise QualityGateError(f"gld_enr_poi_info: opening_hours_text_mismatch {mismatch} dòng khác slv_poi_entity_non_enrich")
-    return out
+    return out_with_soh.drop("_s_oh")
 
 SPEC = NodeSpec(
     trg_tbl="gld_enr_poi_info",
