@@ -93,13 +93,7 @@ def top_level_text(text, key):
 CLASSIFICATION = "classification"
 POLICY_SECTIONS = frozenset({"policies", "destination_regulations", "terms_and_conditions"})
 
-def _place_type_scan(text, enum_group_code):
-    if text is None:
-        return None, JSON_NULL, 0, False
-    try:
-        doc = json.loads(text)
-    except (TypeError, ValueError, RecursionError):
-        return None, JSON_INVALID, 0, False
+def _scan_doc_group(doc, enum_group_code):
     if not isinstance(doc, dict) or not enum_group_code:
         return None, JSON_NO_VALUE, 0, False
     hits = []
@@ -127,6 +121,33 @@ def _place_type_scan(text, enum_group_code):
     if isinstance(first_raw, str):
         return first_raw, JSON_OK, 1, multi
     return None, JSON_NOT_STRING, 0, multi
+
+def _place_type_scan(text, enum_group_code):
+    if text is None:
+        return None, JSON_NULL, 0, False
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError, RecursionError):
+        return None, JSON_INVALID, 0, False
+    return _scan_doc_group(doc, enum_group_code)
+
+def _place_type_scan_batch(text, group_codes):
+    if text is None:
+        return {eg: (None, JSON_NULL, 0, False) for eg in group_codes}, JSON_NULL, []
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError, RecursionError):
+        return {eg: (None, JSON_INVALID, 0, False) for eg in group_codes}, JSON_INVALID, []
+    if not isinstance(doc, dict):
+        return {eg: (None, JSON_NO_VALUE, 0, False) for eg in group_codes}, JSON_NO_VALUE, []
+    by_group = {}
+    hit_groups = []
+    for eg in group_codes:
+        res = _scan_doc_group(doc, eg)
+        by_group[eg] = res
+        if res[0] is not None:
+            hit_groups.append(eg)
+    return by_group, JSON_NO_VALUE, hit_groups
 
 def place_type_value(text, enum_group_code):
     """Giá trị place type partner: tìm <section>.<eg> hoặc <section>.classification.<eg> qua các section không thuộc policy.
@@ -161,7 +182,6 @@ DICT_COLS = ("source_name", "map_type", "enum_map_value", "enum_group_code", "en
 PARTNER_ADDRESS = {"house_number": "address_line1", "street": "street", "ward": "ward", "city": "city",
                    "full_address": "full_address"}
 website_url_of = F.udf(lambda text: top_level_text(text, "website_url"), "struct<value:string,status:string>")
-place_type_of = F.udf(_place_type_scan, "struct<value:string,status:string,n:int,multi:boolean>")
 
 def _live(df: DataFrame) -> DataFrame:
     return df.where(~F.coalesce(F.col("deleted"), F.lit(False)))
@@ -172,22 +192,37 @@ def _dictionary(ctx: NodeContext):
     if missing:
         raise ConfigError(f"slv_ref_dictionary_amenities thiếu cột {missing}")
     d = d.select(*DICT_COLS)
-    cat_en = d.where(F.col("is_category") & (F.col("lang") == "en"))
-    sector_en = (d.where(F.col("lang") == "en").groupBy(F.col("business_sector_code").alias("business_sector"))
-                 .agg(F.min("business_sector").alias("_sector_label")))
+    cat_en = d.where(F.col("is_category") & (F.col("lang") == "en")).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(cat_en)
+    sector_en = (
+        d.where(F.col("lang") == "en")
+        .groupBy(F.col("business_sector_code").alias("business_sector"))
+        .agg(F.min("business_sector").alias("_sector_label"))
+        .persist(StorageLevel.MEMORY_AND_DISK)
+    )
+    ctx.cached.append(sector_en)
     return cat_en, F.broadcast(sector_en)
 
-def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: DataFrame) -> DataFrame:
-    g = (cat_en.where((F.col("source_name") == GOOGLE) & (F.col("map_type") == "gg_type"))
-         .select(F.lower(F.trim("enum_map_value")).alias("_k"),
-                 F.struct(F.col("business_sector_code").alias("business_sector"),
-                          F.col("enum_code").alias("business_category_code"),
-                          F.col("enum_label").alias("business_category")).alias("_cat"))
-         .distinct())
-    dup = g.groupBy("_k").count().where("count > 1").count()
+def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: DataFrame,
+            pre_stats: dict | None = None) -> DataFrame:
+    g_df = (cat_en.where((F.col("source_name") == GOOGLE) & (F.col("map_type") == "gg_type"))
+            .select(F.lower(F.trim("enum_map_value")).alias("_k"),
+                    F.struct(F.col("business_sector_code").alias("business_sector"),
+                             F.col("enum_code").alias("business_category_code"),
+                             F.col("enum_label").alias("business_category")).alias("_cat"))
+            .distinct())
+    if pre_stats is not None:
+        dict_google_rows, dup = pre_stats["g_stats"]
+    else:
+        g_stats = g_df.groupBy("_k").count().agg(
+            F.sum("count").alias("total_rows"),
+            F.sum(F.when(F.col("count") > 1, 1).otherwise(0)).alias("dup_keys"),
+        ).first()
+        dup = int(g_stats["dup_keys"] or 0)
+        dict_google_rows = int(g_stats["total_rows"] or 0)
     if dup:
         raise QualityGateError(f"slv_ref_dictionary_amenities: {dup} gg_type place type khớp > 1 giá trị")
-    g = F.broadcast(g)
+    g = F.broadcast(g_df)
     by_primary = (poi.select("poi_id", F.lower(F.trim("primary_type")).alias("_k"))
                   .join(g, "_k").select("poi_id", F.col("_cat").alias("_p")))
     by_types = (poi.select("poi_id", F.posexplode(F.from_json("types_json", "array<string>")).alias("_pos", "_t"))
@@ -195,13 +230,18 @@ def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: Data
                 .groupBy("poi_id").agg(F.min_by("_cat", "_pos").alias("_m")))
     addr = ctx.input("address").select("poi_id", *ADDRESS_COLS, F.lit(1).alias("_a"))
     contact = ctx.input("contact").where(F.col("poi_id").isNotNull()).select("poi_id", *CONTACT_COLS, "phone")
-    dup_contact = contact.groupBy("poi_id").count().where("count > 1").count()
+    if pre_stats is not None:
+        dup_contact = pre_stats["dup_contact"][0]
+    else:
+        dup_contact = contact.groupBy("poi_id").count().where("count > 1").count()
     if dup_contact:
         msg = "slv_3p_poi_contact: "
         raise QualityGateError(f"{msg}{dup_contact} poi_id trùng, cần USER_DECISION; không ghi entity")
     hours = ctx.input("hours").select("poi_id", F.col("periods_json").alias("opening_hours_text"))
     out = (poi.join(by_primary, "poi_id", "left").join(by_types, "poi_id", "left").join(addr, "poi_id", "left")
-           .join(contact, "poi_id", "left").join(hours, "poi_id", "left"))
+           .join(contact, "poi_id", "left").join(hours, "poi_id", "left")
+           .persist(StorageLevel.MEMORY_AND_DISK))
+    ctx.cached.append(out)
     agg = out.agg(F.count(F.lit(1)).alias("rows"), F.count("_p").alias("by_primary"),
                   F.count(F.when(F.col("_p").isNull(), F.col("_m"))).alias("by_types"),
                   F.count("_a").alias("with_address"), F.count("website_url").alias("with_website"),
@@ -214,7 +254,7 @@ def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: Data
                        google_with_address=agg["with_address"], google_with_website=agg["with_website"],
                        google_with_hours=agg["with_hours"], google_with_phone=agg["with_phone"],
                        google_source_id_null=int(agg["source_id_null"] or 0),
-                       dict_google_rows=g.count())
+                       dict_google_rows=dict_google_rows)
 
     def pick(c):
         return F.when(F.col("_p").isNotNull(), F.col(f"_p.{c}")).when(F.col("_m").isNotNull(), F.col(f"_m.{c}"))
@@ -229,34 +269,73 @@ def _google(ctx: NodeContext, poi: DataFrame, cat_en: DataFrame, sector_en: Data
                       *[F.lit(None).cast("string").alias(c) for c in BOOKING_COLS],
                       *[F.lit(None).cast("string").alias(c) for c in PARTNER_REF_COLS])
 
-def _partner_place(ctx: NodeContext, base: DataFrame, cat_en: DataFrame, sector_en: DataFrame) -> DataFrame:
+def _partner_place(ctx: NodeContext, base: DataFrame, cat_en: DataFrame, sector_en: DataFrame,
+                   pre_stats: dict | None = None) -> DataFrame:
     pn = cat_en.where((F.col("source_name") == PARTNER) & (F.col("map_type") == "enum"))
-    paths = pn.select(F.col("business_sector_code").alias("business_sector"),
-                      "enum_group_code").distinct()
-    multi = paths.groupBy("business_sector").count().where("count > 1").count()
+    paths_df = pn.select(F.col("business_sector_code").alias("business_sector"), "enum_group_code").distinct()
+    path_rows = paths_df.collect()
+    sector_counts: dict = {}
+    for r in path_rows:
+        sector_counts[r["business_sector"]] = sector_counts.get(r["business_sector"], 0) + 1
+    multi = sum(1 for cnt in sector_counts.values() if cnt > 1)
     if multi:
         raise QualityGateError(f"slv_ref_dictionary_amenities: {multi} ngành có > 1 đường dẫn place type partner")
-    pmap = pn.select(F.col("business_sector_code").alias("business_sector"),
-                     F.col("enum_map_value").alias("primary_type"),
-                     F.struct(F.col("enum_code").alias("business_category_code"),
-                              F.col("enum_label").alias("business_category")).alias("_pc")).distinct()
-    if pmap.groupBy("business_sector", "primary_type").count().where("count > 1").count():
+    pmap = (pn.select(F.col("business_sector_code").alias("business_sector"),
+                      F.col("enum_map_value").alias("primary_type"),
+                      F.struct(F.col("enum_code").alias("business_category_code"),
+                               F.col("enum_label").alias("business_category")).alias("_pc"))
+            .distinct())
+    pmap_dup = pre_stats["pmap_dup"][0] if pre_stats is not None else pmap.groupBy("business_sector", "primary_type").count().where("count > 1").count()
+    if pmap_dup:
         raise QualityGateError("slv_ref_dictionary_amenities: giá trị place type partner khớp > 1 mã")
-    paths = F.broadcast(paths)
-    all_groups = F.broadcast(paths.select(F.col("enum_group_code").alias("_fg")).distinct())
-    other = (base.select("id", "business_sector", "_am")
-             .join(paths.select("business_sector", F.col("enum_group_code").alias("_own_eg")), "business_sector", "left")
-             .crossJoin(all_groups).where(~F.col("_fg").eqNullSafe(F.col("_own_eg")))
-             .where(place_type_of(F.col("_am"), F.col("_fg")).getField("value").isNotNull())
-             .select("id").distinct().count())
-    ctx.metrics.update(partner_key_outside_sector=other, dict_partner_paths=paths.count())
-    return (base.join(paths, "business_sector", "left")
-            .withColumn("_pt", place_type_of(F.col("_am"), F.col("enum_group_code")))
-            .withColumn("primary_type", F.col("_pt.value"))
-            .join(F.broadcast(pmap), ["business_sector", "primary_type"], "left")
-            .join(sector_en, "business_sector", "left"))
+    paths = F.broadcast(paths_df)
+    group_codes = tuple(sorted({r["enum_group_code"] for r in path_rows if r["enum_group_code"]}))
+    scan_batch_udf = F.udf(
+        lambda text: _place_type_scan_batch(text, group_codes),
+        "struct<by_group:map<string,struct<value:string,status:string,n:int,multi:boolean>>,null_status:string,hit_groups:array<string>>",
+    )
+    with_path = base.join(paths, "business_sector", "left")
+    pt_lookup = (
+        with_path.select("_am")
+        .distinct()
+        .withColumn("_scan", scan_batch_udf(F.col("_am")))
+        .select(F.col("_am").alias("_p_am"), "_scan")
+    )
+    null_pt_struct = F.struct(
+        F.lit(None).cast("string").alias("value"),
+        F.col("_scan.null_status").alias("status"),
+        F.lit(0).cast("int").alias("n"),
+        F.lit(False).alias("multi"),
+    )
+    own_pt_expr = (
+        F.when(
+            F.col("enum_group_code").isNotNull() & F.col("enum_group_code").isin(*group_codes),
+            F.coalesce(F.element_at(F.col("_scan.by_group"), F.col("enum_group_code")), null_pt_struct),
+        ).otherwise(null_pt_struct)
+        if group_codes
+        else null_pt_struct
+    )
+    has_outside = F.when(
+        F.col("enum_group_code").isNull(),
+        F.size(F.col("_scan.hit_groups")) > 0,
+    ).otherwise(
+        F.size(F.array_except(F.col("_scan.hit_groups"), F.array(F.col("enum_group_code")))) > 0
+    )
+    with_pt = (
+        with_path.join(pt_lookup, F.col("_am").eqNullSafe(F.col("_p_am")), "left")
+        .withColumn("_pt", own_pt_expr)
+        .withColumn("_outside_id", F.when(has_outside, F.col("id")))
+    )
+    ctx.metrics.update(dict_partner_paths=len(path_rows))
+    return (
+        with_pt.drop("_p_am", "_scan", "_am")
+        .withColumn("primary_type", F.col("_pt.value"))
+        .join(F.broadcast(pmap), ["business_sector", "primary_type"], "left")
+        .join(sector_en, "business_sector", "left")
+    )
 
-def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) -> DataFrame:
+def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema,
+             pre_stats: dict | None = None) -> DataFrame:
     vi = (_live(ctx.input("i18n")).where(F.col("locale") == "vi")
           .select(F.col("business_service_id").alias("id"), F.col("name").alias("_vi_name"),
                   F.col("amentities").alias("_vi_am")))
@@ -264,38 +343,75 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
            .select("id", F.col("name").alias("_svc_name"), F.col("amentities").alias("_svc_am"), "phone", "email",
                    "business_sector", "operation_status", "address", "website_urls", *BOOKING_COLS,
                    *PARTNER_REF_COLS, F.lit(True).alias("_svc")))
-    base = (vi.join(svc, "id", "left")
-            .withColumn("name", F.coalesce("_vi_name", "_svc_name"))
-            .withColumn("_am", F.coalesce("_vi_am", "_svc_am"))
-            .withColumn("_hours", F.get_json_object(F.col("_am"), "$.policies.operating_hours"))
-            .withColumn("_holiday", F.get_json_object(F.col("_am"), "$.policies.holiday_exceptions"))
-            .withColumn("_web", website_url_of(F.col("website_urls"))))
-    out = _partner_place(ctx, base, cat_en, sector_en).persist()
+    base_raw = (vi.join(svc, "id", "left")
+                .withColumn("name", F.coalesce("_vi_name", "_svc_name"))
+                .withColumn("_am", F.coalesce("_vi_am", "_svc_am"))
+                .withColumn("_hours", F.get_json_object(F.col("_am"), "$.policies.operating_hours"))
+                .withColumn("_holiday", F.get_json_object(F.col("_am"), "$.policies.holiday_exceptions"))
+                .drop("_vi_name", "_svc_name", "_vi_am", "_svc_am"))
+    distinct_web = (
+        base_raw.select("website_urls")
+        .distinct()
+        .withColumn("_web", website_url_of(F.col("website_urls")))
+        .withColumnRenamed("website_urls", "_w_key")
+    )
+    base = (
+        base_raw.join(
+            distinct_web,
+            F.col("website_urls").eqNullSafe(F.col("_w_key")),
+            "left",
+        )
+        .drop("_w_key")
+    )
+    out = _partner_place(ctx, base, cat_en, sector_en, pre_stats=pre_stats).persist(StorageLevel.MEMORY_AND_DISK)
     ctx.cached.append(out)
-    svc_live, vi_live = svc.count(), vi.count()
-    agg = out.agg(F.count(F.lit(1)).alias("rows"), F.count("primary_type").alias("primary"),
-                  F.count("_pc").alias("place_matched"),
-                  F.count(F.when(F.col("_pc").isNull() & F.col("business_sector").isNotNull(), 1)).alias("place_fallback"),
-                  F.count(F.when(F.col("business_sector").isNull(), 1)).alias("sector_null"),
-                  F.count(F.when(F.col("_pt.n") > 1, 1)).alias("vehicle_multi"),
-                  F.count(F.when(F.col("_pt.multi"), 1)).alias("place_multi_section"),
-                  F.count("_hours").alias("with_hours"),
-                  F.count("phone").alias("with_phone"), F.count("email").alias("with_email"),
-                  F.count("_holiday").alias("with_holiday"),
-                  F.count("booking_status").alias("with_booking_status"),
-                  F.count("booking_method").alias("with_booking_method"),
-                  F.count("booking_url").alias("with_booking_url"),
-                  F.sum(F.when(F.col("partner_id").isNotNull() & (F.trim(F.col("partner_id")) != ""), 1).otherwise(0)).alias("with_partner_id"),
-                  F.sum(F.when(F.col("id").isNull() | (F.trim(F.col("id")) == ""), 1).otherwise(0)).alias("source_id_null"),
-                  F.count("_svc").alias("with_service")).first()
-    status = {r["s"]: r["n"] for r in out.groupBy(F.col("_pt.status").alias("s")).count()
-              .withColumnRenamed("count", "n").collect()}
-    web = {r["s"]: r["n"] for r in out.groupBy(F.col("_web.status").alias("s")).count()
-           .withColumnRenamed("count", "n").collect()}
+    if pre_stats is not None:
+        vi_live = pre_stats["vi_live"][0]
+        svc_live, without_vi = pre_stats["svc_stats"]
+    else:
+        vi_grouped = vi.groupBy("id").agg(F.count(F.lit(1)).alias("_vi_cnt"))
+        vi_live = int(vi_grouped.agg(F.sum("_vi_cnt").alias("n")).first()["n"] or 0)
+        vi_ids = F.broadcast(vi_grouped.where(F.col("id").isNotNull()).select("id", F.lit(1).alias("_has_vi")))
+        svc_stats = svc.join(vi_ids, "id", "left").agg(
+            F.count(F.lit(1)).alias("svc_live"),
+            F.sum(F.when(F.col("_has_vi").isNull(), 1).otherwise(0)).alias("without_vi"),
+        ).first()
+        svc_live = int(svc_stats["svc_live"] or 0)
+        without_vi = int(svc_stats["without_vi"] or 0)
+    status_codes = (JSON_OK, JSON_NO_VALUE, JSON_NULL, JSON_INVALID, JSON_NOT_STRING)
+    agg = out.agg(
+        F.count(F.lit(1)).alias("rows"), F.count("primary_type").alias("primary"),
+        F.count("_pc").alias("place_matched"),
+        F.count(F.when(F.col("_pc").isNull() & F.col("business_sector").isNotNull(), 1)).alias("place_fallback"),
+        F.count(F.when(F.col("business_sector").isNull(), 1)).alias("sector_null"),
+        F.count(F.when(F.col("_pt.n") > 1, 1)).alias("vehicle_multi"),
+        F.count(F.when(F.col("_pt.multi"), 1)).alias("place_multi_section"),
+        F.count("_hours").alias("with_hours"),
+        F.count("phone").alias("with_phone"), F.count("email").alias("with_email"),
+        F.count("_holiday").alias("with_holiday"),
+        F.count("booking_status").alias("with_booking_status"),
+        F.count("booking_method").alias("with_booking_method"),
+        F.count("booking_url").alias("with_booking_url"),
+        F.sum(F.when(F.col("partner_id").isNotNull() & (F.trim(F.col("partner_id")) != ""), 1).otherwise(0)).alias("with_partner_id"),
+        F.sum(F.when(F.col("id").isNull() | (F.trim(F.col("id")) == ""), 1).otherwise(0)).alias("source_id_null"),
+        F.count("_svc").alias("with_service"),
+        F.countDistinct("_outside_id").alias("outside_sector"),
+        *[F.sum(F.when(F.col("_pt.status") == F.lit(s), 1).otherwise(0)).alias(f"_pts_{s}") for s in status_codes],
+        F.sum(F.when(F.col("_pt.status").isNull(), 1).otherwise(0)).alias("_pts__null"),
+        *[F.sum(F.when(F.col("_web.status") == F.lit(s), 1).otherwise(0)).alias(f"_webs_{s}") for s in status_codes],
+        F.sum(F.when(F.col("_web.status").isNull(), 1).otherwise(0)).alias("_webs__null"),
+    ).first()
+    status = {s: int(agg[f"_pts_{s}"]) for s in status_codes if agg[f"_pts_{s}"]}
+    if agg["_pts__null"]:
+        status[None] = int(agg["_pts__null"])
+    web = {s: int(agg[f"_webs_{s}"]) for s in status_codes if agg[f"_webs_{s}"]}
+    if agg["_webs__null"]:
+        web[None] = int(agg["_webs__null"])
     without_service = agg["rows"] - agg["with_service"]
     ctx.metrics.update(partner_live=svc_live, partner_vi_live=vi_live, partner_rows=agg["rows"],
-                       partner_without_vi=svc.join(vi, "id", "left_anti").count(),
+                       partner_without_vi=without_vi,
                        partner_without_service=without_service,
+                       partner_key_outside_sector=int(agg["outside_sector"] or 0),
                        partner_primary=agg["primary"], partner_place_matched=agg["place_matched"],
                        partner_place_fallback=agg["place_fallback"], partner_sector_null=agg["sector_null"],
                        partner_vehicle_types_multi=agg["vehicle_multi"],
@@ -335,7 +451,7 @@ def _partner(ctx: NodeContext, cat_en: DataFrame, sector_en: DataFrame, schema) 
         "business_category": F.coalesce(F.col("_pc.business_category"), F.col("_sector_label"), F.col("business_sector")),
         **{c: F.get_json_object("address", f"$.{k}") for c, k in PARTNER_ADDRESS.items()},
     }
-    return out.select(*[cols.get(c, F.lit(None)).cast(schema[c].dataType).alias(c) for c in OUT_COLS])
+    return out.drop("_outside_id").select(*[cols.get(c, F.lit(None)).cast(schema[c].dataType).alias(c) for c in OUT_COLS])
 
 def build(ctx: NodeContext) -> DataFrame:
     ignore_null_fields = str(spark.conf.get("spark.sql.jsonGenerator.ignoreNullFields", "true")).strip().lower()
@@ -380,17 +496,79 @@ def build(ctx: NodeContext) -> DataFrame:
     if "amentities" not in ctx.input("i18n").columns:
         raise ConfigError("slv_poi_entity_non_enrich: slv_pn_business_service_i18ns thiếu cột amentities")
     cat_en, sector_en = _dictionary(ctx)
-    ctx.metrics.update(dict_category_en_rows=cat_en.count())
     SOURCE_AS_GOOGLE = ("sgm",)
     as_google = F.lower(F.trim("source_name")).isin(*SOURCE_AS_GOOGLE)
-    ctx.metrics.update(sgm_as_google_rows=src.where(as_google).count())
+    g_pre = (cat_en.where((F.col("source_name") == GOOGLE) & (F.col("map_type") == "gg_type"))
+             .select(F.lower(F.trim("enum_map_value")).alias("_k"),
+                     F.struct(F.col("business_sector_code").alias("business_sector"),
+                              F.col("enum_code").alias("business_category_code"),
+                              F.col("enum_label").alias("business_category")).alias("_cat"))
+             .distinct())
+    pn_pre = cat_en.where((F.col("source_name") == PARTNER) & (F.col("map_type") == "enum"))
+    pmap_pre = (pn_pre.select(F.col("business_sector_code").alias("business_sector"),
+                              F.col("enum_map_value").alias("primary_type"),
+                              F.struct(F.col("enum_code").alias("business_category_code"),
+                                       F.col("enum_label").alias("business_category")).alias("_pc"))
+                .distinct())
+    contact_pre = ctx.input("contact").where(F.col("poi_id").isNotNull()).select("poi_id")
+    vi_pre = _live(ctx.input("i18n")).where(F.col("locale") == "vi").select(F.col("business_service_id").alias("id"))
+    svc_pre = _live(ctx.input("svc")).select("id")
+    vi_ids_pre = F.broadcast(vi_pre.where(F.col("id").isNotNull()).distinct().withColumn("_has_vi", F.lit(1)))
+    pre_union = (
+        cat_en.agg(F.lit("cat_en").alias("k"), F.count(F.lit(1)).cast("bigint").alias("a"), F.lit(0).cast("bigint").alias("b"))
+        .unionByName(
+            g_pre.groupBy("_k").count().agg(
+                F.lit("g_stats").alias("k"),
+                F.coalesce(F.sum("count"), F.lit(0)).cast("bigint").alias("a"),
+                F.coalesce(F.sum(F.when(F.col("count") > 1, 1).otherwise(0)), F.lit(0)).cast("bigint").alias("b"),
+            )
+        )
+        .unionByName(
+            src.agg(
+                F.lit("src_stats").alias("k"),
+                F.count(F.lit(1)).cast("bigint").alias("a"),
+                F.coalesce(F.sum(F.when(as_google, 1).otherwise(0)), F.lit(0)).cast("bigint").alias("b"),
+            )
+        )
+        .unionByName(
+            contact_pre.groupBy("poi_id").count().where("count > 1").agg(
+                F.lit("dup_contact").alias("k"),
+                F.count(F.lit(1)).cast("bigint").alias("a"),
+                F.lit(0).cast("bigint").alias("b"),
+            )
+        )
+        .unionByName(
+            pmap_pre.groupBy("business_sector", "primary_type").count().where("count > 1").agg(
+                F.lit("pmap_dup").alias("k"),
+                F.count(F.lit(1)).cast("bigint").alias("a"),
+                F.lit(0).cast("bigint").alias("b"),
+            )
+        )
+        .unionByName(
+            vi_pre.agg(
+                F.lit("vi_live").alias("k"),
+                F.count(F.lit(1)).cast("bigint").alias("a"),
+                F.lit(0).cast("bigint").alias("b"),
+            )
+        )
+        .unionByName(
+            svc_pre.join(vi_ids_pre, "id", "left").agg(
+                F.lit("svc_stats").alias("k"),
+                F.count(F.lit(1)).cast("bigint").alias("a"),
+                F.coalesce(F.sum(F.when(F.col("_has_vi").isNull(), 1).otherwise(0)), F.lit(0)).cast("bigint").alias("b"),
+            )
+        )
+    )
+    pre_stats = {r["k"]: (int(r["a"] or 0), int(r["b"] or 0)) for r in pre_union.collect()}
+    ctx.metrics.update(dict_category_en_rows=pre_stats["cat_en"][0])
+    total, sgm_rows = pre_stats["src_stats"]
+    ctx.metrics.update(sgm_as_google_rows=sgm_rows)
     src = src.withColumn("source_name", F.when(as_google, F.lit(GOOGLE)).otherwise(F.col("source_name")))
-    total = src.count()
-    google = _google(ctx, src.where(F.lower(F.trim("source_name")) == GOOGLE).select(*POI_COLS), cat_en, sector_en)
+    google = _google(ctx, src.where(F.lower(F.trim("source_name")) == GOOGLE).select(*POI_COLS), cat_en, sector_en, pre_stats=pre_stats)
     ctx.metrics.update(non_google_rows=total - ctx.metrics["google_rows"])
     if total and not ctx.metrics["google_rows"]:
         raise QualityGateError("slv_poi_entity_non_enrich: slv_3p_poi không có dòng google")
-    return google.unionByName(_partner(ctx, cat_en, sector_en, google.schema))
+    return google.unionByName(_partner(ctx, cat_en, sector_en, google.schema, pre_stats=pre_stats))
 
 SPEC = NodeSpec(
     trg_tbl="slv_poi_entity_non_enrich",

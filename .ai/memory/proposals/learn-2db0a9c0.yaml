@@ -1,0 +1,10 @@
+id: learn-2db0a9c0
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261231-optimize-silver-gold-notebooks
+  (156x)'
+content: 'Lines 79-98: ml_tagged and dest_tagged omit .where(F.col("poi_id").isNotNull()),
+  unlike the replaced _present() helper (lines 30-31), rv_tag -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:57:54.959220+00:00'

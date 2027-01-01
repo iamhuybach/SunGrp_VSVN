@@ -56,7 +56,8 @@ def build(ctx):
         "status", "available_rooms", "max_occupancy", "adult_capacity", "child_capacity", "view_type", "deleted",
         F.coalesce(ok, F.lit(False)).alias("is_bookable"),
         F.col("deleted").alias(FLAG),
-    )
+    ).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(rows)
     ctx.warn("room_status_null", rows.where(F.col("status").isNull()).count())
     return rows.select(*OUT_COLS, FLAG)
 

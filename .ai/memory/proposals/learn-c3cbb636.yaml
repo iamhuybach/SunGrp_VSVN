@@ -1,0 +1,10 @@
+id: learn-c3cbb636
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261231-optimize-silver-gold-notebooks
+  (56x)'
+content: close_stale_runs compares started_at against current_timestamp() - INTERVAL
+  timeout_min MINUTES rather than checking the flow lock's lock_at -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:56:05.308610+00:00'

@@ -1,0 +1,9 @@
+id: learn-8a64cf4d
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261231-optimize-silver-gold-notebooks
+  (58x)'
+content: _ensure_flow_lock_row caches a 5s thread-local lock snapshot in _LOCK_PREREAD_TLS.entry
+  (line 1158), and release_flow_lock (lines 1192-1196) -> Enforce via Level 3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:56:43.881051+00:00'

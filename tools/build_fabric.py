@@ -1,15 +1,27 @@
 from __future__ import annotations
 
 import ast
+import copy
+import hashlib
 import json
+import os
 import re
 import sys
+import textwrap
 from pathlib import Path
 from typing import Any
 
 from lakehouse.vsvn_core.catalog_apply.loader import load_catalog
 
 DEFAULT_DIST_DIR = Path("dist/fabric/notebooks")
+TRANSFORM_LIBRARY_NAME = "NB_LIB_TRANSFORM_SLV_GLD"
+
+DEFAULT_FABRIC_WORKSPACE_ID = "68c81db2-fa14-4fee-91f3-a9f31b1ca2c8"
+DEFAULT_LH_CTRL_ID = "87ec1ebb-2923-45f9-be4d-c6a03e92ef7f"
+DEFAULT_LH_BRONZE_ID = "8edc9fa9-b71c-47eb-a511-c16cc4649d43"
+DEFAULT_LH_GOLD_ID = "6d156edb-a910-4b47-9386-36d5568c1839"
+DEFAULT_LH_SILVER_ID = "6eb207c4-03fc-466b-9b2f-e0a331454053"
+GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 FABRIC_METADATA: dict[str, Any] = {
     "kernelspec": {"display_name": "synapse_pyspark", "name": "synapse_pyspark"},
@@ -23,6 +35,45 @@ FABRIC_METADATA: dict[str, Any] = {
 }
 
 CELL_MARKER_RE = re.compile(r"^#\s*%%\s+(parameters|cell)\s+id=([A-Za-z0-9_-]+)\s*$")
+
+
+def _require_guid(value: str, label: str) -> str:
+    cleaned = str(value or "").strip()
+    if not GUID_RE.fullmatch(cleaned):
+        raise ValueError(f"Invalid GUID for {label}: {value!r}")
+    return cleaned.lower()
+
+
+def build_transform_fabric_metadata() -> dict[str, Any]:
+    # ADR-0009
+    ws_id = _require_guid(
+        os.environ.get("VSVN_FABRIC_WORKSPACE_ID", DEFAULT_FABRIC_WORKSPACE_ID),
+        "VSVN_FABRIC_WORKSPACE_ID",
+    )
+    ctrl_id = _require_guid(os.environ.get("VSVN_LH_CTRL_ID", DEFAULT_LH_CTRL_ID), "VSVN_LH_CTRL_ID")
+    bronze_id = _require_guid(os.environ.get("VSVN_LH_BRONZE_ID", DEFAULT_LH_BRONZE_ID), "VSVN_LH_BRONZE_ID")
+    gold_id = _require_guid(os.environ.get("VSVN_LH_GOLD_ID", DEFAULT_LH_GOLD_ID), "VSVN_LH_GOLD_ID")
+    silver_id = _require_guid(os.environ.get("VSVN_LH_SILVER_ID", DEFAULT_LH_SILVER_ID), "VSVN_LH_SILVER_ID")
+    meta = copy.deepcopy(FABRIC_METADATA)
+    meta["dependencies"] = {
+        "lakehouse": {
+            "default_lakehouse": ctrl_id,
+            "default_lakehouse_name": "lh_vv_ctrl",
+            "default_lakehouse_workspace_id": ws_id,
+            "known_lakehouses": [
+                {"id": ctrl_id},
+                {"id": bronze_id},
+                {"id": gold_id},
+                {"id": silver_id},
+            ],
+        }
+    }
+    return meta
+
+
+def compute_node_source_sha256(py_path: Path) -> str:
+    normalized = py_path.read_text(encoding="utf-8").replace("\r\n", "\n").encode("utf-8")
+    return hashlib.sha256(normalized).hexdigest()
 
 
 def _to_source_lines(text: str) -> list[str]:
@@ -52,10 +103,11 @@ def _code_cell(cell_id: str, text: str, *, parameters: bool = False) -> dict[str
     }
 
 
-def _notebook_doc(cells: list[dict[str, Any]]) -> dict[str, Any]:
+def _notebook_doc(cells: list[dict[str, Any]], *, attach_transform_lakehouses: bool = False) -> dict[str, Any]:
+    metadata = build_transform_fabric_metadata() if attach_transform_lakehouses else copy.deepcopy(FABRIC_METADATA)
     return {
         "cells": cells,
-        "metadata": FABRIC_METADATA,
+        "metadata": metadata,
         "nbformat": 4,
         "nbformat_minor": 5,
     }
@@ -290,13 +342,7 @@ def _extract_header_constants(src: str, filename: str) -> dict[str, str]:
     return found
 
 
-def compile_percent_python_notebook(py_path: Path) -> tuple[str, dict[str, Any]]:
-    raw = py_path.read_text(encoding="utf-8")
-    meta = _extract_header_constants(raw, str(py_path))
-    nb_name = meta.get("FABRIC_NOTEBOOK_NAME") or f"NB_{py_path.stem.upper()}"
-    nb_kind = meta.get("FABRIC_NOTEBOOK_KIND") or "node"
-    run_lib = meta.get("FABRIC_RUN_LIBRARY") or ""
-
+def _parse_percent_sections(raw: str, py_path: Path) -> list[tuple[str, str, list[str]]]:
     sections: list[tuple[str, str, list[str]]] = []
     cur_kind = ""
     cur_id = ""
@@ -313,9 +359,150 @@ def compile_percent_python_notebook(py_path: Path) -> tuple[str, dict[str, Any]]
             cur_buf.append(line)
     if cur_id:
         sections.append((cur_kind, cur_id, cur_buf))
-
     if not sections:
         raise ValueError(f"{py_path}: no `# %%` cell sections found")
+    return sections
+
+
+def _is_spark_conf_set_call(expr: ast.AST) -> bool:
+    if not isinstance(expr, ast.Call) or not isinstance(expr.func, ast.Attribute):
+        return False
+    if expr.func.attr != "set":
+        return False
+    conf_attr = expr.func.value
+    return (
+        isinstance(conf_attr, ast.Attribute)
+        and conf_attr.attr == "conf"
+        and isinstance(conf_attr.value, ast.Name)
+        and conf_attr.value.id == "spark"
+    )
+
+
+def _assigns_top_level_spec(tree: ast.Module) -> bool:
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                if isinstance(target, ast.Name) and target.id == "SPEC":
+                    return True
+    return False
+
+
+def _sanitize_factory_cell_body(body: str, filename: str, session_conf: dict[str, str]) -> str:
+    tree = ast.parse(body, filename=filename)
+    lines = body.splitlines(keepends=True)
+    remove_spans: list[tuple[int, int]] = []
+    for stmt in tree.body:
+        if isinstance(stmt, ast.ImportFrom) and stmt.module == "__future__":
+            remove_spans.append((stmt.lineno, stmt.end_lineno or stmt.lineno))
+            continue
+        if isinstance(stmt, ast.Expr) and _is_spark_conf_set_call(stmt.value):
+            call = stmt.value
+            if (
+                not isinstance(call, ast.Call)
+                or len(call.args) != 2
+                or call.keywords
+                or not all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in call.args)
+            ):
+                raise ValueError(f"{filename}:{stmt.lineno}: non-literal top-level spark.conf.set in node cell")
+            key_arg, val_arg = call.args
+            assert isinstance(key_arg, ast.Constant) and isinstance(val_arg, ast.Constant)
+            session_conf[str(key_arg.value)] = str(val_arg.value)
+            remove_spans.append((stmt.lineno, stmt.end_lineno or stmt.lineno))
+    for start_ln, end_ln in reversed(remove_spans):
+        lines[start_ln - 1 : end_ln] = ["pass\n"]
+    sanitized = "".join(lines)
+    sanitized_tree = ast.parse(sanitized, filename=filename)
+    for node in ast.walk(sanitized_tree):
+        if _is_spark_conf_set_call(node):
+            lineno = getattr(node, "lineno", 0)
+            raise ValueError(f"{filename}:{lineno}: nested spark.conf.set prohibited inside node factory")
+    return sanitized
+
+
+def discover_transform_node_sources(repo_root: Path) -> list[Path]:
+    nodes_root = repo_root / "lakehouse" / "nodes"
+    found: list[Path] = []
+    if not nodes_root.is_dir():
+        return found
+    for p in sorted(nodes_root.rglob("*.py")):
+        if p.name.startswith("_"):
+            continue
+        raw = p.read_text(encoding="utf-8")
+        meta = _extract_header_constants(raw, str(p))
+        nb_kind = meta.get("FABRIC_NOTEBOOK_KIND") or "node"
+        run_lib = meta.get("FABRIC_RUN_LIBRARY") or ""
+        if nb_kind == "node" and run_lib == TRANSFORM_LIBRARY_NAME:
+            found.append(p)
+    return found
+
+
+def _build_orchestrator_registry_cell(repo_root: Path) -> str:
+    # ADR-0009
+    chunks: list[str] = ["def _register_transform_node_specs():\n"]
+    node_paths = discover_transform_node_sources(repo_root)
+    for idx, node_path in enumerate(node_paths):
+        raw = node_path.read_text(encoding="utf-8")
+        meta = _extract_header_constants(raw, str(node_path))
+        node_nb_name = meta.get("FABRIC_NOTEBOOK_NAME") or f"NB_{node_path.stem.upper()}"
+        sha = compute_node_source_sha256(node_path)
+        sections = _parse_percent_sections(raw, node_path)
+        session_conf: dict[str, str] = {}
+        body_parts: list[str] = []
+        found_spec = False
+        for sec_kind, sec_id, buf in sections:
+            if sec_kind == "parameters":
+                continue
+            cell_src = "".join(buf).strip() + "\n"
+            cell_tree = ast.parse(cell_src, filename=f"{node_path}:{sec_id}")
+            sanitized = _sanitize_factory_cell_body(cell_src, f"{node_path}:{sec_id}", session_conf)
+            body_parts.append(sanitized)
+            if _assigns_top_level_spec(cell_tree):
+                found_spec = True
+                break
+        if not found_spec:
+            raise ValueError(f"{node_path}: no cell assigning top-level SPEC found")
+        fn_name = f"_factory_{idx}_{node_path.stem}"
+        combined = "\n".join(body_parts)
+        chunks.append(f"    def {fn_name}():\n")
+        chunks.append(textwrap.indent(combined, "        "))
+        if not chunks[-1].endswith("\n"):
+            chunks.append("\n")
+        chunks.append("        return SPEC\n\n")
+        chunks.append(
+            f"    register_node_spec({node_nb_name!r}, {fn_name}, session_conf={session_conf!r}, sha={sha!r})\n\n"
+        )
+    if not node_paths:
+        chunks.append("    return None\n")
+    chunks.append("_register_transform_node_specs()\ndel _register_transform_node_specs\n")
+    cell_code = "".join(chunks)
+    ast.parse(cell_code, filename="<orchestrator_registry_cell>")
+    return cell_code
+
+
+def _infer_repo_root_from_source(py_path: Path) -> Path | None:
+    resolved = py_path.resolve()
+    for parent in resolved.parents:
+        if (parent / "lakehouse").is_dir() and (parent / "tools").is_dir():
+            return parent
+    return None
+
+
+def compile_percent_python_notebook(
+    py_path: Path,
+    *,
+    repo_root: Path | None = None,
+) -> tuple[str, dict[str, Any]]:
+    raw = py_path.read_text(encoding="utf-8")
+    meta = _extract_header_constants(raw, str(py_path))
+    nb_name = meta.get("FABRIC_NOTEBOOK_NAME") or f"NB_{py_path.stem.upper()}"
+    nb_kind = meta.get("FABRIC_NOTEBOOK_KIND") or "node"
+    run_lib = meta.get("FABRIC_RUN_LIBRARY") or ""
+    sections = _parse_percent_sections(raw, py_path)
+
+    inferred_root = repo_root or _infer_repo_root_from_source(py_path)
+    reg_cell_src = ""
+    if nb_kind == "orchestrator" and run_lib == TRANSFORM_LIBRARY_NAME and inferred_root is not None:
+        reg_cell_src = _build_orchestrator_registry_cell(inferred_root)
 
     cells: list[dict[str, Any]] = [
         _md_cell(f"{py_path.stem}_md", f"# {nb_name}\n\nCompiled from `{py_path.name}` ({nb_kind}).")
@@ -327,11 +514,16 @@ def compile_percent_python_notebook(py_path: Path) -> tuple[str, dict[str, Any]]
         cells.append(_code_cell(sec_id, body, parameters=is_param))
         if is_param and run_lib and not run_inserted:
             cells.append(_code_cell(f"{py_path.stem}_run", f"%run {run_lib}\n"))
+            if reg_cell_src:
+                cells.append(_code_cell(f"{py_path.stem}_reg", reg_cell_src))
             run_inserted = True
     if run_lib and not run_inserted:
         cells.insert(1, _code_cell(f"{py_path.stem}_run", f"%run {run_lib}\n"))
+        if reg_cell_src:
+            cells.insert(2, _code_cell(f"{py_path.stem}_reg", reg_cell_src))
 
-    return nb_name, _notebook_doc(cells)
+    attach_lh = nb_name == TRANSFORM_LIBRARY_NAME or run_lib == TRANSFORM_LIBRARY_NAME
+    return nb_name, _notebook_doc(cells, attach_transform_lakehouses=attach_lh)
 
 
 def discover_percent_python_sources(repo_root: Path) -> list[Path]:
@@ -367,7 +559,7 @@ def build_all_fabric_notebooks(repo_root: Path, *, out_dir: Path | None = None) 
     written.append(mig_path)
 
     for py_path in discover_percent_python_sources(repo_root):
-        nb_name, doc = compile_percent_python_notebook(py_path)
+        nb_name, doc = compile_percent_python_notebook(py_path, repo_root=repo_root)
         nb_path = dest / f"{nb_name}.ipynb"
         nb_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         written.append(nb_path)

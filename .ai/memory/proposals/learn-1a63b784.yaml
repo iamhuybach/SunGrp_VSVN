@@ -1,0 +1,10 @@
+id: learn-1a63b784
+kind: project_memory
+title: '[P2][api_contract_or_pagination] Guard from 20261231-optimize-silver-gold-notebooks
+  (18x)'
+content: Silent stale `output_versions_json` fallback when `_current_table_version(trg_fq)`
+  returns `None` after a durable commit. -> Raised RuntimeError when _current_table_version
+  returns None after a durable write
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:55:23.910746+00:00'

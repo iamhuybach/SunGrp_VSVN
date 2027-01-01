@@ -1,0 +1,10 @@
+id: learn-6f7be29e
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261231-optimize-silver-gold-notebooks
+  (63x)'
+content: Stale table-location cache hazard in `_resolve_table_location_fast` (`_TABLE_LOC_CACHE`
+  never cleared by `HistoryCache.invalidate(fq)` or DD -> Cleared _TABLE_LOC_CACHE
+  per run, invalidated on DDL/writes, and bypassed with table_id verification
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:55:15.689983+00:00'

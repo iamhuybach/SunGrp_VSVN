@@ -1,0 +1,10 @@
+id: learn-e304469c
+kind: project_memory
+title: '[P2][schema_or_ddl_drift] Guard from 20261231-optimize-silver-gold-notebooks
+  (64x)'
+content: Orchestrator notebooks omit `notebookutils.notebook.exit` (verify against
+  original orchestrator contract). -> Preserved existing orchestrator print(RUN_SUMMARY)
+  contract without notebook.exit per zero-contract-
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:55:47.746330+00:00'

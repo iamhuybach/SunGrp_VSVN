@@ -1,0 +1,10 @@
+id: learn-c98bb0f5
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (152x)'
+content: Forced `F.broadcast()` on data-proportional DataFrames carrying raw JSON/text
+  payloads (`pt_lookup`, `distinct_web`, `distinct_hours`, `bio` -> Removed forced
+  F.broadcast on raw JSON and entity-scale DataFrames and replaced crossJoin place_type
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:55:40.179512+00:00'

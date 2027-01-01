@@ -88,43 +88,60 @@ def build(ctx):
     _require_types(posts, POST_TYPES, "slv_pn_product_posts")
     _require_types(variants, VARIANT_TYPES, "slv_pn_product_variants")
     live = posts.where(F.col("deleted") == F.lit(False))
-    groups = live.groupBy("external_id").agg(F.count(F.lit(1)).alias("_n"))
-    unique = (live.join(groups.where(F.col("_n") == 1), "external_id")
-              .select(F.col("external_id").alias("_ext"), F.col("id").alias("product_post_id"),
-                      "original_price", "marketing_price", "markup_percent"))
+    groups = live.groupBy("external_id").agg(F.count(F.lit(1)).alias("_n")).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(groups)
+    unique = F.broadcast(
+        live.join(F.broadcast(groups.where(F.col("_n") == 1)), "external_id")
+        .select(
+            F.col("external_id").alias("_ext"), F.col("id").alias("product_post_id"),
+            "original_price", "marketing_price", "markup_percent",
+        )
+    )
+    many = F.broadcast(groups.where(F.col("_n") > 1).select(F.col("external_id").alias("_ext"), F.lit(1).alias("_is_many")))
     ok = (F.col("status") == F.lit("active")) & (F.col("deleted") == F.lit(False))
-    book = variants.groupBy(F.col("product_id").alias("_pid")).agg(F.max(F.when(ok, 1).otherwise(0)).alias("_ok"))
+    book = F.broadcast(
+        variants.groupBy(F.col("product_id").alias("_pid")).agg(F.max(F.when(ok, 1).otherwise(0)).alias("_ok"))
+    )
     base = products.select(
         F.col("id").alias("product_id"),
         F.get_json_object(F.col("metadata"), "$.holiday_product_post_id").alias("_ext"),
-        F.col("deleted").alias(FLAG))
-    rows = (base.join(unique, "_ext", "left").join(book, F.col("product_id") == F.col("_pid"), "left")
-            .select(
-                "product_id", "product_post_id",
-                DECODE[4](F.col("original_price")).alias("original_price"),
-                DECODE[4](F.col("marketing_price")).alias("marketing_price"),
-                DECODE[2](F.col("markup_percent")).alias("markup_percent"),
-                F.coalesce(F.col("_ok") == 1, F.lit(False)).alias("is_bookable"), FLAG,
-                "_ext", F.col("original_price").alias("_rp"), F.col("marketing_price").alias("_rm"),
-                F.col("markup_percent").alias("_rk")))
+        F.col("deleted").alias(FLAG),
+    )
+
+    def _decode_col(cname, scale):
+        c = F.col(cname)
+        return F.when(c.isNull(), F.lit(None).cast("double")).otherwise(DECODE[scale](c))
+
+    rows = (
+        base.join(unique, "_ext", "left")
+        .join(many, "_ext", "left")
+        .join(book, F.col("product_id") == F.col("_pid"), "left")
+        .select(
+            "product_id", "product_post_id",
+            _decode_col("original_price", 4).alias("original_price"),
+            _decode_col("marketing_price", 4).alias("marketing_price"),
+            _decode_col("markup_percent", 2).alias("markup_percent"),
+            F.coalesce(F.col("_ok") == 1, F.lit(False)).alias("is_bookable"), FLAG,
+            "_ext", "_is_many",
+            F.col("original_price").alias("_rp"), F.col("marketing_price").alias("_rm"),
+            F.col("markup_percent").alias("_rk"),
+        )
+    )
     rows = rows.persist(StorageLevel.MEMORY_AND_DISK)
-    try:
-        stat = rows.agg(
-            F.sum(F.when(F.col("_ext").isNotNull() & F.col("product_post_id").isNull(), 1).otherwise(0)).alias("none"),
-            F.sum(
-                F.when(F.col("_rp").isNotNull() & F.col("original_price").isNull(), 1).otherwise(0)
-                + F.when(F.col("_rm").isNotNull() & F.col("marketing_price").isNull(), 1).otherwise(0)
-                + F.when(F.col("_rk").isNotNull() & F.col("markup_percent").isNull(), 1).otherwise(0)
-            ).alias("bad"),
-        ).first()
-        ctx.warn("post_match_none", stat["none"])
-        ctx.warn("price_decode_null", stat["bad"])
-        referenced = rows.where(F.col("_ext").isNotNull()).select("_ext").distinct()
-        many = groups.where(F.col("_n") > 1).select(F.col("external_id").alias("_ext"))
-        ctx.warn("post_match_many", referenced.join(many, "_ext", "left_semi").count())
-        return rows.select(*OUT_COLS, FLAG)
-    finally:
-        rows.unpersist()
+    ctx.cached.append(rows)
+    stat = rows.agg(
+        F.sum(F.when(F.col("_ext").isNotNull() & F.col("product_post_id").isNull(), 1).otherwise(0)).alias("none"),
+        F.sum(
+            F.when(F.col("_rp").isNotNull() & F.col("original_price").isNull(), 1).otherwise(0)
+            + F.when(F.col("_rm").isNotNull() & F.col("marketing_price").isNull(), 1).otherwise(0)
+            + F.when(F.col("_rk").isNotNull() & F.col("markup_percent").isNull(), 1).otherwise(0)
+        ).alias("bad"),
+        F.countDistinct(F.when(F.col("_ext").isNotNull() & F.col("_is_many").isNotNull(), F.col("_ext"))).alias("many"),
+    ).first()
+    ctx.warn("post_match_none", stat["none"])
+    ctx.warn("price_decode_null", stat["bad"])
+    ctx.warn("post_match_many", stat["many"])
+    return rows.select(*OUT_COLS, FLAG)
 
 SPEC = NodeSpec(
     trg_tbl="slv_pn_product_sale",

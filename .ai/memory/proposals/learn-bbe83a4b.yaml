@@ -1,0 +1,10 @@
+id: learn-bbe83a4b
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (158x)'
+content: '`_TABLE_LOC_CACHE` stale location on table drop/recreate and missing leaf-table
+  anchors in `plan_run` once leaf targets exceed 64 commits. -> Cleared _TABLE_LOC_CACHE
+  per run and added table_id verification on surgical pre-write and post-comm'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:57:50.605472+00:00'

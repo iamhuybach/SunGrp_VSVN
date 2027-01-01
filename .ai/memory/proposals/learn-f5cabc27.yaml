@@ -1,0 +1,10 @@
+id: learn-f5cabc27
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (148x)'
+content: compute_pinned_diff() keeps the full-outer-join DataFrame `joined` persisted
+  in MEMORY_AND_DISK (`kept_joined = True`, `out["_joined_df"] =  -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T13:48:23.619552+00:00'

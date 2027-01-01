@@ -41,7 +41,7 @@ def arbitrate_gallery_cover(df, ctx):
             .distinct()
             .withColumn("_ov_has_out_cover", F.lit(True))
         )
-        df = df.join(out_covers, "poi_id", "left")
+        df = df.join(F.broadcast(out_covers), "poi_id", "left")
         has_outside_cover = F.coalesce(F.col("_ov_has_out_cover"), F.lit(False))
     else:
         has_outside_cover = F.lit(False)
@@ -112,7 +112,8 @@ def build(ctx):
         deleted_at_col=OVERRIDE_DELETED_AT_COL,
         keep_owner_col=OVERRIDE_KEEP_OWNER_COL,
         return_field_meta=("is_cover",),
-    )
+    ).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(overlaid)
     return arbitrate_gallery_cover(overlaid, ctx)
 
 SPEC = NodeSpec(

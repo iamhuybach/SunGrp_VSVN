@@ -1,0 +1,10 @@
+id: learn-3cb7adef
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (156x)'
+content: 'Fast _delta_log path cannot serve un-anchored targets: plan_run (2853-2862)
+  and standalone run_node (2649-2654) build anchors only for edge  -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:56:27.254563+00:00'

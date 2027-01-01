@@ -1,0 +1,10 @@
+id: learn-0ec7076c
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261231-optimize-silver-gold-notebooks
+  (152x)'
+content: In-process timeout fencing has two residual windows. (1) A worker that passed
+  check_cancel and is inside spark.sql(MERGE) can still commit a -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T13:49:00.142077+00:00'

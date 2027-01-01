@@ -1,0 +1,10 @@
+id: learn-f8183bc0
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (154x)'
+content: '`_execute_in_process_dag` never checks `dag_deadline` before starting subsequent
+  `standard_fqs` chunks, `exclusive_fqs`, or DAG levels. -> Gated standard_fqs chunks,
+  exclusive_fqs, and DAG levels with dag_deadline and _wait_zombies'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:57:15.057082+00:00'

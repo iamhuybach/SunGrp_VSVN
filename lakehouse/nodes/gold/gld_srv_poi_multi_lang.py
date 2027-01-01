@@ -20,14 +20,18 @@ SECTOR_LABEL_ORDER = ("_sec_lang", "_sec_en", "_sec_other")
 CATEGORY_LABEL_ORDER = ("_cat_lang", "_catsec_lang", "_cat_legacy", "_cat_en", "_catsec_en", "_cat_other")
 LABEL_DICT_COLS = ("business_sector_code", "business_sector", "enum_code", "enum_label", "lang", "is_category")
 
-def label_relations(d):
+def label_relations(d, ctx=None):
     """d: dòng live của từ điển. Trả (sec, cat); mỗi khoá đúng một dòng (gộp trước join, D-97)."""
     sec = (d.groupBy(F.col("business_sector_code").alias("_k_code"), F.col("lang").alias("_k_lang"))
-            .agg(F.min("business_sector").alias("_label")))
+            .agg(F.min("business_sector").alias("_label"))
+            .persist(StorageLevel.MEMORY_AND_DISK))
     cat = (d.where(F.col("is_category"))
             .groupBy(F.col("business_sector_code").alias("_k_sector"), F.col("enum_code").alias("_k_code"),
                      F.col("lang").alias("_k_lang"))
-            .agg(F.min("enum_label").alias("_label")))
+            .agg(F.min("enum_label").alias("_label"))
+            .persist(StorageLevel.MEMORY_AND_DISK))
+    if ctx is not None:
+        ctx.cached.extend([sec, cat])
     return sec, cat
 
 def _rel_join(left, rel, out, keys):
@@ -92,16 +96,21 @@ def _i18n_only(ctx, ml, i18n, schema):
     """P2: dòng i18n có khoá hợp lệ và không có dòng multi_lang cùng (poi_id, lang). Ép kiểu theo P1."""
     key_ok = _filled("business_service_id") & _filled("locale")
     ctx.warn(I18N_KEY_BLANK_WARN, i18n.where(~key_ok).count())
-    keyed = i18n.where(key_ok).select(uuid_md5(F.col("business_service_id"), F.lit(PARTNER)).alias("_pid"),
-                                      F.col("name").alias("_name"), F.col("locale").alias("_loc"), "bio", "usps", *I18N_TEXT_COLS)
-    ml_keys = ml.select(F.col("poi_id").alias("_pid"), F.col("lang").alias("_loc"))
+    keyed = (i18n.where(key_ok).select(uuid_md5(F.col("business_service_id"), F.lit(PARTNER)).alias("_pid"),
+                                       F.col("name").alias("_name"), F.col("locale").alias("_loc"), "bio", "usps", *I18N_TEXT_COLS)
+             .persist(StorageLevel.MEMORY_AND_DISK))
+    ctx.cached.append(keyed)
+    pid_filter = F.broadcast(keyed.select("_pid").distinct())
+    ml_keys = ml.select(F.col("poi_id").alias("_pid"), F.col("lang").alias("_loc")).join(pid_filter, "_pid", "inner")
     only = keyed.join(ml_keys, ["_pid", "_loc"], "left_anti")
     types = {f.name: f.dataType for f in schema.fields}
     p2 = (only.select(F.col("_pid").alias("poi_id"), F.col("_loc").alias("lang"), _text("_name").alias("poi_name"),
                       F.lit(PARTNER).alias("source_name"), *[F.lit(None).alias(c) for c in MEASURE_COLS],
                       F.lit(None).alias("review_summary"),
                       F.col("bio").alias("description"), F.col("usps").alias("experience"), *I18N_TEXT_COLS)
-          .select(*[F.col(c).cast(types[c]).alias(c) for c in BASE_COLS]))
+          .select(*[F.col(c).cast(types[c]).alias(c) for c in BASE_COLS])
+          .persist(StorageLevel.MEMORY_AND_DISK))
+    ctx.cached.append(p2)
     ctx.warn(I18N_ONLY_WARN, p2.count())
     return p2
 
@@ -139,14 +148,36 @@ def build(ctx):
     _require(i18n, ("business_service_id", "locale", "bio", "usps"), "slv_pn_business_service_i18ns")
     _require(i18n, ("name",), "slv_pn_business_service_i18ns")
     _require(i18n, I18N_TEXT_COLS, "slv_pn_business_service_i18ns")
-    bio = i18n.select(uuid_md5(F.col("business_service_id"), F.lit(PARTNER)).alias("_pid"),
-                      F.col("name").alias("_name"), F.col("locale").alias("_loc"), "bio", "usps", *I18N_TEXT_COLS)
+    i18n = i18n.persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(i18n)
+    ent_narrow = (
+        ent.select("poi_id", "source_name", "business_sector", "business_category_code")
+        .persist(StorageLevel.MEMORY_AND_DISK)
+    )
+    ctx.cached.append(ent_narrow)
+    bio = i18n.select(
+        uuid_md5(F.col("business_service_id"), F.lit(PARTNER)).alias("_pid"),
+        F.col("name").alias("_name"),
+        F.col("locale").alias("_loc"),
+        "bio",
+        "usps",
+        *I18N_TEXT_COLS,
+    )
     partner = F.coalesce(F.lower(F.trim(F.col("source_name"))) == PARTNER, F.lit(False))
-    rows = (ml.select(*ML_COLS).join(ent.select("poi_id", "source_name"), "poi_id", "left")
-            .join(bio, partner & (F.col("poi_id") == F.col("_pid")) & (F.col("lang") == F.col("_loc")), "left"))
-    ctx.warn("multi_lang_source_name_null", rows.where(F.col("source_name").isNull()).count())
     google = F.coalesce(F.lower(F.trim(F.col("source_name"))) == GOOGLE, F.lit(False))
-    ctx.warn(SOURCE_OTHER_WARN, rows.where(F.col("source_name").isNotNull() & ~partner & ~google).count())
+    rows = (
+        ml.select(*ML_COLS)
+        .join(ent_narrow.select("poi_id", "source_name"), "poi_id", "left")
+        .join(bio, partner & (F.col("poi_id") == F.col("_pid")) & (F.col("lang") == F.col("_loc")), "left")
+        .persist(StorageLevel.MEMORY_AND_DISK)
+    )
+    ctx.cached.append(rows)
+    src_warns = rows.agg(
+        F.sum(F.when(F.col("source_name").isNull(), 1).otherwise(0)).alias("src_null"),
+        F.sum(F.when(F.col("source_name").isNotNull() & ~partner & ~google, 1).otherwise(0)).alias("src_other"),
+    ).first()
+    ctx.warn("multi_lang_source_name_null", src_warns["src_null"])
+    ctx.warn(SOURCE_OTHER_WARN, src_warns["src_other"])
     description = F.when(partner, F.coalesce(F.col("bio"), F.col("description"))).otherwise(F.col("description"))
     experience = F.when(partner, F.coalesce(F.col("usps"), F.col("experience"))).otherwise(F.col("experience"))
     poi_name = F.when(partner, F.coalesce(_text("_name"), F.col("poi_name"))).when(google, F.col("poi_name"))
@@ -154,9 +185,11 @@ def build(ctx):
     p1 = (rows.withColumn("description", description).withColumn("experience", experience)
           .withColumn("poi_name", poi_name).withColumn("review_summary", review_summary).select(*BASE_COLS))
     rows = p1.unionByName(_i18n_only(ctx, ml, i18n, p1.schema))
-    sec, cat = label_relations(d.select(*LABEL_DICT_COLS))
-    codes = ent.select("poi_id", F.col("business_sector").alias("_sc"), F.col("business_category_code").alias("_cc"))
-    out = with_labels(rows.join(codes, "poi_id", "left"), sec, cat, "_sc", "_cc").persist()
+    sec, cat = label_relations(d.select(*LABEL_DICT_COLS), ctx)
+    codes = ent_narrow.select(
+        "poi_id", F.col("business_sector").alias("_sc"), F.col("business_category_code").alias("_cc"),
+    )
+    out = with_labels(rows.join(codes, "poi_id", "left"), sec, cat, "_sc", "_cc").persist(StorageLevel.MEMORY_AND_DISK)
     ctx.cached.append(out)
     _label_warns(ctx, out, sec, cat)
     return apply_field_overrides(

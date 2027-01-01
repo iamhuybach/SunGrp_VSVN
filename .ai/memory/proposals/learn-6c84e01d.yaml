@@ -1,0 +1,10 @@
+id: learn-6c84e01d
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (157x)'
+content: Redundant full-outer-join scan in `compute_pinned_diff` (`joined` unpersisted
+  so `keys_df` recomputes join) and temp-view leak in `merge_tar -> Reused persisted
+  joined DataFrame for keys_df and ensured unpersist in finally on error
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:57:44.376594+00:00'

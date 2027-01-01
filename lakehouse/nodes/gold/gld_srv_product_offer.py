@@ -127,6 +127,26 @@ def _require_unique(df, keys, name):
     if n:
         raise QualityGateError(f"gld_srv_product_offer: {name} trùng khoá {keys}: {n}")
 
+def _require_unique_batch(checks):
+    """Kiểm tra trùng khoá nhiều bảng trong một Spark action theo đúng thứ tự khai báo.
+
+    Input : checks — danh sách (df, keys, name)
+    Output: None
+    Ví dụ : _require_unique_batch([(products, ("id",), "slv_pn_products")])
+    """
+    parts = [
+        df.groupBy(*keys).count().where("count > 1").agg(F.count(F.lit(1)).alias("n")).withColumn("_idx", F.lit(idx))
+        for idx, (df, keys, _name) in enumerate(checks)
+    ]
+    union_df = parts[0]
+    for part in parts[1:]:
+        union_df = union_df.unionByName(part)
+    counts = {int(r["_idx"]): int(r["n"] or 0) for r in union_df.collect()}
+    for idx, (_df, keys, name) in enumerate(checks):
+        n = counts.get(idx, 0)
+        if n:
+            raise QualityGateError(f"gld_srv_product_offer: {name} trùng khoá {keys}: {n}")
+
 def _price_level():
     """Bậc giá holiday. NULL -> 0. Ngoài ba mốc -> 4. Không giải mã."""
     p = F.coalesce(F.col("marketing_price"), F.col("original_price"))
@@ -161,23 +181,26 @@ def _spec():
 def _holiday(ctx):
     """Nhánh holiday: một dòng sale còn sống, bỏ product nhiều business_service_id."""
     sale = _read(ctx, "sale")
-    products = _read(ctx, "products")
+    products = _read(ctx, "products").persist(StorageLevel.MEMORY_AND_DISK)
     product_tr = _read(ctx, "product_tr")
     variants = _read(ctx, "variants")
     variant_tr = _read(ctx, "variant_tr")
     attributes = _read(ctx, "attributes")
     attribute_values = _read(ctx, "attribute_values")
     attribute_value_tr = _read(ctx, "attribute_value_tr")
-    posts = _read(ctx, "posts")
+    posts = _read(ctx, "posts").persist(StorageLevel.MEMORY_AND_DISK)
     relation = _read(ctx, "relation")
-    _require_unique(products, ("id",), "slv_pn_products")
-    _require_unique(posts, ("id",), "slv_pn_product_posts")
-    tr = product_tr.where(F.col("locale").isin("en", "vi"))
-    _require_unique(tr, ("product_id", "locale"), "slv_pn_product_translations")
-    vtr = variant_tr.where(F.col("locale") == F.lit("vi"))
-    _require_unique(vtr, ("variant_id",), "slv_pn_product_variant_translations")
-    live = variants.where(F.col("deleted") == F.lit(False))
-    _require_unique(live, ("id",), "slv_pn_product_variants")
+    tr = product_tr.where(F.col("locale").isin("en", "vi")).persist(StorageLevel.MEMORY_AND_DISK)
+    vtr = variant_tr.where(F.col("locale") == F.lit("vi")).persist(StorageLevel.MEMORY_AND_DISK)
+    live = variants.where(F.col("deleted") == F.lit(False)).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.extend([products, posts, tr, vtr, live])
+    _require_unique_batch([
+        (products, ("id",), "slv_pn_products"),
+        (posts, ("id",), "slv_pn_product_posts"),
+        (tr, ("product_id", "locale"), "slv_pn_product_translations"),
+        (vtr, ("variant_id",), "slv_pn_product_variant_translations"),
+        (live, ("id",), "slv_pn_product_variants"),
+    ])
 
     rel_agg = (
         relation.where(F.col("deleted") == F.lit(False))
@@ -193,22 +216,30 @@ def _holiday(ctx):
         F.col("business_service_id").alias("_post_bsid"),
         "raw_sync_data",
     )
-    base = sale.join(rel_agg, "product_id", "left").join(
-        posts_s, sale["product_post_id"] == posts_s["_post_id"], "left",
+    prods_s = products.select(F.col("id").alias("_prod_id"), "product_line")
+    base_all = (
+        sale.join(F.broadcast(rel_agg), "product_id", "left")
+        .join(posts_s, sale["product_post_id"] == posts_s["_post_id"], "left")
+        .join(F.broadcast(prods_s), F.col("product_id") == F.col("_prod_id"), "left")
+        .persist(StorageLevel.MEMORY_AND_DISK)
     )
-    dropped_multi_bsid = base.where(F.col("_rel_n") > 1).count()
-    base = base.where(F.coalesce(F.col("_rel_n"), F.lit(0)) <= 1)
-    relation_null_bsid_only = base.where(
-        F.col("_rel_rows").isNotNull() & (F.col("_rel_n") == 0)
-    ).count()
-    product_missing = base.join(products.select("id"), base["product_id"] == products["id"], "left_anti").count()
-    base = base.withColumn(
+    ctx.cached.append(base_all)
+    keep_mask = F.coalesce(F.col("_rel_n"), F.lit(0)) <= 1
+    b_stats = base_all.agg(
+        F.sum(F.when(F.col("_rel_n") > 1, 1).otherwise(0)).alias("dropped_multi_bsid"),
+        F.sum(F.when(keep_mask & F.col("_rel_rows").isNotNull() & (F.col("_rel_n") == 0), 1).otherwise(0)).alias("relation_null_bsid_only"),
+        F.sum(F.when(keep_mask & F.col("_prod_id").isNull(), 1).otherwise(0)).alias("product_missing"),
+    ).first()
+    dropped_multi_bsid = int(b_stats["dropped_multi_bsid"] or 0)
+    relation_null_bsid_only = int(b_stats["relation_null_bsid_only"] or 0)
+    product_missing = int(b_stats["product_missing"] or 0)
+    base = base_all.where(keep_mask).drop("_prod_id").withColumn(
         "business_service_id",
         F.when(F.col("_rel_rows").isNull(), F.col("_post_bsid")).when(F.col("_rel_n") == 1, F.col("_rel_bsid")),
     )
 
     named = live.join(
-        vtr.select(F.col("variant_id").alias("id"), F.col("name").alias("_vname")),
+        F.broadcast(vtr.select(F.col("variant_id").alias("id"), F.col("name").alias("_vname"))),
         "id", "left",
     )
     named = named.withColumn(
@@ -219,7 +250,8 @@ def _holiday(ctx):
     )
     named = named.withColumn(
         "_unparsed", F.col("attributes").isNotNull() & F.col("_attrs").isNull(),
-    )
+    ).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(named)
     variant_attributes_unparsed = named.where(F.col("_unparsed")).count()
     grouped = named.groupBy("product_id").agg(
         F.collect_list(F.struct(
@@ -242,20 +274,23 @@ def _holiday(ctx):
     axis_map = F.create_map(*[item for pair in AXES.items() for item in (F.lit(pair[0]), F.lit(pair[1]))])
     labels = (
         exploded
-        .join(attributes.select(F.col("id").alias("_aid"), F.col("code").alias("attr_code")), "attr_code", "left")
+        .join(F.broadcast(attributes.select(F.col("id").alias("_aid"), F.col("code").alias("attr_code"))), "attr_code", "left")
         .join(
-            attribute_values.select(
+            F.broadcast(attribute_values.select(
                 F.col("id").alias("_vid"), F.col("attribute_id").alias("_aid"), F.col("code").alias("value_code"),
-            ),
+            )),
             ["_aid", "value_code"], "left",
         )
         .join(
-            attribute_value_tr.where(F.col("locale") == F.lit("vi")).select(
+            F.broadcast(attribute_value_tr.where(F.col("locale") == F.lit("vi")).select(
                 F.col("attribute_id").alias("_vid"), F.col("name").alias("_label"),
-            ),
+            )),
             "_vid", "left",
         )
-        .withColumn("_axis", F.element_at(axis_map, F.col("attr_code")))
+        .withColumn(
+            "_axis",
+            F.when(F.col("attr_code").isin(*tuple(AXES.keys())), F.element_at(axis_map, F.col("attr_code"))),
+        )
     )
     axis_agg = [F.array_sort(F.collect_set(F.when(F.col("_axis") == F.lit(col), F.col("_label")))).alias(col) for col in AXIS_COLS]
     axes = labels.groupBy("product_id").agg(*axis_agg)
@@ -269,9 +304,8 @@ def _holiday(ctx):
         base
         .join(grouped, "product_id", "left")
         .join(axes, "product_id", "left")
-        .join(en, "product_id", "left")
-        .join(vi, "product_id", "left")
-        .join(products.select(F.col("id").alias("product_id"), "product_line"), "product_id", "left")
+        .join(F.broadcast(en), "product_id", "left")
+        .join(F.broadcast(vi), "product_id", "left")
     )
     frame = frame.withColumn("r", F.from_json(F.col("raw_sync_data"), RAW_T))
     en_tr = F.filter(F.col("r.translations"), lambda row: row["languageCode"].startswith("en"))
@@ -327,15 +361,19 @@ def _hotel(ctx):
     """Nhánh hotel: một dòng room offer còn sống. Rate plan nằm trong variants_json."""
     room_offer = _read(ctx, "room_offer")
     rate_offer = _read(ctx, "rate_offer")
-    room_types = _read(ctx, "room_types")
-    rate_plans = _read(ctx, "rate_plans")
-    _require_unique(room_types, ("id",), "slv_pn_hotel_room_types")
-    _require_unique(rate_plans, ("id",), "slv_pn_hotel_rate_plans")
+    room_types = _read(ctx, "room_types").persist(StorageLevel.MEMORY_AND_DISK)
+    rate_plans = _read(ctx, "rate_plans").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.extend([room_types, rate_plans])
+    _require_unique_batch([
+        (room_types, ("id",), "slv_pn_hotel_room_types"),
+        (rate_plans, ("id",), "slv_pn_hotel_rate_plans"),
+    ])
     types = room_types.select(
         F.col("id").alias("room_type_id"),
         F.col("name").alias("_rname"),
         "description", "tags", "amenities", "max_extra_bed", "room_size", "total_rooms",
         "business_service_id",
+        F.lit(1).alias("_type_hit"),
     )
     plans_in = rate_plans.select(
         F.col("id").alias("rate_plan_id"),
@@ -344,7 +382,8 @@ def _hotel(ctx):
         "kind", "include_tax", "include_service_charge",
         F.lit(1).alias("_plan_hit"),
     )
-    joined = rate_offer.join(plans_in, "rate_plan_id", "left")
+    joined = rate_offer.join(F.broadcast(plans_in), "rate_plan_id", "left").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(joined)
     rate_plan_missing = joined.where(F.col("_plan_hit").isNull()).count()
     kept = joined.where(F.col("business_service_id").isNotNull())
     plans = kept.groupBy("business_service_id").agg(
@@ -359,8 +398,13 @@ def _hotel(ctx):
         F.count(F.lit(1)).alias("_n"),
         F.sum(F.when(F.col("status") == F.lit("Active"), 1).otherwise(0)).cast("bigint").alias("_a"),
     )
-    rooms = room_offer.join(types, "room_type_id", "left").join(plans, "business_service_id", "left")
-    room_type_missing = room_offer.join(types.select("room_type_id"), "room_type_id", "left_anti").count()
+    rooms = (
+        room_offer.join(types, "room_type_id", "left")
+        .join(plans, "business_service_id", "left")
+        .persist(StorageLevel.MEMORY_AND_DISK)
+    )
+    ctx.cached.append(rooms)
+    room_type_missing = rooms.where(F.col("_type_hit").isNull()).count()
     rows = rooms.select(
         F.col("room_type_id").alias("product_id"),
         F.coalesce(F.col("_rname"), F.col("room_type_id")).alias("name"),
@@ -405,14 +449,16 @@ def build(ctx):
     """Union hai nhánh, gắn destination, chặn nhánh rỗng trước MERGE."""
     hol, hol_stats = _holiday(ctx)
     hot, hot_stats = _hotel(ctx)
-    rows = hol.select(*OUT_TYPES).unionByName(hot.select(*OUT_TYPES))
+    rows = hol.select(*OUT_TYPES).unionByName(hot.select(*OUT_TYPES)).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(rows)
     _require_unique(rows, ("product_id",), "union product_id")
     des = ctx.input("destination", live_only=False)
     _require_types(des, TYPES["destination"], "slv_enr_poi_destination")
-    keys = rows.where(F.col("poi_id").isNotNull()).select("poi_id").distinct()
-    matched = des.select("poi_id", "destination_id").join(keys, "poi_id", "left_semi")
+    keys = F.broadcast(rows.where(F.col("poi_id").isNotNull()).select("poi_id").distinct())
+    matched = des.select("poi_id", "destination_id").join(keys, "poi_id", "left_semi").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(matched)
     _require_unique(matched, ("poi_id",), "slv_enr_poi_destination")
-    out = rows.drop("destination_id").join(matched, "poi_id", "left").select(*OUT_TYPES)
+    out = rows.drop("destination_id").join(F.broadcast(matched), "poi_id", "left").select(*OUT_TYPES)
     _require_types(out, OUT_TYPES, "gld_srv_product_offer")
     out = out.persist(StorageLevel.MEMORY_AND_DISK)
     ctx.cached.append(out)

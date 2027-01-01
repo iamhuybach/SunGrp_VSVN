@@ -1,0 +1,10 @@
+id: learn-a01d2835
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (157x)'
+content: build_transform_fabric_metadata (47-71) silently defaults workspace and lakehouse
+  GUIDs to DEV. A UAT/PROD build without VSVN_* env vars pin -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:56:31.064166+00:00'

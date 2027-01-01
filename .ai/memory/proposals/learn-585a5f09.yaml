@@ -1,0 +1,10 @@
+id: learn-585a5f09
+kind: project_memory
+title: '[P1][lock_concurrency_or_retry] Guard from 20261231-optimize-silver-gold-notebooks
+  (46x)'
+content: '`_execute_in_process_dag` timeout/isolation hazards: live timed-out thread
+  vs `_restore_exclusive_session_conf` / `release_flow_lock`, and m -> Enforced dag_deadline/zombie
+  guards across chunks and waves, deferred exclusive conf restore while z'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T13:47:03.298094+00:00'

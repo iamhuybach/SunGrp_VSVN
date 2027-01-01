@@ -37,10 +37,12 @@ def _types(df, name):
 
 def gate_parent(df, poi, ctx):
     """Giữ dòng có poi_id trong slv_3p_poi (left_semi). Đếm poi_id mồ côi bị bỏ vào qg_json."""
-    keys = poi.select("poi_id").where(F.col("poi_id").isNotNull()).distinct()
-    dropped = df.join(keys, "poi_id", "left_anti").agg(F.countDistinct("poi_id").alias("n")).first()["n"]
+    keys = poi.select("poi_id").where(F.col("poi_id").isNotNull()).distinct().withColumn("_in_poi", F.lit(1))
+    tagged = df.join(keys, "poi_id", "left").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(tagged)
+    dropped = tagged.where(F.col("_in_poi").isNull()).agg(F.countDistinct("poi_id").alias("n")).first()["n"]
     ctx.warn("orphan_poi_dropped", dropped)
-    return df.join(keys, "poi_id", "left_semi")
+    return tagged.where(F.col("_in_poi").isNotNull()).drop("_in_poi")
 
 def build(ctx):
     rv = ctx.input("review")
@@ -52,7 +54,8 @@ def build(ctx):
     _types(rv, "slv_3p_poi_review")
     _types(rt, "slv_3p_poi_rating")
     rv = gate_parent(rv, poi, ctx)
-    rt = rt.select(*RATING_COLS)
+    rt = rt.select(*RATING_COLS).persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(rt)
     dup = rt.where(F.col("poi_id").isNotNull()).groupBy("poi_id").count().where("count > 1").count()
     if dup:
         raise QualityGateError(f"gld_srv_poi_review: slv_3p_poi_rating {dup} poi_id có hơn một dòng")
@@ -60,7 +63,8 @@ def build(ctx):
                        F.col("time").alias("review_date"), "author_name",
                        F.lit(SOURCE_NAME).alias("source_name"),
                        F.lit(None).cast("string").alias("title"))
-    rows = review.join(rt.withColumn("_rated", F.lit(True)), "poi_id", "left")
+    rows = review.join(rt.withColumn("_rated", F.lit(True)), "poi_id", "left").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(rows)
     ctx.metrics.update(rating_matched=rows.where("_rated IS NOT NULL").count())
     return apply_field_overrides(
         rows.select(*OUT_COLS),

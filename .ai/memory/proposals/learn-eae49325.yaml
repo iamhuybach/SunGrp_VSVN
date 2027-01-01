@@ -1,0 +1,10 @@
+id: learn-eae49325
+kind: project_memory
+title: '[P2][encoding_or_platform_env] Guard from 20261231-optimize-silver-gold-notebooks
+  (12x)'
+content: HistoryCache.changes fetches table_history(fq, need) outside self._lock and
+  unconditionally replaces self._rows[fq] = fetched and self._from -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:58:48.928055+00:00'
