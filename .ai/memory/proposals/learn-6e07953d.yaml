@@ -1,0 +1,10 @@
+id: learn-6e07953d
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (106x)'
+content: Step 6 parity guidance instructs operators to match `partner_id_filled_n`
+  from `NB_SETUP_LEGACY_GOLD_POI` alongside pipeline baseline P2/P3. -> Enforce via
+  Level 3 check/test
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:05:37.317520+00:00'

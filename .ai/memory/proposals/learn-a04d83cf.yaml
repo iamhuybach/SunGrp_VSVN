@@ -1,0 +1,10 @@
+id: learn-a04d83cf
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (109x)'
+content: 'Residual, accepted in D-10: source_name is still an accepted override field
+  (extract_poi_changes.py:76), so a future event that moves a part -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:06:20.929388+00:00'

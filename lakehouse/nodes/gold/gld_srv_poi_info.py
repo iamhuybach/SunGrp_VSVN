@@ -107,7 +107,7 @@ def operating_hours(source_name, text):
 # %% cell id=srvinfobuild
 ENT_COLS = ("poi_id", "poi_name", "source_name", "business_sector", "business_category_code", "types_json", "phone",
             "email", "website_url", "operating_status", "opening_hours_text", "holiday_exceptions",
-            "house_number", "street", "source_id", "booking_status", "booking_method", "booking_url")
+            "house_number", "street", "partner_id", "source_id", "booking_status", "booking_method", "booking_url")
 DEST_COLS = ("poi_id", "updated_at", "destination_id", "destination_portal_id", "destination_name", "full_address", "ward", "district", "city",
              "country_code", "postal_code", "lat", "lng", "formatted_address", "ward_with_type", "city_with_type")
 ADDR_ONLY = ("formatted_address", "ward_with_type", "city_with_type")
@@ -115,7 +115,7 @@ ENTITY_OUT_COLS = ("poi_id", "source_name", "source_id", "language_code", "poi_n
                    "types_json", "operating_status", "primary_type", "website_url", "house_number", "street",
                    "ward", "city", "full_address", "lat", "lng", "business_sector", "business_category",
                    "business_category_code", "opening_hours_text", "phone", "email", "holiday_exceptions",
-                   "booking_status", "booking_method", "booking_url")
+                   "booking_status", "booking_method", "booking_url", "partner_id")
 FROM_ENTITY = tuple(name for name in DEST_COLS[2:] if name in ENTITY_OUT_COLS)
 RATING_COLS = ("poi_id", "rating_overall", "rating_count")
 COVER_COLS = ("poi_id", "media_id", "blob_url", "is_cover")
@@ -127,7 +127,7 @@ OUT_COLS = ("poi_id", "poi_name", "source_name", "source_id", "business_sector",
             "destination_id", "destination_portal_id", "destination_name", "full_address", "old_address", "street", "ward", "district", "city",
             "country_code", "postal_code", "lat", "lng", "phone", "email", "website_url", "operating_status",
             "is_verified", "is_recommended", "is_bookable", "is_active",
-            "booking_status", "booking_method", "booking_url",
+            "booking_status", "booking_method", "booking_url", "partner_id",
             "operating_hours", "holiday_exceptions",
             "rating_overall", "rating_count", "review_count", "price_level", "price_min", "price_max",
             "cover_id", "cover_blob_url")
@@ -198,6 +198,12 @@ def _was_inactive(cur):
             .withColumn("_was_inactive", F.lit(True)))
 
 def build(ctx):
+    ignore_null_fields = str(spark.conf.get("spark.sql.jsonGenerator.ignoreNullFields", "true")).strip().lower()
+    ctx.metrics.update(json_ignore_null_fields=ignore_null_fields)
+    if ignore_null_fields != "true":
+        raise ConfigError(
+            f"gld_srv_poi_info: spark.sql.jsonGenerator.ignoreNullFields={ignore_null_fields!r}, cần 'true'"
+        )
     cur_target = ctx.current_target()
     if cur_target is not None and OLD_SCHEMA_COL in cur_target.columns:
         raise ConfigError(f"{ctx.trg_fq} còn cột {OLD_SCHEMA_COL} (schema cũ): chạy d13py của NB_CREATE_DDL")
@@ -208,7 +214,8 @@ def build(ctx):
     rv = ctx.input("review")
     md = ctx.input("media")
     pr = ctx.input("price")
-    overrides_df = ctx.input("overrides")
+    overrides_df = ctx.input("overrides").persist(StorageLevel.MEMORY_AND_DISK)
+    ctx.cached.append(overrides_df)
     _require(ent, ENT_COLS + FROM_ENTITY, "slv_poi_entity_non_enrich")
     _require(des, DEST_COLS + ("old_ward", "old_district", "old_city") + OLD_ADDR, "slv_enr_poi_destination", ": chạy NB_APPLY_CATALOG / destportalpy")
     _require(ml, ("poi_id",), "slv_enr_poi_info_multi_lang")
@@ -229,7 +236,7 @@ def build(ctx):
     ent_dtypes = dict(ent.dtypes)
     bad_ent_str = {
         c: ent_dtypes.get(c)
-        for c in ("source_id", "booking_status", "booking_method", "booking_url")
+        for c in ("source_id", "booking_status", "booking_method", "booking_url", "partner_id")
         if ent_dtypes.get(c) != "string"
     }
     if bad_ent_str:
@@ -242,6 +249,11 @@ def build(ctx):
         & (F.lower(F.trim(F.col("field_name"))) == F.lit("source_id")),
         F.lit(False),
     )
+    ov_partner_id_mask = F.coalesce(
+        (F.lower(F.trim(F.col("entity"))) == F.lit("srv_poi_info"))
+        & (F.lower(F.trim(F.col("field_name"))) == F.lit("partner_id")),
+        F.lit(False),
+    )
     pre_q = (
         d_keys_win.where("_n > 1").agg(
             F.lit("dest").alias("k"),
@@ -249,10 +261,10 @@ def build(ctx):
             F.countDistinct("poi_id").cast("bigint").alias("b"),
         )
         .unionByName(
-            overrides_df.where(ov_source_id_mask).agg(
-                F.lit("ov_src_id").alias("k"),
-                F.count(F.lit(1)).cast("bigint").alias("a"),
-                F.lit(0).cast("bigint").alias("b"),
+            overrides_df.agg(
+                F.lit("ov_ignored").alias("k"),
+                F.coalesce(F.sum(F.when(ov_source_id_mask, 1).otherwise(0)), F.lit(0)).cast("bigint").alias("a"),
+                F.coalesce(F.sum(F.when(ov_partner_id_mask, 1).otherwise(0)), F.lit(0)).cast("bigint").alias("b"),
             )
         )
     )
@@ -268,7 +280,7 @@ def build(ctx):
     bad_dest, dup = pre_res.get("dest", (0, 0))
     if bad_dest:
         raise QualityGateError(f"gld_srv_poi_info: slv_enr_poi_destination {bad_dest} poi_id trùng, updated_at NULL hoặc bằng nhau")
-    ignored_source_id_overrides = pre_res.get("ov_src_id", (0, 0))[0]
+    ignored_source_id_overrides, ignored_partner_id_overrides = pre_res.get("ov_ignored", (0, 0))
     no_prior_state = cur_target is None or pre_res.get("cur_has_row", (0, 0))[0] == 0
 
     des_dedup_w = Window.partitionBy("poi_id").orderBy(F.col("updated_at").desc_nulls_last())
@@ -354,7 +366,7 @@ def build(ctx):
         is_partner.alias("is_recommended"),
         F.lit(None).cast("boolean").alias("is_bookable"),
         F.when(F.col("_was_inactive").isNotNull(), F.lit(False)).otherwise(F.lit(True)).alias("is_active"),
-        "booking_status", "booking_method", "booking_url",
+        "booking_status", "booking_method", "booking_url", "partner_id",
         F.col("_h.value").alias("operating_hours"),
         "holiday_exceptions", F.when(is_google, F.col("rating_overall")).alias("rating_overall"),
         F.when(is_google, F.col("rating_count")).alias("_raw_rating_count"),
@@ -395,6 +407,7 @@ def build(ctx):
         F.sum(F.when(F.col("booking_status").isNotNull(), 1).otherwise(0)).alias("booking_status_filled"),
         F.sum(F.when(F.col("booking_method").isNotNull(), 1).otherwise(0)).alias("booking_method_filled"),
         F.sum(F.when(F.col("booking_url").isNotNull(), 1).otherwise(0)).alias("booking_url_filled"),
+        F.sum(F.when(F.col("partner_id").isNotNull() & (F.trim(F.col("partner_id")) != ""), 1).otherwise(0)).alias("partner_id_filled"),
         F.sum(F.when(F.col("source_id").isNotNull() & (F.trim(F.col("source_id")) != ""), 1).otherwise(0)).alias("source_id_filled"),
         F.sum(F.when(F.col("source_id").isNull() | (F.trim(F.col("source_id")) == ""), 1).otherwise(0)).alias("source_id_null"),
     ).first().asDict()
@@ -426,14 +439,15 @@ def build(ctx):
         "old_address_g1", "old_address_g2", "old_address_g3", "old_address_null",
         "price_matched", "is_active_false_kept",
         "booking_status_filled", "booking_method_filled", "booking_url_filled",
-        "source_id_filled", "source_id_null",
+        "partner_id_filled", "source_id_filled", "source_id_null",
     )
     ctx.metrics.update(destination_dup_poi=dup, **{k: int(fused[k] or 0) for k in metric_keys})
     if ctx.metrics["source_id_null"] > 0:
         raise QualityGateError(f"gld_srv_poi_info: source_id NULL/rỗng {ctx.metrics['source_id_null']}")
     out = out.drop("_err", "_addr_group", "_old_group", "_priced", "_raw_rating_count", "_raw_review_count", "_cov_n", "_pr_n", "_rt_n").select(*OUT_COLS)
     ctx.warn("override_source_id_ignored", ignored_source_id_overrides)
-    ov_filtered = overrides_df.where(~ov_source_id_mask)
+    ctx.warn("override_partner_id_ignored", ignored_partner_id_overrides)
+    ov_filtered = overrides_df.where(~(ov_source_id_mask | ov_partner_id_mask))
     res_df = apply_field_overrides(
         out,
         ov_filtered,
@@ -450,24 +464,42 @@ def build(ctx):
         last_ov_wide = getattr(ctx, "_last_ov_wide", None)
         if ov_ent_keys <= OVERRIDE_BROADCAST_MAX_KEYS and last_ov_wide is not None:
             ov_pks = F.broadcast(last_ov_wide.select("poi_id"))
-            res_sub = res_df.select("poi_id", "source_id").join(ov_pks, "poi_id", "inner")
-            out_sub = out.select("poi_id", F.col("source_id").alias("_pre_source_id")).join(ov_pks, "poi_id", "inner")
-            mutated_source_id = (
-                res_sub.join(F.broadcast(out_sub), "poi_id", "inner")
-                .where(~F.col("source_id").eqNullSafe(F.col("_pre_source_id")))
-                .count()
+            res_sub = res_df.select("poi_id", "source_id", "partner_id").join(ov_pks, "poi_id", "inner")
+            out_sub = (
+                out.select(
+                    "poi_id",
+                    F.col("source_id").alias("_pre_source_id"),
+                    F.col("partner_id").alias("_pre_partner_id"),
+                 )
+                .join(ov_pks, "poi_id", "inner")
             )
+            mutated_cmp = res_sub.join(F.broadcast(out_sub), "poi_id", "inner")
         else:
             res_df = res_df.persist(StorageLevel.MEMORY_AND_DISK)
             ctx.cached.append(res_df)
-            mutated_source_id = (
-                res_df.select("poi_id", "source_id")
-                .join(out.select("poi_id", F.col("source_id").alias("_pre_source_id")), "poi_id", "inner")
-                .where(~F.col("source_id").eqNullSafe(F.col("_pre_source_id")))
-                .count()
+            mutated_cmp = res_df.select("poi_id", "source_id", "partner_id").join(
+                out.select(
+                    "poi_id",
+                    F.col("source_id").alias("_pre_source_id"),
+                    F.col("partner_id").alias("_pre_partner_id"),
+                ),
+                "poi_id",
+                "inner",
             )
+        mutated = (
+            mutated_cmp.agg(
+                F.sum(F.when(~F.col("source_id").eqNullSafe(F.col("_pre_source_id")), 1).otherwise(0)).alias("source_id"),
+                F.sum(F.when(~F.col("partner_id").eqNullSafe(F.col("_pre_partner_id")), 1).otherwise(0)).alias("partner_id"),
+            )
+            .first()
+            .asDict()
+        )
+        mutated_source_id = int(mutated["source_id"] or 0)
         if mutated_source_id > 0:
             raise QualityGateError(f"gld_srv_poi_info: source_id bị đổi sau override ({mutated_source_id})")
+        mutated_partner_id = int(mutated["partner_id"] or 0)
+        if mutated_partner_id > 0:
+            raise QualityGateError(f"gld_srv_poi_info: partner_id bị đổi sau override ({mutated_partner_id})")
     return res_df
 
 SPEC = NodeSpec(
@@ -483,6 +515,8 @@ SPEC = NodeSpec(
     required_inputs=("entity",),
     block_checks=(
         ("source_id_null", "source_id IS NULL OR trim(source_id) = ''"),
+        ("partner_id_other_source", "coalesce(lower(trim(source_name)), '') <> 'partner' AND partner_id IS NOT NULL"),
+        ("partner_id_toast_sentinel", "partner_id = '__debezium_unavailable_value'"),
     ),
     write_mode="MERGE",
     reads_self=True,

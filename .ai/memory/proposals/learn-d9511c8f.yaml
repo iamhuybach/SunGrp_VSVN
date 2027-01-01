@@ -1,0 +1,9 @@
+id: learn-d9511c8f
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-add-partner-id-poi-info (131x)'
+content: Step 5 runs `NB_SETUP_LEGACY_GOLD_POI` (`PLAN` then `RUN`) telling operators
+  to inspect only `partner_id_filled_n > 0` and `partner_id_senti -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T07:21:20.906214+00:00'

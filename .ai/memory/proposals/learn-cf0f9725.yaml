@@ -1,0 +1,10 @@
+id: learn-cf0f9725
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (107x)'
+content: 'Silent all-NULL column regression risk: partner_id_filled (Gold line 339),
+  partner_with_partner_id (slv_poi_entity_non_enrich.py:295), and p -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T08:06:06.339880+00:00'

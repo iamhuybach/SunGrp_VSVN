@@ -1,0 +1,10 @@
+id: learn-bfedb776
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-add-partner-id-poi-info
+  (98x)'
+content: '`to_target` hashes `biz` in physical `table_columns(INFO_FQ)` order, whereas
+  `lakehouse/nodes/gold/gld_srv_poi_info.py:130` orders `OUT_COLS -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261231-add-partner-id-poi-info
+status: pending
+created_at: '2026-12-31T07:21:07.900878+00:00'

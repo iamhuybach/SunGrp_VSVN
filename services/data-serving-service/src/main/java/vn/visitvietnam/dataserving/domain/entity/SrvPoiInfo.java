@@ -116,6 +116,9 @@ public class SrvPoiInfo {
     @Column(name = "booking_url")
     private String bookingUrl;
 
+    @Column(name = "partner_id")
+    private String partnerId;
+
     @Column(name = "operating_hours")
     private String operatingHours;
 

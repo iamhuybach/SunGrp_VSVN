@@ -6,7 +6,7 @@ Tham số `p_prune_missing` (mặc định `"false"`):
 - `p_prune_missing = "false"` (mặc định): giữ nguyên mọi POI đích không thuộc nguồn `p_target_ws` (không xoá cứng map, không xoá mềm các POI ngoài nguồn — bảo toàn dữ liệu đã từng init từ `prod` về `dev` trước đây). Đồng thời với **chính các POI đang được đối soát trong nguồn `p_target_ws`** (`source_pois`), notebook vẫn tự động xoá mềm (`in_source_retire_n`) các dòng `LEGACY_INIT` bị loại/rút khỏi nguồn ở `gld_enr_poi_info` (POI chuyển `is_active = false` hoặc mất `lang = vi`) và 4 bảng con (`multi_lang`, `review`, `media` gồm cả cover cũ bị thay, `amenity`). Nếu phát hiện `legacy_poi_id` bị đổi sang `poi_id` khác (`poi_id_repointed_n > 0`), `RUN` dừng trước mọi ghi. `PLAN` báo đủ `lost_n`, `stale_n`, `in_source_retire_n`, `preserved_unmatched_n` và `soft_delete_n`.
 - `p_prune_missing = "true"`: bật `WHEN NOT MATCHED BY SOURCE` — xoá cứng dòng map mất nguồn và xoá mềm (`deleted_at`) dòng `LEGACY_INIT` mất nguồn ở 6 bảng gold.
 
-Lần chạy sau cập nhật dòng `load_origin = LEGACY_INIT` khi nội dung đổi hoặc hồi sinh dòng đang xoá mềm, không sửa dòng do pipeline ghi (`load_origin IS NULL`, trừ nhánh claim của media khi live và trùng `row_hash`). Lần `RUN` đầu sau khi bảng đích có 3 cột booking sẽ tính lại `row_hash` và `updated_at` một lần cho mọi dòng `LEGACY_INIT` khớp trên `gld_srv_poi_info` và `gld_enr_poi_info`. Pipeline định kỳ vẫn đọc silver, không đọc bảng gold cũ. (Lưu ý: cell lịch sử `actkeeppy` trong `NB_CREATE_DDL` giữ ưu tiên cũ trước D-01.)
+Lần chạy sau cập nhật dòng `load_origin = LEGACY_INIT` khi nội dung đổi hoặc hồi sinh dòng đang xoá mềm, không sửa dòng do pipeline ghi (`load_origin IS NULL`, trừ nhánh claim của media khi live và trùng `row_hash`). Lần `RUN` đầu sau khi bảng đích có 3 cột booking hoặc cột `partner_id` sẽ tính lại `row_hash` và `updated_at` một lần cho các dòng `LEGACY_INIT` khớp có giá trị mới trên `gld_srv_poi_info` (và 3 cột booking trên `gld_enr_poi_info`). Pipeline định kỳ vẫn đọc silver, không đọc bảng gold cũ. (Lưu ý: cell lịch sử `actkeeppy` trong `NB_CREATE_DDL` giữ ưu tiên cũ trước D-01.)
 
 `poi_id` mới không copy từ `poi_master.poi_id`. Bảng `gld_poi_legacy_id_map` tính nó từ `poi_master.source_id` và `poi_master.ingestion_source`:
 
@@ -17,9 +17,9 @@ Lần chạy sau cập nhật dòng `load_origin = LEGACY_INIT` khi nội dung �
 
 Thứ tự cột info, multi-lang và review theo `DESCRIBE` trên DEV ngày 2026-11-20. Amenity và media theo `AMENITY_COLS` và `MEDIA_COLS` trong `NB_CREATE_DDL`. Hai bảng đó không có `DESCRIBE` trong task này và có `load_origin` do cell `legacyidpy` thêm (`OWNER_TABLES`).
 
-## 1. `gld_srv_poi_info` (46 cột)
+## 1. `gld_srv_poi_info` (47 cột)
 
-`poi_id` mới có nhiều `poi_id` cũ `lang = vi` thì `vi_key` chọn một dòng: `created_at` mới hơn trước, `created_at` null xếp sau, cùng `created_at` thì `poi_id` cũ lớn hơn theo thứ tự chữ. Các `poi_id` cũ `lang = vi` còn lại vẫn có dòng trong `gld_poi_legacy_id_map` nhưng không ghi vào sáu bảng gold. Cột info lấy từ dòng `poi_master` mà `vi_key` chọn, kể cả khi các lang khác lệch. `poi_id` mới không có dòng `lang = vi` thì lấy các dòng lang khác; dòng giống hệt gộp làm một, còn lệch thì notebook dừng trước MERGE vì khoá trùng. `old_address`, `price_level`, `price_min`, `price_max` lấy dòng `ai_enriched_poi` của dòng `vi_key`. `booking_status`, `booking_method`, `booking_url` lấy từ dòng `vi_key` của `poi_master`, chỉ áp cho `source_name = partner` (trim chuỗi rỗng -> NULL; phát hiện `__debezium_unavailable_value` dừng `RUN` trước mọi ghi).
+`poi_id` mới có nhiều `poi_id` cũ `lang = vi` thì `vi_key` chọn một dòng: `created_at` mới hơn trước, `created_at` null xếp sau, cùng `created_at` thì `poi_id` cũ lớn hơn theo thứ tự chữ. Các `poi_id` cũ `lang = vi` còn lại vẫn có dòng trong `gld_poi_legacy_id_map` nhưng không ghi vào sáu bảng gold. Cột info lấy từ dòng `poi_master` mà `vi_key` chọn, kể cả khi các lang khác lệch. `poi_id` mới không có dòng `lang = vi` thì lấy các dòng lang khác; dòng giống hệt gộp làm một, còn lệch thì notebook dừng trước MERGE vì khoá trùng. `old_address`, `price_level`, `price_min`, `price_max` lấy dòng `ai_enriched_poi` của dòng `vi_key`. `booking_status`, `booking_method`, `booking_url` và `partner_id` lấy từ dòng `vi_key` của `poi_master`, chỉ áp cho `source_name = partner` (trim chuỗi rỗng -> NULL; phát hiện `__debezium_unavailable_value` dừng `RUN` trước mọi ghi).
 
 | # | Cột mới | Bảng cũ | Trường cũ | Cách lấy |
 |---|---|---|---|---|
@@ -54,21 +54,22 @@ Thứ tự cột info, multi-lang và review theo `DESCRIBE` trên DEV ngày 202
 | 29 | `booking_status` | `poi_master` | `booking_status` | Dòng `vi_key`; chỉ `source_name = partner`, trim chuỗi rỗng -> NULL; google/khác -> NULL; chặn sentinel `__debezium_unavailable_value` trước ghi đầu tiên |
 | 30 | `booking_method` | `poi_master` | `booking_method` | Dòng `vi_key`; chỉ `source_name = partner`, trim chuỗi rỗng -> NULL; google/khác -> NULL; chặn sentinel `__debezium_unavailable_value` trước ghi đầu tiên |
 | 31 | `booking_url` | `poi_master` | `booking_url` | Dòng `vi_key`; chỉ `source_name = partner`, trim chuỗi rỗng -> NULL; google/khác -> NULL; chặn sentinel `__debezium_unavailable_value` trước ghi đầu tiên |
-| 32 | `operating_hours` | `poi_detail` | `poi_opening_hours_json` | `$.periods_json` + `$.is_24_7` qua `legacy_hours` |
-| 33 | `holiday_exceptions` | `poi_detail` | `poi_opening_hours_json` | `$.holiday_exceptions_json` (chỉ partner) |
-| 34 | `rating_overall` | `poi_master` | `rating_overall` | Dòng `vi_key`. Chỉ `google`. Cast `decimal(3,1)` sang `decimal(4,2)`. Partner để NULL |
-| 35 | `rating_count` | `poi_rating` | `total_reviews` | Dòng `poi_rating` của `poi_id` cũ mà `vi_key` chọn. Chỉ `google`; partner NULL. Ngoài khoảng int thì dừng |
-| 36 | `review_count` | `poi_review` | `review_id` | Số dòng `poi_review` của các `poi_id` cũ cùng `poi_id` mới, trừ `poi_id` cũ thua `vi_key`. Chỉ `google`; partner NULL |
-| 37 | `price_level` | `ai_enriched_poi` | `price_level` | Dòng `lang = vi` mà `vi_key` chọn; không có thì NULL; int giữ INT |
-| 38 | `price_min` | `ai_enriched_poi` | `price_min` | Dòng `lang = vi` mà `vi_key` chọn; không có thì NULL; int sang DECIMAL(18,2) |
-| 39 | `price_max` | `ai_enriched_poi` | `price_max` | Dòng `lang = vi` mà `vi_key` chọn; không có thì NULL; int sang DECIMAL(18,2) |
-| 40 | `cover_id` | `poi_detail` | `poi_media_json` | `$.cover.media_id` |
-| 41 | `cover_blob_url` | `poi_detail` | `poi_media_json` | `$.cover.blob_url` |
-| 42 | `row_hash` |  |  | Hash các cột nghiệp vụ lúc ghi (sau khi hydrate `destination_id` & `destination_portal_id`). Không copy hash cũ |
-| 43 | `created_at` |  |  | Thời điểm init. Không copy `poi_master.created_at` |
-| 44 | `updated_at` |  |  | Thời điểm init. Không copy `poi_master.updated_at` |
-| 45 | `deleted_at` |  |  | NULL |
-| 46 | `load_origin` |  |  | Hằng `LEGACY_INIT` trên dòng init chèn |
+| 32 | `partner_id` | `poi_master` | `partner_id` | Dòng `vi_key`; chỉ `source_name = partner`, trim chuỗi rỗng -> NULL; google/khác -> NULL; chặn sentinel `__debezium_unavailable_value` trước ghi đầu tiên |
+| 33 | `operating_hours` | `poi_detail` | `poi_opening_hours_json` | `$.periods_json` + `$.is_24_7` qua `legacy_hours` |
+| 34 | `holiday_exceptions` | `poi_detail` | `poi_opening_hours_json` | `$.holiday_exceptions_json` (chỉ partner) |
+| 35 | `rating_overall` | `poi_master` | `rating_overall` | Dòng `vi_key`. Chỉ `google`. Cast `decimal(3,1)` sang `decimal(4,2)`. Partner để NULL |
+| 36 | `rating_count` | `poi_rating` | `total_reviews` | Dòng `poi_rating` của `poi_id` cũ mà `vi_key` chọn. Chỉ `google`; partner NULL. Ngoài khoảng int thì dừng |
+| 37 | `review_count` | `poi_review` | `review_id` | Số dòng `poi_review` của các `poi_id` cũ cùng `poi_id` mới, trừ `poi_id` cũ thua `vi_key`. Chỉ `google`; partner NULL |
+| 38 | `price_level` | `ai_enriched_poi` | `price_level` | Dòng `lang = vi` mà `vi_key` chọn; không có thì NULL; int giữ INT |
+| 39 | `price_min` | `ai_enriched_poi` | `price_min` | Dòng `lang = vi` mà `vi_key` chọn; không có thì NULL; int sang DECIMAL(18,2) |
+| 40 | `price_max` | `ai_enriched_poi` | `price_max` | Dòng `lang = vi` mà `vi_key` chọn; không có thì NULL; int sang DECIMAL(18,2) |
+| 41 | `cover_id` | `poi_detail` | `poi_media_json` | `$.cover.media_id` |
+| 42 | `cover_blob_url` | `poi_detail` | `poi_media_json` | `$.cover.blob_url` |
+| 43 | `row_hash` |  |  | Hash các cột nghiệp vụ lúc ghi (sau khi hydrate `destination_id` & `destination_portal_id`). Không copy hash cũ |
+| 44 | `created_at` |  |  | Thời điểm init. Không copy `poi_master.created_at` |
+| 45 | `updated_at` |  |  | Thời điểm init. Không copy `poi_master.updated_at` |
+| 46 | `deleted_at` |  |  | NULL |
+| 47 | `load_origin` |  |  | Hằng `LEGACY_INIT` trên dòng init chèn |
 
 ## 2. `gld_srv_poi_multi_lang` (19 cột)
 
@@ -172,7 +173,7 @@ Nguồn là `poi_detail.poi_media_json` của mọi dòng cũ có trong map (m�
 
 ## Cột gold cũ không có dòng trong năm bảng
 
-`poi_master`: `slug`, `short_description`, `short_address`, `nearby_pois`, `version`, `event_id`, `ref_type`, `ref_business_sector`, `partner_id`, `poi_group_id`, `is_enrichable`, `created_at`, `updated_at`.
+`poi_master`: `slug`, `short_description`, `short_address`, `nearby_pois`, `version`, `event_id`, `ref_type`, `ref_business_sector`, `poi_group_id`, `is_enrichable`, `created_at`, `updated_at`.
 
 `poi_enrichment_display`: `display_id`, `enrichment_id`, `poi_id`, `poi_name`, `display_category`, `enrichment_job_id`, `validation_status`, `display_generated_at`, `is_current`, `created_at`, `updated_at`, `ingestion_source`. `poi_id` và `lang` của bảng này chỉ dùng để khớp dòng, không ghi sang cột đích riêng.
 
