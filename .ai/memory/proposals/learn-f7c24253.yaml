@@ -1,0 +1,10 @@
+id: learn-f7c24253
+kind: project_memory
+title: '[P1][lock_concurrency_or_retry] Guard from 20261231-optimize-silver-gold-notebooks
+  (54x)'
+content: INV-08 lock-fencing gap on APPEND path (`append_target` lacks `before_write`
+  callback inside `with_retry`). -> Wired before_write and check_cancel inside append_target
+  with_retry
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:55:35.847844+00:00'

@@ -1,0 +1,10 @@
+id: learn-a3673df7
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (151x)'
+content: Temp view leak on surgical setup failure in `merge_target` if `sql_merge_target_surgical`
+  raises after `createOrReplaceTempView(surg_view)`. -> Tracked surg_view_created
+  and dropped surg_view inside merge_target finally
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:55:28.073435+00:00'

@@ -1,0 +1,9 @@
+id: learn-51f8a949
+kind: project_memory
+title: '[P2][merge_uniqueness_or_idempotency] Guard from 20261231-optimize-silver-gold-notebooks
+  (157x)'
+content: 'Unpersisted shared subplans and raw JSON eqNullSafe shuffle joins: in slv_poi_entity_non_enrich.py,
+  base_raw (lines 311-317) is not persiste -> Enforce via Level 3 check/test'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:56:55.843844+00:00'

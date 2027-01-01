@@ -1,0 +1,10 @@
+id: learn-c794c0a4
+kind: project_memory
+title: '[P2][null_or_blank_semantics] Guard from 20261231-optimize-silver-gold-notebooks
+  (107x)'
+content: '`distinct_web` (lines 360-372) and `pt_lookup` (lines 298-304) run Python
+  UDFs (`website_url_of`, `scan_batch_udf`) on NULL inputs and perfo -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T13:48:31.570644+00:00'

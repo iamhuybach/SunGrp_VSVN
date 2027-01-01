@@ -1,0 +1,10 @@
+id: learn-0b90af66
+kind: project_memory
+title: '[P1][lock_concurrency_or_retry] Guard from 20261231-optimize-silver-gold-notebooks
+  (51x)'
+content: INV-08 lock-fencing gap for `APPEND` load mode (`slv_gld_lib.py:2244-2261`,
+  `:2307`, `:2471-2476`). `_check_cancel_and_refresh()` is called  -> Wired before_write
+  and check_cancel inside append_target._once retry loop
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:55:07.609290+00:00'

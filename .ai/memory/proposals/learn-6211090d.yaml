@@ -1,0 +1,10 @@
+id: learn-6211090d
+kind: project_memory
+title: '[P2][api_contract_or_pagination] Guard from 20261231-optimize-silver-gold-notebooks
+  (17x)'
+content: The _delta_log fast path silently falls back to Spark table_state() on mature
+  tables, so the <60s target may not hold in steady state. _fast -> Enforce via Level
+  3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T13:48:47.000018+00:00'

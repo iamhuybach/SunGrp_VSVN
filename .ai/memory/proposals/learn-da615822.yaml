@@ -1,0 +1,10 @@
+id: learn-da615822
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261231-optimize-silver-gold-notebooks
+  (57x)'
+content: 'Unbounded _FLOW_LOCK_MUTEX acquisition and retry-inside-mutex in lock helpers:
+  acquire_flow_lock (:1154-1173) and release_flow_lock (:1175-1 -> Enforce via Level
+  3 check/test'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:57:59.340488+00:00'

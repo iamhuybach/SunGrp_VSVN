@@ -1,0 +1,10 @@
+id: learn-a479f805
+kind: project_memory
+title: '[P2][general_review_finding] Guard from 20261231-optimize-silver-gold-notebooks
+  (163x)'
+content: 'Missing cloudpickle serialization check on compiler-generated factory UDFs
+  (INV-11): test_orchestrator_registry_cell_embeds_15_isolated_fact -> Enforce via
+  Level 3 check/test'
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:58:57.752248+00:00'

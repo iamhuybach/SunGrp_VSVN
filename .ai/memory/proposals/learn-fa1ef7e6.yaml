@@ -1,0 +1,9 @@
+id: learn-fa1ef7e6
+kind: project_memory
+title: '[P2][lock_concurrency_or_retry] Guard from 20261231-optimize-silver-gold-notebooks
+  (59x)'
+content: acquire_flow_lock and release_flow_lock hold _FLOW_LOCK_MUTEX across _update_lock_row
+  (which executes with_retry sleep backoff 2s..32s+ at l -> Enforce via Level 3 check/test
+trigger: task_harvest_20261231-optimize-silver-gold-notebooks
+status: pending
+created_at: '2026-12-31T20:58:35.557934+00:00'
